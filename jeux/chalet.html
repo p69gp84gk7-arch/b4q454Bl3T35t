@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Altitude Arcade">
-<link rel="manifest" href="../manifest.webmanifest?v=231">
+<link rel="manifest" href="../manifest.webmanifest?v=232">
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
-<link rel="icon" type="image/png" sizes="192x192" href="../icons/altitude-192.png?v=231">
+<link rel="icon" type="image/png" sizes="192x192" href="../icons/altitude-192.png?v=232">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
@@ -56,6 +56,9 @@ button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; 
 .aides{ display:flex; justify-content:center; gap:10px; }
 .aide{ position:relative; width:72px; padding:6px 4px 5px; border-radius:16px; background:linear-gradient(180deg, #fff, #E8EEF8); box-shadow:0 3px 0 #9FAFC8, 0 6px 12px rgba(30,40,80,.22); font-weight:800; font-size:.68rem; line-height:1.1; text-align:center; }
 .aide span{ display:block; font-size:1.6rem; }
+.aide.fini{ background:linear-gradient(180deg, #E8FFEE, #A8EBBB); box-shadow:0 3px 0 #3FA05E, 0 6px 12px rgba(30,80,40,.25); animation:pulse 1.2s ease-in-out infinite; }
+.aide.fini[hidden]{ display:none; }
+@keyframes pulse{ 50%{ transform:scale(1.07); } }
 .aide em{ position:absolute; right:-4px; top:-6px; min-width:22px; height:22px; border-radius:11px; background:var(--rose2); color:#fff; font-style:normal; font-size:.78rem; line-height:22px; box-shadow:0 2px 0 #A8154A; }
 .aide.actif{ outline:3px solid var(--or); background:linear-gradient(180deg, #FFF4C8, #FFE08A); }
 .aide:disabled{ opacity:.45; }
@@ -144,6 +147,7 @@ button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; 
     <button class="aide" id="aMarteau"><span>🔨</span>Marteau<em id="nMarteau">3</em></button>
     <button class="aide" id="aEclair"><span>⚡</span>Éclair<em id="nEclair">2</em></button>
     <button class="aide" id="aMelange"><span>🔀</span>Mélange<em id="nMelange">2</em></button>
+    <button class="aide fini" id="bFini" hidden><span>✅</span>Terminer</button>
   </div>
 </section>
 <div class="mot" id="mot"></div>
@@ -164,14 +168,14 @@ button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; 
   <button class="gros" id="bRegleOk">J'ai compris</button>
 </div></div>
 
-<script src="chalet/moteur.js?v=231"></script>
-<script src="chalet/niveaux.js?v=231"></script>
-<script src="chalet/dessin.js?v=231"></script>
-<script src="chalet/jeu.js?v=231"></script>
-<script src="clavier.js?v=231"></script>
+<script src="chalet/moteur.js?v=232"></script>
+<script src="chalet/niveaux.js?v=232"></script>
+<script src="chalet/dessin.js?v=232"></script>
+<script src="chalet/jeu.js?v=232"></script>
+<script src="clavier.js?v=232"></script>
 <script>AltClavier.init({"largeur": 300, "titre": "Chalet Crush : les touches", "touches": [["← → ↑ ↓", "Choisir une pièce"], ["Espace", "Prendre, puis une flèche pour échanger"], ["1", "Marteau"], ["2", "Éclair"], ["3", "Mélange"], ["Échap", "Pause"]], "pause":() => { try{ window.Chalet && window.Chalet.pause(); }catch(e){} }});</script>
-<script src="sauvegarde.js?v=231"></script>
-<script src="compte.js?v=231"></script>
-<script src="classement-jeu.js?v=231"></script>
+<script src="sauvegarde.js?v=232"></script>
+<script src="compte.js?v=232"></script>
+<script src="classement-jeu.js?v=232"></script>
 </body>
 </html>
