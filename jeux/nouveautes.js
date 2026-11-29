@@ -3,6 +3,7 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:241, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Nouveau rendu façon Candy Crush : des fruits et bonbons bombés et brillants, des bonbons emballés, une boule de chocolat aux vermicelles et un plateau bleu lumineux." },
   { v:240, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"La glace et la neige prennent maintenant un dégât par bonus qui les touche : deux bonus sur la même case, c'est deux couches en moins." },
   { v:239, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"120 niveaux de plus (240 au total, 12 nouveaux mondes). Les réactions en chaîne sont maintenant visibles : un bonus touché par une explosion explose juste après, avec un trait de lumière. Les étoiles dépendent des points ET des coups restants (qui se transforment en bonus). La lueur dorée autour des objectifs disparaît." },
   { v:238, type:'maj', jeu:'Rock Altitude', ico:'🎸', lien:'jeux/rock.html', txt:"Tes musiques sont mieux analysées : le jeu trouve le tempo, suit les battements, repère les temps forts, les passages calmes et les refrains, et place les notes sur le vrai rythme (la grosse caisse à gauche, les aigus à droite). Après l'écoute, tu choisis la difficulté, avec le nombre de notes de chacune, et il y a un nouveau niveau Débutant." },

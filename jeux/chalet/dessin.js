@@ -5,7 +5,7 @@ window.CHALET_DESSIN = (() => {
   const NOMS = ['Fromage', 'Myrtille', 'Fraise', 'Menthe', 'Orange', 'Chocolat'];
   const COUL = [
     { c:'#FFC93C', h:'#FFE98A', b:'#D9901A', ink:'#8A5A08' },     // fromage
-    { c:'#6B7FF5', h:'#A9B6FF', b:'#3B49C4', ink:'#232B7A' },     // myrtille
+    { c:'#9456E6', h:'#D2B0FF', b:'#5A27AE', ink:'#33105E' },     // myrtille
     { c:'#F2455F', h:'#FF9AA8', b:'#B8203A', ink:'#6E0F22' },     // fraise
     { c:'#3FCB82', h:'#9AF0C0', b:'#1D9658', ink:'#0E5E36' },     // menthe
     { c:'#FF9433', h:'#FFC98A', b:'#D4640C', ink:'#7E3A06' },     // orange
@@ -30,55 +30,83 @@ window.CHALET_DESSIN = (() => {
     // 5 : une tablette de chocolat (carré arrondi)
     g => { rr(g, 14, 14, 72, 72, 14); },
   ];
-  const brille = (g, c, hauteur = 100) => {          // dégradé, reflet : appliqué dans la forme courante (déjà clippée)
-    const d = g.createLinearGradient(0, 8, 0, 92); d.addColorStop(0, c.h); d.addColorStop(.45, c.c); d.addColorStop(1, c.b); g.fillStyle = d; g.fillRect(0, 0, 100, 100);
-  };
-  function dessinGourmandise(g, k, c){
+  /* ---------- Le rendu « bonbon brillant » : des volumes bombés, une lumière qui vient d'en haut à gauche, un reflet glacé, un fin contour de la même teinte ---------- */
+  const sombre = (c, t) => mel(c, '#000000', t);
+  const forme = (g, k) => { g.beginPath(); FORMES[k](g); };
+  // le volume : un dégradé rond (clair en haut à gauche, foncé sur le bord bas), un peu de lumière réfléchie en bas
+  function volume(g, k, c){
+    g.save(); forme(g, k); g.clip();
+    const d = g.createRadialGradient(36, 30, 4, 52, 54, 62); d.addColorStop(0, mel(c.h, '#FFFFFF', .2)); d.addColorStop(.2, mel(c.h, c.c, .55)); d.addColorStop(.48, c.c); d.addColorStop(.82, mel(c.c, c.b, .7)); d.addColorStop(1, sombre(c.b, .12)); g.fillStyle = d; g.fillRect(0, 0, 100, 100);
+    const o = g.createLinearGradient(0, 50, 0, 96); o.addColorStop(0, 'rgba(0,0,0,0)'); o.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = o; g.fillRect(0, 0, 100, 100);
+    const r = g.createRadialGradient(54, 94, 2, 54, 94, 34); r.addColorStop(0, 'rgba(255,255,255,.38)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 56, 100, 44);
+    g.restore();
+  }
+  // le contour fin et le reflet : un grand éclat glacé, un petit point brillant, un filet de lumière sur le bord haut
+  function reflet(g, k, c){
+    g.strokeStyle = sombre(c.b, .45); g.lineWidth = 3; g.lineJoin = 'round'; forme(g, k); g.stroke();
+    g.save(); forme(g, k); g.clip();
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.arc(50, 52, 40, Math.PI * 1.08, Math.PI * 1.45); g.stroke();
+    g.restore();
+    const e = g.createLinearGradient(24, 24, 44, 44); e.addColorStop(0, 'rgba(255,255,255,.95)'); e.addColorStop(1, 'rgba(255,255,255,.25)');
+    g.fillStyle = e; g.beginPath(); g.ellipse(35, 32, 13, 6.5, -.62, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(23, 44, 2.8, 0, TAU); g.fill();
+  }
+  // une petite boule brillante (baies, graines…)
+  const perle = (g, x, y, r, col) => { const d = g.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r); d.addColorStop(0, mel(col, '#FFFFFF', .7)); d.addColorStop(.5, col); d.addColorStop(1, sombre(col, .35)); g.fillStyle = d; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(x - r * .35, y - r * .4, r * .22, 0, TAU); g.fill(); };
+  function dessinGourmandise(g, k, c, opt = {}){
     // l'ombre au sol
-    g.fillStyle = 'rgba(40,20,10,.18)'; g.beginPath(); g.ellipse(50, 90, 30, 5, 0, 0, TAU); g.fill();
-    g.save(); g.beginPath(); FORMES[k](g); g.clip(); brille(g, c); g.restore();
+    g.fillStyle = 'rgba(30,20,60,.25)'; g.beginPath(); g.ellipse(50, 91, 30, 5, 0, 0, TAU); g.fill();
+    volume(g, k, c);
     // les détails propres à chaque gourmandise
-    g.save(); g.beginPath(); FORMES[k](g); g.clip();
-    if(k === 0){ g.fillStyle = mel(c.b, '#000000', .1); for(const [x, y, r] of [[40, 52, 7], [60, 60, 5.5], [48, 36, 4.5], [66, 48, 3.5]]){ g.globalAlpha = .75; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.globalAlpha = .5; g.fillStyle = c.h; g.beginPath(); g.arc(x - r * .3, y - r * .3, r * .45, 0, TAU); g.fill(); g.fillStyle = mel(c.b, '#000000', .1); } g.globalAlpha = 1; }
-    if(k === 1){ g.fillStyle = mel(c.b, '#10163A', .3); g.beginPath(); g.arc(50, 50, 24, 0, TAU); g.fill(); g.fillStyle = c.h; for(const [x, y] of [[42, 44], [56, 42], [50, 54], [60, 56], [40, 56]]){ g.beginPath(); g.arc(x, y, 3.6, 0, TAU); g.fill(); } g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(50, 50, 29, 0, TAU); g.stroke(); }
-    if(k === 2){ g.fillStyle = '#FFE9A8'; for(const [x, y] of [[38, 44], [50, 40], [62, 44], [44, 56], [56, 56], [50, 68], [34, 56], [66, 56]]){ g.beginPath(); g.ellipse(x, y, 2.2, 3, 0, 0, TAU); g.fill(); } }
-    if(k === 3){ g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 6; for(const dx of [-14, 2, 18]){ g.beginPath(); g.moveTo(34 + dx, 30); g.lineTo(46 + dx, 72); g.stroke(); } }
-    if(k === 4){ g.strokeStyle = 'rgba(255,245,220,.8)'; g.lineWidth = 3; for(let i = 0; i < 8; i++){ const a = i / 8 * TAU; g.beginPath(); g.moveTo(50, 50); g.lineTo(50 + Math.cos(a) * 36, 50 + Math.sin(a) * 36); g.stroke(); } g.lineWidth = 6; g.beginPath(); g.arc(50, 50, 38, 0, TAU); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(50, 50, 33, 0, TAU); g.stroke(); }
-    if(k === 5){ g.strokeStyle = mel(c.b, '#000000', .25); g.lineWidth = 3; g.beginPath(); g.moveTo(50, 20); g.lineTo(50, 80); g.moveTo(20, 50); g.lineTo(80, 50); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 2; g.beginPath(); g.moveTo(52, 20); g.lineTo(52, 48); g.moveTo(20, 52); g.lineTo(48, 52); g.stroke(); }
+    g.save(); forme(g, k); g.clip();
+    if(k === 0){ for(const [x, y, r] of [[40, 52, 7], [60, 60, 5.5], [48, 36, 4.5], [66, 48, 3.5]]){ g.fillStyle = sombre(c.b, .35); g.beginPath(); g.ellipse(x, y, r, r * .9, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,240,170,.6)'; g.beginPath(); g.ellipse(x + r * .2, y + r * .45, r * .8, r * .4, 0, 0, TAU); g.fill(); g.fillStyle = sombre(c.b, .5); g.beginPath(); g.ellipse(x - r * .15, y - r * .2, r * .7, r * .55, 0, 0, TAU); g.fill(); }
+      g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 4; g.beginPath(); g.moveTo(14, 68); g.lineTo(86, 68); g.stroke(); }                                       // la croûte
+    if(k === 1){ const d = g.createRadialGradient(46, 44, 2, 50, 50, 26); d.addColorStop(0, '#6A35C0'); d.addColorStop(1, '#2A0F66'); g.fillStyle = d; g.beginPath(); g.arc(50, 50, 25, 0, TAU); g.fill();
+      for(const [x, y] of [[42, 43], [56, 41], [50, 53], [61, 55], [40, 56], [48, 63]]) perle(g, x, y, 4.4, '#B58CFF');
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2.4; g.beginPath(); g.arc(50, 50, 30, 0, TAU); g.stroke(); }                                              // le bord de la tarte
+    if(k === 2){ for(const [x, y] of [[38, 44], [50, 40], [62, 44], [44, 56], [56, 56], [50, 68], [34, 56], [66, 56]]){ g.fillStyle = sombre(c.b, .35); g.beginPath(); g.ellipse(x, y + .8, 2.6, 3.4, 0, 0, TAU); g.fill(); g.fillStyle = '#FFEFB0'; g.beginPath(); g.ellipse(x, y, 2.2, 3, 0, 0, TAU); g.fill(); } }
+    if(k === 3){ g.strokeStyle = 'rgba(255,255,255,.78)'; g.lineWidth = 7; g.lineCap = 'round'; for(const dx of [-15, 2, 19]){ g.beginPath(); g.moveTo(34 + dx, 30); g.lineTo(46 + dx, 72); g.stroke(); } }
+    if(k === 4){ const d = g.createRadialGradient(44, 42, 2, 50, 50, 34); d.addColorStop(0, '#FFE0A0'); d.addColorStop(.6, '#FFAE45'); d.addColorStop(1, '#F08418'); g.fillStyle = d; g.beginPath(); g.arc(50, 50, 33, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(255,250,230,.9)'; g.lineWidth = 3.2; g.lineCap = 'round'; for(let i = 0; i < 8; i++){ const a = i / 8 * TAU + .2; g.beginPath(); g.moveTo(50 + Math.cos(a) * 4, 50 + Math.sin(a) * 4); g.lineTo(50 + Math.cos(a) * 33, 50 + Math.sin(a) * 33); g.stroke(); }
+      g.lineWidth = 3; g.beginPath(); g.arc(50, 50, 33, 0, TAU); g.stroke(); g.fillStyle = 'rgba(255,255,255,.5)'; for(const [x, y] of [[38, 42], [60, 40], [62, 60], [40, 60], [50, 30]]){ g.beginPath(); g.arc(x, y, 1.8, 0, TAU); g.fill(); } }
+    if(k === 5){ for(const [x, y] of [[20, 20], [53, 20], [20, 53], [53, 53]]){ const d = g.createLinearGradient(x, y, x + 27, y + 27); d.addColorStop(0, mel(c.h, '#FFFFFF', .15)); d.addColorStop(1, c.c); g.fillStyle = d; rr(g, x, y, 27, 27, 6); g.fill(); g.strokeStyle = sombre(c.b, .5); g.lineWidth = 2; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 4, y + 22); g.lineTo(x + 4, y + 4); g.lineTo(x + 22, y + 4); g.stroke(); } }
+    // une rayure : de larges bandes claires, bien lumineuses
+    if(opt.rayures){ g.fillStyle = 'rgba(255,255,255,.78)'; for(let i = 0; i < 4; i++){ const o = 14 + i * 22; if(opt.rayures === 'v') g.fillRect(o, 0, 9, 100); else g.fillRect(0, o, 100, 9); } g.fillStyle = 'rgba(0,0,0,.12)'; for(let i = 0; i < 4; i++){ const o = 14 + i * 22 + 9; if(opt.rayures === 'v') g.fillRect(o, 0, 2, 100); else g.fillRect(0, o, 100, 2); } }
     g.restore();
-    if(k === 2){ g.fillStyle = '#2FBF5A'; g.strokeStyle = '#146A30'; g.lineWidth = 2.6; for(const [dx, rot] of [[-12, -.7], [0, 0], [12, .7]]){ g.save(); g.translate(50 + dx, 26); g.rotate(rot); g.beginPath(); g.ellipse(0, -2, 6, 11, 0, 0, TAU); g.fill(); g.stroke(); g.restore(); } }
-    // le contour et le reflet
-    g.strokeStyle = c.ink; g.lineWidth = 3.4; g.lineJoin = 'round'; g.beginPath(); FORMES[k](g); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,.58)'; g.beginPath(); g.ellipse(34, 34, 11, 6, -.7, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(25, 44, 2.4, 0, TAU); g.fill();
+    if(k === 2){ for(const [dx, rot] of [[-12, -.7], [0, 0], [12, .7]]){ g.save(); g.translate(50 + dx, 26); g.rotate(rot); const d = g.createLinearGradient(-6, -12, 6, 8); d.addColorStop(0, '#7BE87A'); d.addColorStop(1, '#1F9A42'); g.fillStyle = d; g.strokeStyle = '#146A30'; g.lineWidth = 2.4; g.beginPath(); g.ellipse(0, -2, 6, 11, 0, 0, TAU); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.ellipse(-1.8, -6, 1.6, 4.4, 0, 0, TAU); g.fill(); g.restore(); } }
+    if(opt.papillote) papillote(g, c);
+    reflet(g, k, c);
   }
-  // les rayures d'un bonus rayé : des bandes claires dans la forme, et deux petites flèches
-  function rayures(g, k, c, vertical){
-    g.save(); g.beginPath(); FORMES[k](g); g.clip();
-    g.fillStyle = 'rgba(255,255,255,.62)';
-    for(let i = 0; i < 3; i++){ const o = 20 + i * 24; if(vertical) g.fillRect(o, 0, 10, 100); else g.fillRect(0, o, 100, 10); }
-    g.restore();
-    g.strokeStyle = c.ink; g.lineWidth = 3; g.beginPath(); FORMES[k](g); g.stroke();
-  }
-  // une bombe : une papillote dorée autour et une étincelle
-  function enveloppe(g, c){
-    g.strokeStyle = '#FFE066'; g.lineWidth = 7; g.beginPath(); g.arc(50, 50, 45, 0, TAU); g.stroke();
-    g.strokeStyle = '#C98A10'; g.lineWidth = 2; g.beginPath(); g.arc(50, 50, 48.6, 0, TAU); g.stroke(); g.beginPath(); g.arc(50, 50, 41.2, 0, TAU); g.stroke();
-    for(const sd of [-1, 1]){ g.fillStyle = '#FFE066'; g.strokeStyle = '#C98A10'; g.lineWidth = 2; g.beginPath(); g.moveTo(50 + sd * 44, 50); g.lineTo(50 + sd * 56, 40); g.lineTo(50 + sd * 56, 60); g.closePath(); g.fill(); g.stroke(); }
-    étincelle(g, 70, 28, 9);
+  // une bombe : le bonbon est emballé dans du papier froissé tordu de chaque côté, avec une étincelle dorée
+  function papillote(g, c){
+    for(const sd of [-1, 1]){
+      const x0 = 50 + sd * 33, x1 = 50 + sd * 49;
+      g.save(); g.beginPath(); g.moveTo(x0, 40); g.lineTo(x1 - sd * 1, 20); g.lineTo(x1 - sd * 5, 30); g.lineTo(x1, 36); g.lineTo(x1 - sd * 4, 44); g.lineTo(x1 + sd * 1, 50); g.lineTo(x1 - sd * 4, 56); g.lineTo(x1, 64); g.lineTo(x1 - sd * 5, 70); g.lineTo(x1 - sd * 1, 80); g.lineTo(x0, 60); g.closePath();
+      const d = g.createLinearGradient(x0, 20, x1, 80); d.addColorStop(0, mel(c.h, '#FFFFFF', .55)); d.addColorStop(.5, c.h); d.addColorStop(1, c.c); g.fillStyle = d; g.fill(); g.strokeStyle = sombre(c.b, .45); g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2; g.lineCap = 'round'; for(const [y, e] of [[34, 6], [44, 9], [56, 9], [66, 6]]){ g.beginPath(); g.moveTo(x0 + sd * 3, y); g.lineTo(x1 - sd * e, y + (y < 50 ? -4 : 4)); g.stroke(); }
+      g.restore();
+    }
+    étincelle(g, 74, 24, 10);
   }
   function étincelle(g, x, y, r){ g.fillStyle = '#FFFFFF'; g.strokeStyle = 'rgba(255,230,120,.9)'; g.lineWidth = 1.5; g.beginPath(); for(let i = 0; i < 8; i++){ const a = i / 8 * TAU, rad = i % 2 ? r * .35 : r; const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad; i ? g.lineTo(px, py) : g.moveTo(px, py); } g.closePath(); g.fill(); g.stroke(); }
-  // le super-bonus : un flocon dans une bille arc-en-ciel
+  // le super-bonus : une boule de chocolat noir couverte de vermicelles de toutes les couleurs
   function dessinSuper(g, t = 0){
-    g.fillStyle = 'rgba(40,20,10,.18)'; g.beginPath(); g.ellipse(50, 90, 30, 5, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(30,20,60,.25)'; g.beginPath(); g.ellipse(50, 91, 31, 5, 0, 0, TAU); g.fill();
     g.save(); g.beginPath(); g.arc(50, 50, 41, 0, TAU); g.clip();
-    if(g.createConicGradient){ const d = g.createConicGradient(t, 50, 50); ['#FF5E7E', '#FFB347', '#FFE45E', '#6EE7A0', '#5EC8FF', '#9B7BFF', '#FF5E7E'].forEach((col, i) => d.addColorStop(i / 6, col)); g.fillStyle = d; } else g.fillStyle = '#B58CFF';
-    g.fillRect(0, 0, 100, 100);
-    const r = g.createRadialGradient(40, 36, 4, 50, 50, 44); r.addColorStop(0, 'rgba(255,255,255,.75)'); r.addColorStop(.5, 'rgba(255,255,255,.08)'); r.addColorStop(1, 'rgba(20,10,50,.3)'); g.fillStyle = r; g.fillRect(0, 0, 100, 100);
+    const d = g.createRadialGradient(36, 30, 3, 52, 52, 56); d.addColorStop(0, '#9A5A38'); d.addColorStop(.3, '#6B3A1E'); d.addColorStop(.75, '#3A1C0E'); d.addColorStop(1, '#1E0C06'); g.fillStyle = d; g.fillRect(0, 0, 100, 100);
+    const COL = ['#FF4F87', '#FFC93C', '#3FCB82', '#5EC8FF', '#9B7BFF', '#FF9433', '#FFFFFF'];
+    g.lineCap = 'round';
+    for(let i = 0; i < 26; i++){
+      const a0 = i * 2.399963 + t * .35, r = 10 + 33 * Math.sqrt((i + .5) / 26), x = 50 + Math.cos(a0) * r, y = 50 + Math.sin(a0) * r, an = i * 1.7 + t, col = COL[i % COL.length];
+      g.strokeStyle = sombre(col, .4); g.lineWidth = 6.2; g.beginPath(); g.moveTo(x - Math.cos(an) * 4, y - Math.sin(an) * 4 + .8); g.lineTo(x + Math.cos(an) * 4, y + Math.sin(an) * 4 + .8); g.stroke();
+      g.strokeStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x - Math.cos(an) * 4, y - Math.sin(an) * 4); g.lineTo(x + Math.cos(an) * 4, y + Math.sin(an) * 4); g.stroke();
+    }
+    const o = g.createLinearGradient(0, 50, 0, 96); o.addColorStop(0, 'rgba(0,0,0,0)'); o.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = o; g.fillRect(0, 0, 100, 100);
     g.restore();
-    g.strokeStyle = '#FFFFFF'; g.lineWidth = 4.5; g.lineCap = 'round'; for(let i = 0; i < 6; i++){ const a = i / 6 * TAU + t * .2; g.beginPath(); g.moveTo(50, 50); g.lineTo(50 + Math.cos(a) * 27, 50 + Math.sin(a) * 27); g.stroke(); for(const s of [-.5, .5]){ const mx = 50 + Math.cos(a) * 18, my = 50 + Math.sin(a) * 18; g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + Math.cos(a + s) * 9, my + Math.sin(a + s) * 9); g.stroke(); } }
-    g.strokeStyle = '#4A2F8A'; g.lineWidth = 3.4; g.beginPath(); g.arc(50, 50, 41, 0, TAU); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(33, 30, 10, 5.5, -.7, 0, TAU); g.fill();
+    g.strokeStyle = '#2A1208'; g.lineWidth = 3; g.beginPath(); g.arc(50, 50, 41, 0, TAU); g.stroke();
+    g.save(); g.beginPath(); g.arc(50, 50, 41, 0, TAU); g.clip(); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.arc(50, 52, 38, Math.PI * 1.08, Math.PI * 1.45); g.stroke(); g.restore();
+    const e = g.createLinearGradient(24, 24, 44, 44); e.addColorStop(0, 'rgba(255,255,255,.9)'); e.addColorStop(1, 'rgba(255,255,255,.2)'); g.fillStyle = e; g.beginPath(); g.ellipse(34, 30, 13, 6.5, -.62, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(23, 43, 2.8, 0, TAU); g.fill();
   }
   function dessinCerise(g){
     g.fillStyle = 'rgba(40,20,10,.18)'; g.beginPath(); g.ellipse(50, 90, 30, 5, 0, 0, TAU); g.fill();
@@ -116,7 +144,7 @@ window.CHALET_DESSIN = (() => {
     g.restore();
     g.fillStyle = '#FFFFFF'; for(const [x, y, k] of [[18, 20, 7], [82, 78, 6], [80, 22, 4]]){ g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * .35, y - k * .35); g.lineTo(x + k, y); g.lineTo(x + k * .35, y + k * .35); g.lineTo(x, y + k); g.lineTo(x - k * .35, y + k * .35); g.lineTo(x - k, y); g.lineTo(x - k * .35, y - k * .35); g.closePath(); g.fill(); }
   }
-  const dessinFond = (g, clair) => { g.fillStyle = clair ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.18)'; rr(g, 3, 3, 94, 94, 14); g.fill(); };
+  const dessinFond = (g, clair) => { g.fillStyle = clair ? 'rgba(190,215,255,.30)' : 'rgba(150,185,255,.16)'; rr(g, 1.5, 1.5, 97, 97, 12); g.fill(); };
 
   /* ---------- La réserve de dessins, à la taille de la case ---------- */
   function creerSprites(px){
@@ -125,9 +153,9 @@ window.CHALET_DESSIN = (() => {
     for(let k = 0; k < 6; k++){
       const c = COUL[k];
       S.piece.push(fab(g => dessinGourmandise(g, k, c)));
-      S.rh.push(fab(g => { dessinGourmandise(g, k, c); rayures(g, k, c, false); g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.ellipse(34, 34, 11, 6, -.7, 0, TAU); g.fill(); }));
-      S.rv.push(fab(g => { dessinGourmandise(g, k, c); rayures(g, k, c, true); g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.ellipse(34, 34, 11, 6, -.7, 0, TAU); g.fill(); }));
-      S.bo.push(fab(g => { dessinGourmandise(g, k, c); enveloppe(g, c); }));
+      S.rh.push(fab(g => dessinGourmandise(g, k, c, { rayures:'h' })));
+      S.rv.push(fab(g => dessinGourmandise(g, k, c, { rayures:'v' })));
+      S.bo.push(fab(g => { g.save(); g.translate(50, 50); g.scale(.78, .78); g.translate(-50, -50); dessinGourmandise(g, k, c); g.restore(); papillote(g, c); }));
     }
     S.su = [0, 1, 2, 3, 4, 5, 6, 7].map(i => fab(g => dessinSuper(g, i / 8 * TAU)));
     S.cerise = fab(dessinCerise);

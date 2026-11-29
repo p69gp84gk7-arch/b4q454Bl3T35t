@@ -95,8 +95,10 @@ function dessiner(){
   if(secousse > .3){ ctx.translate((Math.random() - .5) * secousse, (Math.random() - .5) * secousse); secousse *= .9; } else secousse = 0;
   const cs = V.cs;
   // le plateau : un panneau clair
-  ctx.fillStyle = 'rgba(255,255,255,.42)'; rrect(ctx, V.ox - 6, V.oy - 6, cs * G.W + 12, cs * G.H + 12, 20); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2; ctx.stroke();
+  // le plateau, comme dans les jeux du genre : un panneau bleu profond translucide, un cadre lumineux et une ombre
+  ctx.save(); ctx.shadowColor = 'rgba(10,20,80,.45)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6; ctx.fillStyle = 'rgba(28,52,132,.5)'; rrect(ctx, V.ox - 8, V.oy - 8, cs * G.W + 16, cs * G.H + 16, 22); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3; rrect(ctx, V.ox - 8, V.oy - 8, cs * G.W + 16, cs * G.H + 16, 22); ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,170,255,.55)'; ctx.lineWidth = 2; rrect(ctx, V.ox - 4, V.oy - 4, cs * G.W + 8, cs * G.H + 8, 18); ctx.stroke();
   for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++) if(G.vide[y][x]) ctx.drawImage(V.S.fond[(x + y) % 2], V.ox + x * cs, V.oy + y * cs, cs, cs);
   for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const g = glaceVis[y][x]; if(g > 0) ctx.drawImage(V.S.glace[g], V.ox + x * cs, V.oy + y * cs, cs, cs); }
   // la case choisie, le curseur du clavier, l'indice
@@ -223,7 +225,7 @@ function boucle(now){
 
 /* ---------- Rejouer les étapes d'un coup ---------- */
 const MOTS = [null, null, null, 'Savoureux !', 'Délicieux !', 'Divin !', 'Sensationnel !', 'Incroyable !'];
-const COMBOS = { croix:'Double rayure !', large:'Rayure géante !', grosse:'Explosion géante !', supercouleur:'Flocon !', superbonus:'Super combo !', supersuper:'TOUT DISPARAÎT !' };
+const COMBOS = { croix:'Double rayure !', large:'Rayure géante !', grosse:'Explosion géante !', supercouleur:'Pluie de vermicelles !', superbonus:'Super combo !', supersuper:'TOUT DISPARAÎT !' };
 function mot(t){ const m = $('mot'); m.textContent = t; m.classList.remove('va'); void m.offsetWidth; m.classList.add('va'); }
 function bandeau(t, ms = 2200){ const b = $('bandeau'); if(!t){ b.hidden = true; return; } b.textContent = t; b.hidden = false; clearTimeout(bandeau.t); if(ms) bandeau.t = setTimeout(() => b.hidden = true, ms); }
 async function jouerEtapes(etapes){
