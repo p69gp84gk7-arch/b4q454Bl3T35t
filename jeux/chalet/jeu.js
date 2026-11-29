@@ -1,4 +1,4 @@
-/* Chalet Crush : l'interface — la carte des 60 niveaux, le plateau (dessiné sur un canevas), les animations, les sons, les aides et la sauvegarde.
+/* Chalet Crush : l'interface — la carte des 120 niveaux, le plateau (dessiné sur un canevas), les animations, les sons, les aides et la sauvegarde.
    La logique du jeu est dans moteur.js ; ici on rejoue simplement les « étapes » que le moteur renvoie pour chaque coup. */
 (() => {
 'use strict';
@@ -511,8 +511,8 @@ function ouvrirCarte(){
 }
 function construireCarte(cur){
   const box = $('defile'); box.innerHTML = ''; let courant = null;
-  const DECO = [['🌲', '⛄', '🏡', '❄️'], ['🌲', '🌲', '🦌', '❄️'], ['🏠', '🔥', '🧀', '☕'], ['⛷️', '🎿', '🚡', '🌨️'], ['🏔️', '🧗', '🦅', '❄️'], ['💎', '🔮', '🧊', '✨']];
-  for(let w = 5; w >= 0; w--){
+  const DECO = [['🌲', '⛄', '🏡', '❄️'], ['🌲', '🌲', '🦌', '❄️'], ['🏠', '🔥', '🧀', '☕'], ['⛷️', '🎿', '🚡', '🌨️'], ['🏔️', '🧗', '🦅', '❄️'], ['💎', '🔮', '🧊', '✨'], ['🧊', '🐟', '⛸️', '❄️'], ['🌌', '✨', '🦌', '🌠'], ['🎄', '🎁', '🍷', '⭐'], ['🧀', '🐭', '🥖', '🍷'], ['🌋', '🔥', '🧊', '💨'], ['👑', '🏰', '❄️', '💙']];
+  for(let w = NV.MONDES.length - 1; w >= 0; w--){
     const mo = NV.MONDES[w], sec = document.createElement('div'); sec.className = 'monde'; sec.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
     const h = document.createElement('h2'); h.textContent = `${mo.ico} ${mo.nom}`; sec.appendChild(h);
     const pts = []; for(let i = 0; i < 10; i++){ const n = w * 10 + i + 1; pts.push({ n, x:50 + Math.sin(i * .95 + w * 1.3) * 28, y:960 - 70 - i * 84 }); }

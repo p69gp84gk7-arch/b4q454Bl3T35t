@@ -34,20 +34,22 @@ function jouer(niv, graine){
 }
 const nice = v => { const p = v < 1000 ? 10 : v < 10000 ? 50 : 100; return Math.max(p, Math.round(v / p) * p); };
 const quant = (tab, q) => tab[Math.min(tab.length - 1, Math.max(0, Math.ceil(q * tab.length) - 1))];
-const liste = Array.from({ length:(+process.argv[3] || 60) - (+process.argv[2] || 1) + 1 }, (_, i) => (+process.argv[2] || 1) + i);
+const liste = Array.from({ length:(+process.argv[3] || 120) - (+process.argv[2] || 1) + 1 }, (_, i) => (+process.argv[2] || 1) + i);
 const sortie = {};
 for(const L of liste){
-  const t = (L - 1) / 59, p = .98 - .50 * t, q3 = .90 - .65 * t, q2 = .99 - .49 * t;
+  // niveaux 1 à 60 : la difficulté monte vite ; niveaux 61 à 120 : elle continue de monter doucement
+  const t = Math.min(1, (L - 1) / 59), u = Math.max(0, (L - 60) / 60);
+  const p = .98 - .50 * t - .16 * u, q3 = .90 - .65 * t - .12 * u, q2 = .99 - .49 * t - .20 * u;
   const niv0 = N.construire(L), kind = N.PROGRAMME[L - 1].kind, aScore = niv0.objectifs.score != null;
   const faire = (coups, score) => { const n = Object.assign({}, niv0, { coups, objectifs:Object.assign({}, niv0.objectifs) }); if(score == null) delete n.objectifs.score; else n.objectifs.score = score; return n; };
   let coups, niv, U = [], obj = null;
   // l'objectif de score (niveaux « score » ou mêlés) suit une courbe qui monte ; ce sont les coups qui sont ensuite réglés par le robot
-  if(aScore) obj = kind === 's' ? nice(1500 + 130 * L) : nice(600 + 60 * L);
+  if(aScore) obj = kind === 's' ? (L <= 60 ? nice(1500 + 130 * L) : nice(6500 + 45 * (L - 60))) : nice(600 + 60 * L);
   niv = faire(PLAFOND, obj);
   for(let i = 0; i < NB; i++){ const r = jouer(niv, L * 1000 + i * 17); U.push(r.G.fini === 'gagne' ? r.G.nbCoups : 99); }
   U.sort((a, b) => a - b);
   // une personne joue moins bien que le robot au début (elle apprend) : on ajoute de la marge, de moins en moins
-  coups = Math.max(MINI, Math.min(45, Math.round(quant(U, p) * (1.5 - .5 * t) + 6 * (1 - t))));
+  coups = Math.max(L > 60 ? 10 : MINI, Math.min(L > 60 ? 50 : 45, Math.round(quant(U, p) * (1.5 - .5 * t) + 6 * (1 - t))));
   U.sort((a, b) => a - b);
   const taux = U.filter(u => u <= coups).length / U.length;
   const r2 = Math.max(1, coups - quant(U, q2)), r3 = Math.max(r2 + 2, coups - quant(U, q3));

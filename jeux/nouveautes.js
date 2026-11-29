@@ -3,6 +3,7 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:236, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"60 niveaux de plus : 120 niveaux au total, avec 6 nouveaux mondes (Le Lac gelé, Les Aurores boréales, Le Marché de Noël, La Fromagerie, Le Volcan de glace, Le Palais des neiges) et de nouvelles formes de plateau. La difficulté continue de monter doucement." },
   { v:235, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Quand tu gagnes, chaque coup qui reste transforme une gourmandise en bonus, puis tous les bonus explosent pour encaisser un maximum de points." },
   { v:234, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Quand tu gagnes un niveau, les bonus qui restent sur le plateau explosent tout seuls, l'un après l'autre, pour encaisser leurs points." },
   { v:233, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Le niveau est gagné dès l'objectif atteint ; les étoiles dépendent des coups qui restent (3 étoiles = finir avec de l'avance). Les niveaux sont recalibrés : faciles au début, de plus en plus durs. Un cadeau (marteau, éclair ou mélange) toutes les 5 étoiles. Et de nouvelles animations pour les bonbons spéciaux." },
