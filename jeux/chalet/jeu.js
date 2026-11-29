@@ -55,7 +55,7 @@ function neige(dt){ cg.clearRect(0, 0, cnv.width, cnv.height); cg.fillStyle = 'r
 const cv = $('cv'), ctx = cv.getContext('2d');
 let G = null, niveauNum = 1, spr = new Map(), vis = [], glaceVis = [], aff = null, occupe = false, pausee = false, mode = null, sel = null, glisse = null, indice = null, dernierGeste = 0;
 let horloge = 0, anims = [], parts = [], flot = [], effets = [], curseur = [4, 4], kb = false;
-const ZOOM = 1.16;                                             // les gourmandises débordent un peu de leur case : plus grosses, plus lisibles
+const ZOOM = 1.04;                                             // les gourmandises remplissent leur case sans la déborder : on voit bien la glace autour
 const V = { cs:40, ox:0, oy:0, w:0, h:0, dpr:1, S:null, px:0 };
 const ease = { io:u => u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, out:u => 1 - Math.pow(1 - u, 3), lin:u => u, rebond:u => { const n1 = 7.5625, d1 = 2.75; if(u < 1 / d1) return n1 * u * u; if(u < 2 / d1) return n1 * (u -= 1.5 / d1) * u + .75; if(u < 2.5 / d1) return n1 * (u -= 2.25 / d1) * u + .9375; return n1 * (u -= 2.625 / d1) * u + .984375; }, pop:u => { const c = 1.9; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); } };
 function tw(d, f, e = ease.io){ return new Promise(res => anims.push({ t:0, d:Math.max(1, d / (window.CHALET_VITESSE || 1)), f, e, res })); }
@@ -108,16 +108,26 @@ function dessiner(){
     if(s.a <= 0.01) continue; const [cx, cy] = centre(s.x, s.y), im = imageDe(s); let sx = s.sx, sy = s.sy;
     if(indice && indice.t > 0 && ((s.x === indice.a[0] && s.y === indice.a[1]) || (s.x === indice.b[0] && s.y === indice.b[1]))){ const k = 1 + Math.sin(horloge / 140) * .09; sx *= k; sy *= k; }
     const spe = s.p.k === 'su' ? 'su' : s.p.k === 'p' ? s.p.s : null, ph = horloge / 1000 + s.id * .37;
+    // ce qu'il faut obtenir se remarque : une lueur dorée sous les cerises et sous les gourmandises à ramasser
+    const cible = s.p.k === 'cerise' || (s.p.k === 'p' && aff.collecte && aff.collecte[s.p.c] > 0);
+    if(cible){ const R = cs * (.62 + Math.sin(ph * 4) * .04); const g = ctx.createRadialGradient(cx, cy, cs * .15, cx, cy, R); g.addColorStop(0, 'rgba(255,230,120,0)'); g.addColorStop(.6, 'rgba(255,196,30,.8)'); g.addColorStop(1, 'rgba(255,196,30,0)'); ctx.globalAlpha = s.a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1; }
     if(spe) halo(cx, cy, spe, s, ph);
     if(spe === 'bo'){ const k = 1 + Math.sin(ph * 5) * .045; sx *= k; sy *= k; }
     if(spe === 'rh' || spe === 'rv'){ const k = 1 + Math.sin(ph * 4) * .03; sx *= k; sy *= k; }
     if(spe === 'su'){ const k = 1 + Math.sin(ph * 3.4) * .05; sx *= k; sy *= k; }
     ctx.globalAlpha = s.a; ctx.save(); ctx.translate(cx, cy); if(s.rot) ctx.rotate(s.rot); ctx.scale(sx, sy); const t = cs * (s.p.k === 'neige' ? .98 : ZOOM); ctx.drawImage(im, -t / 2, -t / 2, t, t); ctx.restore(); ctx.globalAlpha = 1;
     if(spe) scintille(cx, cy, spe, s, ph);
+    if(s.p.k === 'neige' && (s.pv || 1) > 1) badge(cx + cs * .3, cy - cs * .3, s.pv, '#3E6AA6');          // le nombre de coups qu'il faut encore à ce bloc de neige
   }
+  // la glace passe PAR-DESSUS les gourmandises (voile givré) ; la double glace porte un « 2 »
+  for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const g = glaceVis[y][x]; if(g > 0){ ctx.drawImage(V.S.glaceH[g], V.ox + x * cs, V.oy + y * cs, cs, cs); if(g > 1) badge(V.ox + (x + .8) * cs, V.oy + (y + .2) * cs, g, '#0E4A9A'); } }
   dessinerEffets();
 }
 // l'attente des bonus : un halo qui respire derrière (rayure : deux flèches qui filent ; bombe : lueur dorée ; flocon : couronne arc-en-ciel)
+function badge(x, y, n, coul){
+  const r = V.cs * .17; ctx.save(); ctx.fillStyle = coul; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.round(r * 1.5)}px "Bricolage Grotesque", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), x, y + r * .06); ctx.restore();
+}
 function halo(cx, cy, spe, s, ph){
   const cs = V.cs, a = s.a; ctx.save(); ctx.globalAlpha = a;
   if(spe === 'bo'){ const R = cs * (.62 + Math.sin(ph * 5) * .05), g = ctx.createRadialGradient(cx, cy, cs * .2, cx, cy, R); g.addColorStop(0, 'rgba(255,226,102,.65)'); g.addColorStop(.7, 'rgba(255,190,60,.3)'); g.addColorStop(1, 'rgba(255,190,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.fill(); }
@@ -381,7 +391,7 @@ async function apresCoup(){
 async function finaleBonus(){
   const r = M.finale(G); if(!r.etapes.length) return;
   occupe = true; await attendre(350); mot('Feu d\'artifice !'); SON.special();
-  const v0 = window.CHALET_VITESSE || 1; window.CHALET_VITESSE = v0 * 2;      // la fin de partie va plus vite : c'est un feu d'artifice, pas un coup
+  const v0 = window.CHALET_VITESSE || 1; const nb = (r.etapes.find(e => e.t === 'transforme') || { cells:[] }).cells.length; window.CHALET_VITESSE = v0 * (nb > 16 ? 3.2 : nb > 8 ? 2.5 : 2);      // la fin de partie va plus vite : c'est un feu d'artifice, pas un coup
   try{ await jouerEtapes(r.etapes); } finally{ window.CHALET_VITESSE = v0; }
   bandeau(null); verifier(); synchroHud(); occupe = false; await attendre(250);
 }

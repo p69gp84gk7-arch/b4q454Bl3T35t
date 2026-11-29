@@ -240,15 +240,15 @@ window.CHALET_MOTEUR = (() => {
   function finale(G){
     const etapes = [];
     if(G.fini !== 'gagne') return { etapes };
-    // chaque coup qui reste (10 au plus) transforme une gourmandise en bonus : rayures le plus souvent, parfois une bombe
+    // chaque coup qui reste transforme une gourmandise en bonus : rayures le plus souvent, parfois une bombe
     const libres = []; for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && p.k === 'p' && !p.s) libres.push([x, y]); }
-    const n = Math.min(G.coups, 10, libres.length), cells = [];
+    const n = Math.min(G.coups, libres.length), cells = [];
     for(let i = 0; i < n; i++){
       const [x, y] = libres.splice(Math.floor(G.rnd() * libres.length), 1)[0], p = G.p[y][x];
       const piece = Object.assign({}, p, { s:i % 4 === 3 ? 'bo' : i % 2 ? 'rv' : 'rh' }); G.p[y][x] = piece; G.coups--; cells.push({ x, y, id:p.id, piece });
     }
     if(cells.length) etapes.push({ t:'transforme', cells });
-    for(let garde = 0; garde < 16; garde++){     // au plus 16 explosions : la fin de partie ne doit pas durer trop longtemps
+    for(let garde = 0; garde < 40; garde++){     // au plus 40 explosions : la fin de partie ne doit pas durer trop longtemps
       let cible = null;
       for(let y = 0; y < G.H && !cible; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && ((p.k === 'p' && p.s) || p.k === 'su')){ cible = [x, y]; break; } }
       if(!cible) break;
