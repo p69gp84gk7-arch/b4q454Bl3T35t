@@ -344,6 +344,13 @@ window.CHALET_NIVEAUX = (() => {
     [11,4000,4850,null,246],
     [36,12600,14500,9000,249]];
 
+  // Les seuils d'étoiles mesurés par le robot sont réduits pour une personne : on n'en garde que 65 % au niveau 1 (3 étoiles presque sûres en gagnant),
+  // puis de plus en plus (85 % vers le niveau 240) : plus on avance, plus les 3 étoiles se méritent. 2 étoiles : encore 10 points de pourcentage de moins.
+  function seuilsHumains(num, s2, s3){
+    const g = .65 + .22 * (1 - Math.exp(-num / 90)), arr = v => Math.round(v / 50) * 50;
+    const a = arr(s2 * (g - .10)), b = Math.max(arr(s3 * g), a + 100);
+    return [a, b];
+  }
   function construire(num){
     const P = PROGRAMME[num - 1], rnd = mulberry(num * 7919 + 17), cal = CALIB[num - 1];
     const dedans = FORMES[P.forme], H = 9, W = 9;
@@ -376,7 +383,7 @@ window.CHALET_NIVEAUX = (() => {
     if(cal && cal[3] != null && objectifs.score != null) objectifs.score = cal[3];
     return {
       id:num, monde, pos:(num - 1) % 10, forme, couleurs:P.coul, coups:cal ? cal[0] : DEFAUT.coups + Math.floor(num / 4), objectifs, cerisesMax:P.kind === 'k' ? 2 : 1, aide:P.aide || null,
-      seuils:cal ? [cal[1], cal[2]] : [1500, 3000], vFin:cal && cal[4] ? cal[4] : 60, nbCases, cerisesDepart,
+      seuils:cal ? seuilsHumains(num, cal[1], cal[2]) : [1500, 3000], vFin:cal && cal[4] ? cal[4] : 60, nbCases, cerisesDepart,
     };
   }
   const NIVEAUX = PROGRAMME.map((_, i) => construire(i + 1));
