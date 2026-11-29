@@ -236,6 +236,21 @@ window.CHALET_MOTEUR = (() => {
     G.combosMax = Math.max(G.combosMax, cascade);
     return cascade;
   }
+  // La fin de partie gagnée : les bonus restés sur le plateau explosent tout seuls, l'un après l'autre (avec leurs réactions en chaîne), pour encaisser leurs points
+  function finale(G){
+    const etapes = [];
+    if(G.fini !== 'gagne') return { etapes };
+    for(let garde = 0; garde < 12; garde++){     // au plus 12 bonus : la fin de partie ne doit pas durer trop longtemps
+      let cible = null;
+      for(let y = 0; y < G.H && !cible; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && ((p.k === 'p' && p.s) || p.k === 'su')){ cible = [x, y]; break; } }
+      if(!cible) break;
+      etapes.push({ t:'finale', x:cible[0], y:cible[1] });
+      // le bonus explose (avec ses réactions en chaîne) puis ça tombe ; on ne cherche pas de nouveaux alignements : la partie est gagnée
+      etapes.push(eclater(G, new Map([[cle(cible[0], cible[1]), cible]]), [], 1, {}));
+      etapes.push(gravite(G));
+    }
+    return { etapes };
+  }
   // Les combinaisons de deux bonus échangés
   function combinaison(G, a, b){
     const pa = G.p[a[1]][a[0]], pb = G.p[b[1]][b[0]], ens = new Map(), sp = [];
@@ -351,5 +366,5 @@ window.CHALET_MOTEUR = (() => {
     const C = Object.assign({}, G, { vide:G.vide, p:G.p.map(l => l.map(p => p ? Object.assign({}, p) : null)), glace:G.glace.map(l => l.slice()), prog:{ collecte:Object.assign({}, G.prog.collecte), cerises:G.prog.cerises, glaceDetruite:G.prog.glaceDetruite, neigeDetruite:G.prog.neigeDetruite } });
     const r = mulberry(Math.floor(G.rnd() * 4294967296)); C.rnd = r; C.nouvelle = o => Object.assign({ id:C.prochain++ }, o); return C;
   }
-  return { creer, echanger, coupsPossibles, coupValide, alignements, objectifsAtteints, progression, seuilsEtoiles, pts, restant, etoiles, marteau, eclair, melanger, cinqCoups, cloner, compter, mobile, coloree, dedans, mulberry, NB_COUL };
+  return { creer, echanger, coupsPossibles, coupValide, alignements, objectifsAtteints, finale, progression, seuilsEtoiles, pts, restant, etoiles, marteau, eclair, melanger, cinqCoups, cloner, compter, mobile, coloree, dedans, mulberry, NB_COUL };
 })();

@@ -220,6 +220,7 @@ async function jouerEtapes(etapes){
     else if(e.t === 'eclat') await animEclat(e);
     else if(e.t === 'chute') await animChute(e);
     else if(e.t === 'cerises') await animCerises(e);
+    else if(e.t === 'finale'){ effets.push({ type:'onde', x:e.x, y:e.y, t:0, d:420, r:1.8, coul:'#fff' }); await attendre(260); }
     else if(e.t === 'melange'){ bandeau('Plus de coups possibles : on mélange !', 1800); await animMelange(e); }
   }
 }
@@ -364,7 +365,15 @@ async function tenter(a, b){
 }
 async function apresCoup(){
   verifier(); synchroHud(); mode = null; majAides(); occupe = false; dernierGeste = horloge; sauver();
-  if(G.fini) await terminer();
+  if(G.fini){ if(G.fini === 'gagne') await finaleBonus(); await terminer(); }
+}
+// gagné : les bonus qui restent sur le plateau explosent tout seuls, l'un après l'autre
+async function finaleBonus(){
+  const r = M.finale(G); if(!r.etapes.length) return;
+  occupe = true; await attendre(350); bandeau('✨ Les bonus explosent !', 0); mot('Feu d\'artifice !'); SON.special();
+  const v0 = window.CHALET_VITESSE || 1; window.CHALET_VITESSE = v0 * 2;      // la fin de partie va plus vite : c'est un feu d'artifice, pas un coup
+  try{ await jouerEtapes(r.etapes); } finally{ window.CHALET_VITESSE = v0; }
+  bandeau(null); verifier(); synchroHud(); occupe = false; await attendre(250);
 }
 async function utiliserAide(c){
   if(occupe || !G || G.fini) return; const nom = mode; mode = null; majAides(); bandeau(null);
