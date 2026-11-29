@@ -89,19 +89,32 @@ window.CHALET_DESSIN = (() => {
   // un bloc de neige : pv = nombre de couches restantes (1 à 3)
   function dessinNeige(g, pv){
     g.fillStyle = 'rgba(40,60,100,.2)'; g.beginPath(); g.ellipse(50, 92, 36, 5, 0, 0, TAU); g.fill();
-    for(let i = 0; i < pv; i++){ const o = (pv - 1 - i) * 4; g.save(); g.translate(0, -o); const d = g.createLinearGradient(0, 8, 0, 92); d.addColorStop(0, '#FFFFFF'); d.addColorStop(.6, '#E4F1FF'); d.addColorStop(1, '#B6D2F0'); g.fillStyle = d; g.strokeStyle = '#7FA2CC'; g.lineWidth = 3;
+    for(let i = 0; i < pv; i++){ const o = (pv - 1 - i) * 4; g.save(); g.translate(0, -o); const d = g.createLinearGradient(0, 8, 0, 92); d.addColorStop(0, '#FFFFFF'); d.addColorStop(.6, '#E4F1FF'); d.addColorStop(1, '#B6D2F0'); g.fillStyle = d; g.strokeStyle = '#3E6AA6'; g.lineWidth = 4.5;
       g.beginPath(); g.moveTo(14, 78); g.quadraticCurveTo(6, 56, 16, 44); g.quadraticCurveTo(14, 26, 30, 24); g.quadraticCurveTo(42, 10, 58, 22); g.quadraticCurveTo(78, 16, 84, 38); g.quadraticCurveTo(96, 54, 86, 78); g.closePath(); g.fill(); g.stroke(); g.restore(); }
     g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.ellipse(36, 34 - (pv - 1) * 4, 11, 5.5, -.5, 0, TAU); g.fill();
     if(pv === 1){ g.strokeStyle = 'rgba(80,120,170,.55)'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(56, 40); g.lineTo(50, 54); g.lineTo(60, 62); g.lineTo(54, 76); g.stroke(); }
     g.fillStyle = '#7FA2CC'; for(const [x, y] of [[34, 58], [64, 54], [48, 70]]){ g.beginPath(); g.arc(x, y, 2, 0, TAU); g.fill(); }
   }
-  // la glace sous une case : un voile bleuté (n = 1 ou 2 couches)
+  // la glace sous une case (n = 1 ou 2 couches) : une dalle bleue bien visible avec un épais cadre clair ; la double glace est plus foncée, avec un second cadre
   function dessinGlace(g, n){
-    g.save(); rr(g, 3, 3, 94, 94, 14); g.clip();
-    const d = g.createLinearGradient(0, 0, 100, 100); d.addColorStop(0, n > 1 ? 'rgba(150,215,255,.78)' : 'rgba(170,225,255,.5)'); d.addColorStop(.5, n > 1 ? 'rgba(210,240,255,.7)' : 'rgba(210,240,255,.34)'); d.addColorStop(1, n > 1 ? 'rgba(120,190,245,.82)' : 'rgba(150,210,250,.5)'); g.fillStyle = d; g.fillRect(0, 0, 100, 100);
-    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; for(const [a, b, c2, d2] of [[10, 70, 40, 40], [48, 94, 90, 50], [60, 14, 88, 28]]){ g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d2); g.stroke(); }
-    g.restore(); g.strokeStyle = n > 1 ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.75)'; g.lineWidth = n > 1 ? 5 : 3; rr(g, 3, 3, 94, 94, 14); g.stroke();
-    g.strokeStyle = 'rgba(70,140,200,.6)'; g.lineWidth = 1.6; rr(g, 6, 6, 88, 88, 12); g.stroke();
+    g.save(); rr(g, 2, 2, 96, 96, 14); g.clip();
+    const d = g.createLinearGradient(0, 0, 100, 100);
+    if(n > 1){ d.addColorStop(0, 'rgba(70,150,235,.95)'); d.addColorStop(.5, 'rgba(120,190,250,.92)'); d.addColorStop(1, 'rgba(40,105,205,.96)'); }
+    else { d.addColorStop(0, 'rgba(130,208,255,.88)'); d.addColorStop(.5, 'rgba(190,232,255,.8)'); d.addColorStop(1, 'rgba(100,185,250,.9)'); }
+    g.fillStyle = d; g.fillRect(0, 0, 100, 100);
+    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3; for(const [a, b, c2, d2] of [[8, 72, 38, 40], [52, 96, 92, 52], [62, 10, 90, 26]]){ g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d2); g.stroke(); }
+    g.restore();
+    g.strokeStyle = n > 1 ? '#0E4A9A' : '#2F8FDA'; g.lineWidth = 6; rr(g, 3, 3, 94, 94, 14); g.stroke();             // le cadre
+    g.strokeStyle = n > 1 ? '#EAF6FF' : '#FFFFFF'; g.lineWidth = 3; rr(g, 7, 7, 86, 86, 11); g.stroke();             // le liseré clair
+    if(n > 1){ g.strokeStyle = '#7FC4FF'; g.lineWidth = 3; rr(g, 12, 12, 76, 76, 8); g.stroke(); }
+  }
+  // par-dessus la gourmandise : un voile givré, un reflet et des cristaux (pour qu'on voie bien qu'elle est prise dans la glace)
+  function dessinGlaceHaut(g, n){
+    g.save(); rr(g, 3, 3, 94, 94, 13); g.clip();
+    g.fillStyle = n > 1 ? 'rgba(140,200,255,.34)' : 'rgba(190,232,255,.3)'; g.fillRect(0, 0, 100, 100);
+    const r = g.createLinearGradient(0, 0, 100, 100); r.addColorStop(0, 'rgba(255,255,255,.7)'); r.addColorStop(.35, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 100, 100);
+    g.restore();
+    g.fillStyle = '#FFFFFF'; for(const [x, y, k] of [[18, 20, 7], [82, 78, 6], [80, 22, 4]]){ g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * .35, y - k * .35); g.lineTo(x + k, y); g.lineTo(x + k * .35, y + k * .35); g.lineTo(x, y + k); g.lineTo(x - k * .35, y + k * .35); g.lineTo(x - k, y); g.lineTo(x - k * .35, y - k * .35); g.closePath(); g.fill(); }
   }
   const dessinFond = (g, clair) => { g.fillStyle = clair ? 'rgba(255,255,255,.34)' : 'rgba(255,255,255,.18)'; rr(g, 3, 3, 94, 94, 14); g.fill(); };
 
@@ -120,6 +133,7 @@ window.CHALET_DESSIN = (() => {
     S.cerise = fab(dessinCerise);
     S.neige = [null, fab(g => dessinNeige(g, 1)), fab(g => dessinNeige(g, 2)), fab(g => dessinNeige(g, 3))];
     S.glace = [null, fab(g => dessinGlace(g, 1)), fab(g => dessinGlace(g, 2))];
+    S.glaceH = [null, fab(g => dessinGlaceHaut(g, 1)), fab(g => dessinGlaceHaut(g, 2))];
     S.fond = [fab(g => dessinFond(g, false)), fab(g => dessinFond(g, true))];
     return S;
   }
