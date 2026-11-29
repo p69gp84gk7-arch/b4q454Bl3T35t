@@ -14,6 +14,11 @@ const PR0 = { etoiles:{}, scores:{}, maxNiveau:1, aides:{ marteau:3, eclair:2, m
 const PR = Object.assign({}, PR0, lire('chalet-progres', {})); PR.aides = Object.assign({}, PR0.aides, PR.aides || {});
 const sauver = () => ecrire('chalet-progres', PR);
 const totalEtoiles = () => Object.values(PR.etoiles).reduce((a, b) => a + b, 0);
+// les cadeaux : un marteau, un éclair ou un mélange (à tour de rôle) toutes les 5 étoiles ; PR.cadeaux compte ceux déjà donnés
+if(PR.cadeaux == null) PR.cadeaux = Math.floor(totalEtoiles() / 5);
+const AIDES_ORDRE = ['marteau', 'eclair', 'melange'];
+function cadeauxDus(){ const out = []; while(PR.cadeaux < Math.floor(totalEtoiles() / 5)){ out.push(AIDES_ORDRE[PR.cadeaux % 3]); PR.cadeaux++; } return out; }
+const prochainCadeau = () => 5 - totalEtoiles() % 5;
 
 /* ---------- Les sons (fabriqués à la volée) ---------- */
 let AC = null;
@@ -32,7 +37,10 @@ const SON = {
   pop:k => { const n = GAMME[Math.min(k, GAMME.length - 1)]; bip(440 * Math.pow(2, n / 12), .16, 'triangle', .14, 80); bip(660 * Math.pow(2, n / 12), .1, 'sine', .05, 0, .03); },
   swap:() => bip(330, .08, 'sine', .08, 140), refus:() => bip(180, .2, 'square', .05, -70),
   special:() => [0, 1, 2, 3].forEach(i => bip(520 * Math.pow(2, [0, 4, 7, 12][i] / 12), .22, 'sine', .1, 0, i * .05)),
-  boom:() => { bruit(.4, .2); bip(110, .35, 'sawtooth', .09, -60); }, eclair:() => { bruit(.3, .12); bip(1200, .25, 'sawtooth', .06, -900); },
+  boom:() => { bruit(.4, .2); bip(110, .35, 'sawtooth', .09, -60); },
+  rayon:() => { bruit(.25, .1); bip(260, .32, 'sawtooth', .07, 1100); bip(520, .25, 'triangle', .06, 700, .04); },
+  explosion:() => { bruit(.55, .26); bip(90, .5, 'sawtooth', .12, -50); bip(180, .3, 'square', .05, -120, .02); },
+  creation:() => [0, 7, 12, 19].forEach((n, i) => bip(660 * Math.pow(2, n / 12), .25, 'triangle', .09, 0, i * .035)), eclair:() => { bruit(.3, .12); bip(1200, .25, 'sawtooth', .06, -900); },
   gagne:() => [0, 4, 7, 12, 16, 19].forEach((n, i) => bip(523 * Math.pow(2, n / 12), .35, 'triangle', .13, 0, i * .11)),
   perdu:() => [7, 5, 2, 0].forEach((n, i) => bip(330 * Math.pow(2, n / 12), .3, 'triangle', .1, 0, i * .16)),
   etoile:i => bip(700 * Math.pow(2, i * 4 / 12), .4, 'sine', .14), clic:() => bip(600, .06, 'sine', .08),
@@ -84,6 +92,7 @@ function imageDe(s){
 function dessiner(){
   ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); ctx.clearRect(0, 0, V.w, V.h);
   if(!G || !V.S) return;
+  if(secousse > .3){ ctx.translate((Math.random() - .5) * secousse, (Math.random() - .5) * secousse); secousse *= .9; } else secousse = 0;
   const cs = V.cs;
   // le plateau : un panneau clair
   ctx.fillStyle = 'rgba(255,255,255,.42)'; rrect(ctx, V.ox - 6, V.oy - 6, cs * G.W + 12, cs * G.H + 12, 20); ctx.fill();
@@ -98,10 +107,36 @@ function dessiner(){
   for(const s of liste){
     if(s.a <= 0.01) continue; const [cx, cy] = centre(s.x, s.y), im = imageDe(s); let sx = s.sx, sy = s.sy;
     if(indice && indice.t > 0 && ((s.x === indice.a[0] && s.y === indice.a[1]) || (s.x === indice.b[0] && s.y === indice.b[1]))){ const k = 1 + Math.sin(horloge / 140) * .09; sx *= k; sy *= k; }
-    if(s.p.k === 'p' && s.p.s === 'bo'){ const k = 1 + Math.sin(horloge / 220) * .05; sx *= k; sy *= k; ctx.globalAlpha = .35 * s.a; ctx.fillStyle = '#FFE066'; ctx.beginPath(); ctx.arc(cx, cy, cs * .5 * k, 0, 6.28); ctx.fill(); }
+    const spe = s.p.k === 'su' ? 'su' : s.p.k === 'p' ? s.p.s : null, ph = horloge / 1000 + s.id * .37;
+    if(spe) halo(cx, cy, spe, s, ph);
+    if(spe === 'bo'){ const k = 1 + Math.sin(ph * 5) * .045; sx *= k; sy *= k; }
+    if(spe === 'rh' || spe === 'rv'){ const k = 1 + Math.sin(ph * 4) * .03; sx *= k; sy *= k; }
+    if(spe === 'su'){ const k = 1 + Math.sin(ph * 3.4) * .05; sx *= k; sy *= k; }
     ctx.globalAlpha = s.a; ctx.save(); ctx.translate(cx, cy); if(s.rot) ctx.rotate(s.rot); ctx.scale(sx, sy); const t = cs * (s.p.k === 'neige' ? .98 : ZOOM); ctx.drawImage(im, -t / 2, -t / 2, t, t); ctx.restore(); ctx.globalAlpha = 1;
+    if(spe) scintille(cx, cy, spe, s, ph);
   }
   dessinerEffets();
+}
+// l'attente des bonus : un halo qui respire derrière (rayure : deux flèches qui filent ; bombe : lueur dorée ; flocon : couronne arc-en-ciel)
+function halo(cx, cy, spe, s, ph){
+  const cs = V.cs, a = s.a; ctx.save(); ctx.globalAlpha = a;
+  if(spe === 'bo'){ const R = cs * (.62 + Math.sin(ph * 5) * .05), g = ctx.createRadialGradient(cx, cy, cs * .2, cx, cy, R); g.addColorStop(0, 'rgba(255,226,102,.65)'); g.addColorStop(.7, 'rgba(255,190,60,.3)'); g.addColorStop(1, 'rgba(255,190,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.fill(); }
+  else if(spe === 'su'){ const R = cs * .66; ctx.globalAlpha = a * .85; for(let i = 0; i < 8; i++){ const an = ph * 1.6 + i / 8 * 6.28; ctx.fillStyle = D.COUL[i % 6].h; ctx.beginPath(); ctx.arc(cx + Math.cos(an) * R * .85, cy + Math.sin(an) * R * .85, cs * .06 + Math.sin(ph * 6 + i) * cs * .015, 0, 6.28); ctx.fill(); } const g = ctx.createRadialGradient(cx, cy, cs * .2, cx, cy, R); g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.globalAlpha = a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.fill(); }
+  else { const R = cs * .58, g = ctx.createRadialGradient(cx, cy, cs * .2, cx, cy, R); g.addColorStop(0, 'rgba(255,255,255,' + (.28 + Math.sin(ph * 4) * .1) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.fill(); }
+  ctx.restore();
+}
+// par-dessus : des flèches (rayures), des étincelles qui tournent (bombe), des étoiles qui scintillent (flocon)
+function scintille(cx, cy, spe, s, ph){
+  const cs = V.cs; ctx.save(); ctx.globalAlpha = s.a;
+  if(spe === 'rh' || spe === 'rv'){
+    const f = (ph * 1.1) % 1, d = f * cs * .46, vert = spe === 'rv'; ctx.fillStyle = '#fff'; ctx.globalAlpha = s.a * (1 - f) * .95;
+    for(const sg of [-1, 1]){ const x = vert ? cx : cx + sg * d, y = vert ? cy + sg * d : cy; ctx.save(); ctx.translate(x, y); ctx.rotate(vert ? (sg > 0 ? Math.PI / 2 : -Math.PI / 2) : (sg > 0 ? 0 : Math.PI)); ctx.beginPath(); ctx.moveTo(cs * .09, 0); ctx.lineTo(-cs * .07, -cs * .08); ctx.lineTo(-cs * .07, cs * .08); ctx.closePath(); ctx.fill(); ctx.restore(); }
+  } else if(spe === 'bo'){
+    ctx.fillStyle = '#FFF6C0'; for(let i = 0; i < 3; i++){ const an = ph * 2.2 + i * 2.094, R = cs * .47; ctx.globalAlpha = s.a * (.6 + .4 * Math.sin(ph * 7 + i)); etoile(ctx, cx + Math.cos(an) * R, cy + Math.sin(an) * R, cs * .075); }
+  } else {
+    for(let i = 0; i < 3; i++){ const q = (ph * .9 + i / 3) % 1, an = i * 2.4 + ph, R = cs * (.22 + .2 * ((i * .37) % 1)); ctx.globalAlpha = s.a * Math.sin(q * Math.PI); ctx.fillStyle = '#fff'; etoile(ctx, cx + Math.cos(an) * R, cy + Math.sin(an * 1.3) * R, cs * (.05 + .07 * Math.sin(q * Math.PI))); }
+  }
+  ctx.restore();
 }
 const rrect = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 function dessinerEffets(){
@@ -113,6 +148,38 @@ function dessinerEffets(){
     if(e.type === 'colonne'){ const [cx, cy] = centre(e.x, e.y); const g = ctx.createLinearGradient(cx - cs, 0, cx + cs, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(cx - cs * .5, V.oy, cs, cs * G.H); }
     if(e.type === 'onde'){ const [cx, cy] = centre(e.x, e.y); ctx.strokeStyle = e.coul || '#FFE066'; ctx.lineWidth = 8 * (1 - u) + 2; ctx.beginPath(); ctx.arc(cx, cy, cs * (.3 + u * e.r), 0, 6.28); ctx.stroke(); }
     if(e.type === 'eclair'){ ctx.strokeStyle = '#fff'; ctx.shadowColor = '#9BE7FF'; ctx.shadowBlur = 12; ctx.lineWidth = 3; for(const [x0, y0, x1, y1] of e.segs){ ctx.beginPath(); ctx.moveTo(x0, y0); const n = 5; for(let i = 1; i < n; i++){ const k = i / n; ctx.lineTo(x0 + (x1 - x0) * k + (Math.sin(i * 7 + e.t / 30 + x1) * 7), y0 + (y1 - y0) * k + Math.cos(i * 5 + e.t / 25 + y1) * 7); } ctx.lineTo(x1, y1); ctx.stroke(); } ctx.shadowBlur = 0; }
+    if(e.type === 'rayon'){                          // le rayon d'une rayure : il file des deux côtés, avec une tête brillante
+      const [cx, cy] = centre(e.x, e.y), vert = e.vertical, w = cs * (.62 - .3 * u), k = Math.min(1, u * 2.2);
+      const reach = sg => (vert ? (sg < 0 ? cy - V.oy : V.oy + cs * G.H - cy) : (sg < 0 ? cx - V.ox : V.ox + cs * G.W - cx)) * k;
+      ctx.globalAlpha = clamp(1.4 - u * 1.4, 0, 1); ctx.lineCap = 'round';
+      for(const sg of [-1, 1]){
+        const h = reach(sg), x1 = vert ? cx : cx + sg * h, y1 = vert ? cy + sg * h : cy;
+        const g = ctx.createLinearGradient(cx, cy, x1, y1); g.addColorStop(0, e.coul); g.addColorStop(.85, e.coul); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = g; ctx.globalAlpha *= .55; ctx.lineWidth = w * 1.7; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x1, y1); ctx.stroke(); ctx.globalAlpha = clamp(1.4 - u * 1.4, 0, 1);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = w * .55; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x1, y1); ctx.stroke();
+        if(k < 1){ const r = ctx.createRadialGradient(x1, y1, 0, x1, y1, cs * .6); r.addColorStop(0, '#fff'); r.addColorStop(.4, e.coul); r.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = r; ctx.beginPath(); ctx.arc(x1, y1, cs * .6, 0, 6.28); ctx.fill(); }
+      }
+      const r0 = ctx.createRadialGradient(cx, cy, 0, cx, cy, cs * .9 * (1 - u * .5)); r0.addColorStop(0, 'rgba(255,255,255,.95)'); r0.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = r0; ctx.beginPath(); ctx.arc(cx, cy, cs * .9, 0, 6.28); ctx.fill();
+    }
+    if(e.type === 'souffle'){                        // le souffle d'une bombe : un éclair de lumière rond, des rayons, un anneau
+      const [cx, cy] = centre(e.x, e.y), R = cs * (.5 + e.r * Math.min(1, u * 1.6)), a = clamp(1.2 - u * 1.25, 0, 1);
+      ctx.globalAlpha = a; const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.35, e.doux ? 'rgba(255,255,255,.5)' : 'rgba(255,226,102,.8)'); g.addColorStop(.75, e.doux ? 'rgba(255,255,255,.12)' : 'rgba(255,138,60,.35)'); g.addColorStop(1, 'rgba(255,138,60,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.fill();
+      if(!e.doux){ ctx.strokeStyle = '#fff'; ctx.lineCap = 'round'; for(let i = 0; i < 14; i++){ const an = i / 14 * 6.28 + .2, r0 = R * .35, r1 = R * (.75 + (i % 2) * .25); ctx.lineWidth = (i % 2 ? 2 : 4) * (1 - u); ctx.beginPath(); ctx.moveTo(cx + Math.cos(an) * r0, cy + Math.sin(an) * r0); ctx.lineTo(cx + Math.cos(an) * r1, cy + Math.sin(an) * r1); ctx.stroke(); } }
+    }
+    if(e.type === 'foudre'){                         // les éclairs d'un flocon : ils partent un à un vers chaque gourmandise
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for(const b of e.bolts){
+        const bt = e.t - b.delai; if(bt < 0 || bt > 300) continue; const bu = bt / 300, [x1, y1] = b.pts[b.pts.length - 1];
+        ctx.globalAlpha = clamp(1.3 - bu * 1.3, 0, 1) * (bu > .5 && Math.floor(bt / 40) % 2 ? .6 : 1);
+        ctx.shadowColor = b.coul; ctx.shadowBlur = 14; ctx.strokeStyle = b.coul; ctx.lineWidth = 5;
+        ctx.beginPath(); b.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+        ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        const r = ctx.createRadialGradient(x1, y1, 0, x1, y1, cs * .55); r.addColorStop(0, '#fff'); r.addColorStop(.5, b.coul); r.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = r; ctx.beginPath(); ctx.arc(x1, y1, cs * .55 * (1 - bu * .4), 0, 6.28); ctx.fill();
+      }
+      ctx.shadowBlur = 0; const [cx, cy] = centre(e.x, e.y), a = clamp(1 - u * 2, 0, 1); ctx.globalAlpha = a; const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cs * 1.1); g.addColorStop(0, '#fff'); g.addColorStop(.5, 'rgba(155,231,255,.7)'); g.addColorStop(1, 'rgba(155,231,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, cs * 1.1, 0, 6.28); ctx.fill();
+    }
+    if(e.type === 'flash'){ ctx.globalAlpha = clamp(.6 * (1 - u) * (1 - u), 0, 1); ctx.fillStyle = e.coul; ctx.fillRect(-20, -20, V.w + 40, V.h + 40); }
     ctx.globalAlpha = 1;
   }
   for(const p of parts){ const u = p.vie / p.max; ctx.globalAlpha = clamp(u * 1.6, 0, 1); ctx.fillStyle = p.coul; if(p.type === 'etoile'){ etoile(ctx, p.x, p.y, p.r * (.5 + u * .8)); } else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (.4 + u * .7), 0, 6.28); ctx.fill(); } }
@@ -131,6 +198,7 @@ function mettreAJour(dt){
   for(const e of effets) e.t += dt; effets = effets.filter(e => e.t < e.d);
   if(indice && indice.t >= 0) indice.t += dt;
 }
+let secousse = 0; const secouer = a => { secousse = Math.max(secousse, a); };
 let dernier = performance.now();
 function boucle(now){
   requestAnimationFrame(boucle);
@@ -148,11 +216,10 @@ async function jouerEtapes(etapes){
   for(const e of etapes){
     if(e.t === 'echange') await animEchange(e.a, e.b);
     else if(e.t === 'refus') await animRefus(e.a, e.b);
-    else if(e.t === 'combo'){ SON.special(); mot(COMBOS[e.nom] || 'Combo !'); await attendre(150); }
+    else if(e.t === 'combo'){ SON.special(); mot(COMBOS[e.nom] || 'Combo !'); const gros = e.nom === 'supersuper' || e.nom === 'grosse'; effets.push({ type:'flash', t:0, d:gros ? 520 : 340, coul:e.nom === 'supersuper' ? '#FFE9A0' : '#FFFFFF' }); secouer(gros ? 14 : 8); for(const c of [e.a, e.b]) effets.push({ type:'onde', x:c[0], y:c[1], t:0, d:420, r:2.2, coul:'#fff' }); await attendre(gros ? 320 : 210); }
     else if(e.t === 'eclat') await animEclat(e);
     else if(e.t === 'chute') await animChute(e);
     else if(e.t === 'cerises') await animCerises(e);
-    else if(e.t === 'objectif'){ SON.gagne(); mot('Objectif atteint !'); bandeau('🎯 Objectif atteint ! Continue pour décrocher les 3 étoiles', 3200); majAides(); await attendre(350); }
     else if(e.t === 'melange'){ bandeau('Plus de coups possibles : on mélange !', 1800); await animMelange(e); }
   }
 }
@@ -172,10 +239,23 @@ async function animEclat(e){
   SON.pop(e.cascade - 1); if(e.cascade >= 3 && MOTS[Math.min(e.cascade, 7)]) mot(MOTS[Math.min(e.cascade, 7)]);
   if(dec.length){
     for(const d of dec){
-      if(d.s === 'rh'){ effets.push({ type:'ligne', x:d.x, y:d.y, t:0, d:420 }); SON.boom(); }
-      else if(d.s === 'rv'){ effets.push({ type:'colonne', x:d.x, y:d.y, t:0, d:420 }); SON.boom(); }
-      else if(d.s === 'bo'){ effets.push({ type:'onde', x:d.x, y:d.y, t:0, d:480, r:3.2 }, { type:'onde', x:d.x, y:d.y, t:-120, d:480, r:2, coul:'#fff' }); SON.boom(); eclats(d.x, d.y, '#FFE066', 16, 4.5, 'etoile'); }
-      else if(d.s === 'su'){ const [x0, y0] = centre(d.x, d.y); const segs = e.touches.filter(t => t.k === 'p').slice(0, 40).map(t => { const [x1, y1] = centre(t.x, t.y); return [x0, y0, x1, y1]; }); effets.push({ type:'eclair', segs, t:0, d:520 }); SON.eclair(); }
+      const col = d.s !== 'su' && d.c != null ? COUL_PART[d.c] : '#FFE066';
+      if(d.s === 'rh' || d.s === 'rv'){
+        effets.push({ type:'rayon', vertical:d.s === 'rv', x:d.x, y:d.y, t:0, d:540, coul:col }, { type:'onde', x:d.x, y:d.y, t:0, d:360, r:1.6, coul:'#fff' });
+        SON.rayon(); secouer(5); eclats(d.x, d.y, '#fff', 12, 4.5, 'etoile'); eclats(d.x, d.y, col, 10, 3.6);
+        // des étincelles qui filent le long de la ligne
+        for(let k = 1; k < (d.s === 'rh' ? G.W : G.H); k += 2){ const dx = d.s === 'rh' ? k : 0, dy = d.s === 'rv' ? k : 0; for(const sg of [-1, 1]){ const x = d.x + dx * sg, y = d.y + dy * sg; if(x >= 0 && y >= 0 && x < G.W && y < G.H) setTimeout(() => eclats(x, y, k % 4 === 1 ? '#fff' : col, 3, 2.2, 'etoile'), k * 28 / (window.CHALET_VITESSE || 1)); } }
+      }
+      else if(d.s === 'bo'){
+        effets.push({ type:'souffle', x:d.x, y:d.y, t:0, d:620, r:3.4 }, { type:'onde', x:d.x, y:d.y, t:0, d:560, r:3.6, coul:'#FFB300' }, { type:'onde', x:d.x, y:d.y, t:-110, d:520, r:2.4, coul:'#fff' });
+        SON.explosion(); secouer(11); eclats(d.x, d.y, '#FFE066', 22, 6, 'etoile'); eclats(d.x, d.y, '#FF8A3C', 16, 5); eclats(d.x, d.y, col, 12, 4);
+      }
+      else if(d.s === 'su'){
+        const [x0, y0] = centre(d.x, d.y); const cibles = e.touches.filter(t => t.k === 'p').slice(0, 44);
+        const bolts = cibles.map((t, i) => { const [x1, y1] = centre(t.x, t.y); const pts = [[x0, y0]], n = 6, nx = -(y1 - y0), ny = x1 - x0, ln = Math.hypot(nx, ny) || 1; for(let k = 1; k < n; k++){ const f = k / n, o = (Math.random() - .5) * V.cs * .9; pts.push([x0 + (x1 - x0) * f + nx / ln * o, y0 + (y1 - y0) * f + ny / ln * o]); } pts.push([x1, y1]); return { pts, delai:i * 14, coul:COUL_PART[t.c] || '#9BE7FF' }; });
+        effets.push({ type:'foudre', bolts, t:0, d:760, x:d.x, y:d.y }, { type:'onde', x:d.x, y:d.y, t:0, d:520, r:2.6, coul:'#9BE7FF' }, { type:'onde', x:d.x, y:d.y, t:-140, d:520, r:1.8, coul:'#fff' });
+        SON.eclair(); secouer(6); eclats(d.x, d.y, '#fff', 14, 4.2, 'etoile');
+      }
     }
   }
   // les pièces qui disparaissent (plus tard quand elles sont loin d'un bonus qui explose)
@@ -184,7 +264,8 @@ async function animEclat(e){
     const delai = dec.length ? Math.min(...dec.map(d => Math.hypot(d.x - t.x, d.y - t.y))) * 28 : i * 6;
     prom.push((async () => { await attendre(delai);
       if(t.neigeFin){ eclats(t.x, t.y, '#EAF4FF', 12, 3.4); } else eclats(t.x, t.y, t.k === 'p' ? COUL_PART[t.c] : '#fff', 7);
-      await tw(t.fusion ? 220 : 260, u => { s.sx = s.sy = t.fusion ? 1 - u * .4 : (u < .3 ? 1 + u * .9 : Math.max(0, 1.27 * (1 - (u - .3) / .7))); s.a = 1 - u * u; }, ease.lin);
+      const cr = t.fusion && e.creations.length ? e.creations.reduce((m, c) => Math.hypot(c.x - t.x, c.y - t.y) < Math.hypot(m.x - t.x, m.y - t.y) ? c : m) : null, x0 = s.x, y0 = s.y;
+      await tw(t.fusion ? 260 : 260, u => { if(cr){ const k = ease.io(u); s.x = x0 + (cr.x - x0) * k; s.y = y0 + (cr.y - y0) * k; s.sx = s.sy = 1 - u * .45; s.a = 1 - u * u * u; } else { s.sx = s.sy = (u < .3 ? 1 + u * .9 : Math.max(0, 1.27 * (1 - (u - .3) / .7))); s.a = 1 - u * u; } }, ease.lin);
       s.a = 0; if(vis[t.y][t.x] === s) vis[t.y][t.x] = null; spr.delete(t.id); })());
     // les compteurs
     if(t.k === 'p'){ if(aff.collecte && String(t.c) in aff.collecte) aff.collecte[t.c] = Math.max(0, aff.collecte[t.c] - 1); PR.gourmandises++; }
@@ -195,8 +276,14 @@ async function animEclat(e){
   aff.score += e.gain; majObjs(); majScore();
   if(e.gain){ let sx = 0, sy = 0; for(const t of e.touches){ sx += t.x; sy += t.y; } const n = Math.max(1, e.touches.length); flottant(sx / n, sy / n, '+' + e.gain, '#FFF3B0', e.cascade >= 3); }
   if(e.creations.length){
-    await attendre(190); SON.special();
-    for(const c of e.creations){ const s = creerSprite(c.piece, c.x, c.y); s.sx = s.sy = 0; eclats(c.x, c.y, '#fff', 10, 3, 'etoile'); effets.push({ type:'onde', x:c.x, y:c.y, t:0, d:380, r:1.4, coul:'#fff' }); prom.push(tw(320, u => { s.sx = s.sy = Math.max(0, ease.pop(u)); }, ease.lin)); }
+    await attendre(210); SON.creation();
+    for(const c of e.creations){
+      const s = creerSprite(c.piece, c.x, c.y), col = c.piece.k === 'su' ? '#fff' : COUL_PART[c.piece.c]; s.sx = s.sy = 0; s.rot = -.5;
+      eclats(c.x, c.y, '#fff', 14, 3.6, 'etoile'); eclats(c.x, c.y, col, 12, 3);
+      effets.push({ type:'onde', x:c.x, y:c.y, t:0, d:420, r:1.9, coul:'#fff' }, { type:'onde', x:c.x, y:c.y, t:-80, d:460, r:1.2, coul:col }, { type:'souffle', x:c.x, y:c.y, t:0, d:360, r:1.3, doux:true });
+      prom.push(tw(520, u => { s.sx = s.sy = Math.max(0, ease.pop(u)) * (1 + Math.sin(u * Math.PI) * .22); s.rot = -.5 * (1 - ease.out(u)); }, ease.lin));
+    }
+    secouer(3);
   }
   await Promise.all(prom); await attendre(60);
 }
@@ -213,7 +300,7 @@ async function animChute(e){
 }
 async function animCerises(e){
   const prom = [];
-  for(const c of e.sorties){ const s = spr.get(c.id); if(!s) continue; if(vis[c.y][c.x] === s) vis[c.y][c.x] = null; aff.cerises = Math.max(0, aff.cerises - 1); aff.score += M.pts(G, 80); SON.etoile(1); eclats(c.x, c.y, '#FF5A72', 14, 3.4, 'etoile'); flottant(c.x, c.y, '+250', '#FFE066', true); const y0 = s.y; prom.push(tw(520, u => { s.y = y0 + u * .5; s.sx = s.sy = 1 + u * .3; s.a = 1 - u; }, ease.out).then(() => spr.delete(c.id))); }
+  for(const c of e.sorties){ const s = spr.get(c.id); if(!s) continue; if(vis[c.y][c.x] === s) vis[c.y][c.x] = null; aff.cerises = Math.max(0, aff.cerises - 1); aff.score += M.pts(G, 80); SON.etoile(1); eclats(c.x, c.y, '#FF5A72', 14, 3.4, 'etoile'); flottant(c.x, c.y, '+' + M.pts(G, 80), '#FFE066', true); const y0 = s.y; prom.push(tw(520, u => { s.y = y0 + u * .5; s.sx = s.sy = 1 + u * .3; s.a = 1 - u; }, ease.out).then(() => spr.delete(c.id))); }
   majObjs(); majScore(); await Promise.all(prom);
 }
 async function animMelange(e){
@@ -243,15 +330,20 @@ function majObjs(){
   }
 }
 function majScore(){
-  const e = G.niv.etoiles, max = e[2] || 1; $('pts').textContent = Math.round(aff.score).toLocaleString('fr-FR');
-  $('jaugeI').style.width = clamp(aff.score / max * 100, 0, 100) + '%';
-  const pos = [e[0] ? e[0] / max : .25, e[1] / max, 1]; ['e1', 'e2', 'e3'].forEach((id, i) => { const s = $(id); s.style.left = clamp(pos[i] * 100, 6, 96) + '%'; s.classList.toggle('ok', i === 0 ? !!G.atteint : aff.score >= e[i]); });
+  $('pts').textContent = Math.round(aff.score).toLocaleString('fr-FR');
+  $('jaugeI').style.width = Math.round(M.progression(G) * 100) + '%';
 }
-function majCoups(){ $('nCoups').textContent = aff.coups; $('jCoups').classList.toggle('peu', aff.coups <= 5); }
+// les 3 petites étoiles sous les coups : combien on en aurait si on gagnait maintenant (selon les coups qui restent)
+function majCoups(){
+  $('nCoups').textContent = aff.coups; $('jCoups').classList.toggle('peu', aff.coups <= 5);
+  const t = M.seuilsEtoiles(G), n = aff.coups >= t.trois ? 3 : aff.coups >= t.deux ? 2 : 1;
+  [...$('pot').children].forEach((el, i) => el.classList.toggle('ok', i < n));
+  if(majCoups.n !== n && majCoups.n != null && n < majCoups.n){ const el = $('pot').children[n]; el.classList.add('perdue'); setTimeout(() => el.classList.remove('perdue'), 500); }
+  majCoups.n = n;
+}
 function majAides(){
   $('nMarteau').textContent = PR.aides.marteau; $('nEclair').textContent = PR.aides.eclair; $('nMelange').textContent = PR.aides.melange;
   $('aMarteau').disabled = !PR.aides.marteau; $('aEclair').disabled = !PR.aides.eclair; $('aMelange').disabled = !PR.aides.melange;
-  $('bFini').hidden = !(G && G.atteint && !G.fini);
   $('aMarteau').classList.toggle('actif', mode === 'marteau'); $('aEclair').classList.toggle('actif', mode === 'eclair');
   $('reserve').textContent = `🔨 ${PR.aides.marteau}  ⚡ ${PR.aides.eclair}  🔀 ${PR.aides.melange}  🎟️ ${PR.aides.jetons}`;
 }
@@ -318,7 +410,6 @@ function idle(){
 $('aMarteau').onclick = () => { audio(); if(occupe || !PR.aides.marteau) return; mode = mode === 'marteau' ? null : 'marteau'; majAides(); bandeau(mode ? '🔨 Touche la pièce à casser' : null, 0); };
 $('aEclair').onclick = () => { audio(); if(occupe || !PR.aides.eclair) return; mode = mode === 'eclair' ? null : 'eclair'; majAides(); bandeau(mode ? '⚡ Touche une pièce : toute sa ligne disparaît' : null, 0); };
 $('aMelange').onclick = () => { audio(); melangerAide(); };
-$('bFini').onclick = async () => { audio(); if(!G || occupe || G.fini || pausee) return; if(!M.terminerMaintenant(G)) return; majAides(); await terminer(); };
 
 /* ---------- Début et fin de niveau ---------- */
 function lancer(n){
@@ -344,7 +435,7 @@ function objectifsTexte(niv){
 }
 function ouvrirIntro(n){
   audio(); const niv = NV.NIVEAUX[n - 1], mo = NV.MONDES[niv.monde], f = $('fIntro'), st = PR.etoiles[n] || 0;
-  f.innerHTML = `<h3>${mo.ico} ${mo.nom}</h3><h2>Niveau ${n}</h2><p>${niv.coups} coups pour réussir :</p><div class="liste" id="iObjs"></div><p class="seuils" style="margin:4px 0;font-size:.86rem">⭐⭐ à <b>${niv.etoiles[1].toLocaleString('fr-FR')}</b> pts · ⭐⭐⭐ à <b>${niv.etoiles[2].toLocaleString('fr-FR')}</b> pts<br>Objectif atteint ? Continue à jouer jusqu'au dernier coup pour décrocher les 3 étoiles !</p>${niv.aide ? `<div class="astuce">💡 ${niv.aide}</div>` : ''}<div class="etoilesFin" style="font-size:1.6rem;height:auto">${[1, 2, 3].map(i => `<i class="${i <= st ? 'ok' : ''}" style="transform:none">⭐</i>`).join('')}</div><button class="gros" id="bJouerN">Jouer</button><button class="gros gris" id="bFermerN">Retour à la carte</button>`;
+  f.innerHTML = `<h3>${mo.ico} ${mo.nom}</h3><h2>Niveau ${n}</h2><p>${niv.coups} coups pour réussir :</p><div class="liste" id="iObjs"></div><p class="seuils" style="margin:4px 0;font-size:.86rem">⭐⭐ en finissant avec au moins <b>${niv.seuils[0]}</b> coups restants<br>⭐⭐⭐ avec au moins <b>${niv.seuils[1]}</b> coups restants</p>${niv.aide ? `<div class="astuce">💡 ${niv.aide}</div>` : ''}<div class="etoilesFin" style="font-size:1.6rem;height:auto">${[1, 2, 3].map(i => `<i class="${i <= st ? 'ok' : ''}" style="transform:none">⭐</i>`).join('')}</div><button class="gros" id="bJouerN">Jouer</button><button class="gros gris" id="bFermerN">Retour à la carte</button>`;
   objectifsTexte(niv).forEach(d => $('iObjs').appendChild(d));
   $('vIntro').hidden = false; $('bJouerN').onclick = () => lancer(n); $('bFermerN').onclick = () => $('vIntro').hidden = true;
 }
@@ -362,14 +453,15 @@ async function terminer(){
     return;
   }
   SON.gagne();
-  const etoiles = M.etoiles(G), bonus = G.coups * M.pts(G, 80), total = G.score + bonus, premiere = !(niveauNum in PR.etoiles), avant = PR.etoiles[niveauNum] || 0;
+  const etoiles = M.etoiles(G), bonus = G.coups * M.pts(G, 80), total = G.score + bonus, avant = PR.etoiles[niveauNum] || 0, avantTotal = totalEtoiles();
   PR.victoires++; PR.etoiles[niveauNum] = Math.max(avant, etoiles); PR.scores[niveauNum] = Math.max(PR.scores[niveauNum] || 0, total); PR.maxNiveau = Math.max(PR.maxNiveau, Math.min(NV.NIVEAUX.length, niveauNum + 1)); PR.combosMax = Math.max(PR.combosMax, G.combosMax);
-  let cadeau = '';
-  if(premiere){ const k = ['marteau', 'eclair', 'melange'][niveauNum % 3]; PR.aides[k]++; cadeau = `🎁 Cadeau : +1 ${k === 'marteau' ? '🔨 marteau' : k === 'eclair' ? '⚡ éclair' : '🔀 mélange'}`; }
+  // un cadeau (marteau, éclair, mélange à tour de rôle) toutes les 5 étoiles gagnées
+  let cadeau = ''; const gagnees = cadeauxDus() ;
+  for(const k of gagnees){ PR.aides[k]++; cadeau += `${cadeau ? '<br>' : ''}🎁 5 étoiles de plus : +1 ${k === 'marteau' ? '🔨 marteau' : k === 'eclair' ? '⚡ éclair' : '🔀 mélange'}`; }
   if(etoiles === 3 && avant < 3){ PR.aides.jetons++; cadeau += `${cadeau ? '<br>' : ''}🎟️ 3 étoiles : +1 jeton (+5 coups)`; }
   sauver(); majAides();
   const suivant = niveauNum < NV.NIVEAUX.length;
-  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div>${etoiles < 3 ? `<p style="margin:2px 0;font-size:.86rem">Il fallait <b>${(etoiles < 2 ? G.niv.etoiles[1] : G.niv.etoiles[2]).toLocaleString('fr-FR')}</b> pts pour la ${etoiles < 2 ? '2e' : '3e'} étoile.</p>` : ''}<p style="margin:2px 0">${bonus ? `dont <b>${bonus.toLocaleString('fr-FR')}</b> pts de bonus pour les ${G.coups} coups restants` : ''}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
+  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div>${etoiles < 3 ? `<p style="margin:2px 0;font-size:.86rem">Il te restait <b>${G.coups}</b> coup${G.coups > 1 ? 's' : ''} : il en fallait <b>${etoiles < 2 ? G.niv.seuils[0] : G.niv.seuils[1]}</b> pour ${etoiles < 2 ? 'les 2' : 'les 3'} étoiles.</p>` : '<p style="margin:2px 0;font-size:.86rem">Parfait : 3 étoiles !</p>'}<p style="margin:2px 0">${bonus ? `dont <b>${bonus.toLocaleString('fr-FR')}</b> pts de bonus pour les ${G.coups} coups restants` : ''}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
   $('vFin').hidden = false;
   const el = [...$('fEtoiles').children]; el.forEach((s, i) => { if(i < etoiles) setTimeout(() => { s.classList.add('ok'); SON.etoile(i); }, 350 + i * 420); });
   const sc = $('fScore'); tw(900, u => { sc.textContent = Math.round(total * u).toLocaleString('fr-FR'); }, ease.out);
@@ -394,7 +486,7 @@ addEventListener('resize', () => { cadrer(); tailleFond(); });
 /* ---------- La carte des niveaux ---------- */
 function ouvrirCarte(){
   G = null; ['vIntro', 'vFin', 'vPause'].forEach(i => $(i).hidden = true); $('eJeu').hidden = true; $('eCarte').hidden = false; pausee = false; occupe = false;
-  const cur = Math.min(NV.NIVEAUX.length, PR.maxNiveau); $('sousTitre').textContent = `Niveau ${cur} · ⭐ ${totalEtoiles()} / ${NV.NIVEAUX.length * 3}`; majAides();
+  const cur = Math.min(NV.NIVEAUX.length, PR.maxNiveau); $('sousTitre').textContent = `Niveau ${cur} · ⭐ ${totalEtoiles()} / ${NV.NIVEAUX.length * 3} · 🎁 dans ${prochainCadeau()} ⭐`; majAides();
   const mo = NV.MONDES[Math.floor((cur - 1) / 10)]; $('fond').style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
   construireCarte(cur);
 }
@@ -424,7 +516,7 @@ function toast(t){ const d = document.createElement('div'); d.className = 'bande
 /* ---------- Démarrage ---------- */
 tailleFond(); requestAnimationFrame(boucle); $('bSonCarte').textContent = PR.son ? '🔊' : '🔇';
 ouvrirCarte(); if(!lire('chalet-regles', false)) setTimeout(() => { $('vRegles').hidden = false; }, 400);
-window.Chalet = { get G(){ return G; }, M, NV, PR, lancer, tenter, ouvrirCarte, pause, reprendre, jouerEtapes, get spr(){ return spr; }, get vis(){ return vis; }, get aff(){ return aff; }, attendreCalme:() => new Promise(r => { const t = setInterval(() => { if(!occupe){ clearInterval(t); r(); } }, 30); }), get occupe(){ return occupe; } };
+window.Chalet = { get G(){ return G; }, M, NV, PR, lancer, reconstruire, tenter, ouvrirCarte, pause, reprendre, jouerEtapes, get spr(){ return spr; }, get vis(){ return vis; }, get aff(){ return aff; }, attendreCalme:() => new Promise(r => { const t = setInterval(() => { if(!occupe){ clearInterval(t); r(); } }, 30); }), get occupe(){ return occupe; } };
 if('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));
 if('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if(!window.ddRecharge){ window.ddRecharge = true; location.reload(); } });
 })();

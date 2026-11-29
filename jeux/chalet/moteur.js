@@ -40,6 +40,7 @@ window.CHALET_MOTEUR = (() => {
     }
     // un plateau sans aucun coup possible n'a aucun intérêt : on mélange
     for(let essai = 0; essai < 50 && !coupsPossibles(G).length; essai++) melangerSansEtape(G);
+    G.depart = restant(G);
     return G;
   }
   function compter(G, f){ let n = 0; for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && f(p)) n++; } return n; }
@@ -278,9 +279,9 @@ window.CHALET_MOTEUR = (() => {
   }
   function finDeCoup(G, etapes){
     // plus de coup possible : on mélange
-    // l'objectif atteint, on ne s'arrête pas : on continue à jouer jusqu'au dernier coup pour viser la 2e et la 3e étoile
-    if(!G.atteint && objectifsAtteints(G)){ G.atteint = true; etapes.push({ t:'objectif' }); }
-    if(G.coups <= 0){ G.fini = G.atteint ? 'gagne' : 'perdu'; etapes.push({ t:'fin', etat:G.fini }); return; }
+    // l'objectif atteint : gagné tout de suite ; les étoiles se comptent d'après les coups qui restent (voir etoiles)
+    if(objectifsAtteints(G)){ G.fini = 'gagne'; etapes.push({ t:'fin', etat:'gagne' }); return; }
+    if(G.coups <= 0){ G.fini = 'perdu'; etapes.push({ t:'fin', etat:'perdu' }); return; }
     let m = 0; while(!coupsPossibles(G).length && m++ < 6){ const av = new Map(); for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++) if(G.p[y][x]) av.set(G.p[y][x].id, [x, y]); melangerSansEtape(G); const moves = []; for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && av.has(p.id)){ const o = av.get(p.id); if(o[0] !== x || o[1] !== y) moves.push({ id:p.id, fx:o[0], fy:o[1], tx:x, ty:y }); } } etapes.push({ t:'melange', moves }); }
   }
 
@@ -304,14 +305,23 @@ window.CHALET_MOTEUR = (() => {
     if(co.cerises) out.cerises = Math.max(0, co.cerises - G.prog.cerises);
     return out;
   }
-  // le joueur arrête là (objectif déjà atteint) : la partie est gagnée, les coups restants rapportent un bonus
   // les points : multipliés par le coefficient du niveau (les scores montent de niveau en niveau), arrondis à 5
   function pts(G, v){ return Math.max(5, Math.round(v * (G.niv.mult || 1) / 5) * 5); }
-  function terminerMaintenant(G){ if(!G.atteint || G.fini) return false; G.fini = 'gagne'; return true; }
+  // les étoiles : on gagne dès que l'objectif est atteint ; plus il reste de coups, plus il y a d'étoiles (seuils : coups restants pour 2 et 3 étoiles)
+  function seuilsEtoiles(G){ const t = G.niv.seuils || [3, 7]; return { deux:t[0], trois:t[1] }; }
   function etoiles(G){
-    const e = G.niv.etoiles || [0, 0, 0]; if(G.fini !== 'gagne') return 0;
-    return G.score >= e[2] ? 3 : G.score >= e[1] ? 2 : 1;
+    if(G.fini !== 'gagne') return 0; const t = seuilsEtoiles(G);
+    return G.coups >= t.trois ? 3 : G.coups >= t.deux ? 2 : 1;
   }
+  // l'avancement vers l'objectif, de 0 à 1 (pour la jauge)
+  function progression(G){
+    const r = restant(G), d = G.depart || r, f = [];
+    if(d.score) f.push(1 - r.score / d.score);
+    for(const c of Object.keys(d.collecte || {})) f.push(1 - (r.collecte[c] || 0) / d.collecte[c]);
+    for(const k of ['glace', 'neige', 'cerises']) if(d[k]) f.push(1 - (r[k] || 0) / d[k]);
+    return f.length ? Math.max(0, Math.min(1, f.reduce((a, b) => a + b, 0) / f.length)) : 0;
+  }
+
 
   /* ---------- Les aides : marteau, éclair, mélange ---------- */
   function marteau(G, x, y){
@@ -335,11 +345,11 @@ window.CHALET_MOTEUR = (() => {
     for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && av.has(p.id)){ const o = av.get(p.id); if(o[0] !== x || o[1] !== y) moves.push({ id:p.id, fx:o[0], fy:o[1], tx:x, ty:y }); } }
     return { valide:true, etapes:[{ t:'melange', moves }] };
   }
-  function cinqCoups(G){ G.coups += 5; if(G.fini === 'perdu') G.fini = null; if(!G.atteint && objectifsAtteints(G)) G.atteint = true; return { valide:true, etapes:[] }; }
+  function cinqCoups(G){ G.coups += 5; if(G.fini === 'perdu') G.fini = null; return { valide:true, etapes:[] }; }
 
   function cloner(G){
     const C = Object.assign({}, G, { vide:G.vide, p:G.p.map(l => l.map(p => p ? Object.assign({}, p) : null)), glace:G.glace.map(l => l.slice()), prog:{ collecte:Object.assign({}, G.prog.collecte), cerises:G.prog.cerises, glaceDetruite:G.prog.glaceDetruite, neigeDetruite:G.prog.neigeDetruite } });
     const r = mulberry(Math.floor(G.rnd() * 4294967296)); C.rnd = r; C.nouvelle = o => Object.assign({ id:C.prochain++ }, o); return C;
   }
-  return { creer, echanger, coupsPossibles, coupValide, alignements, objectifsAtteints, terminerMaintenant, pts, restant, etoiles, marteau, eclair, melanger, cinqCoups, cloner, compter, mobile, coloree, dedans, mulberry, NB_COUL };
+  return { creer, echanger, coupsPossibles, coupValide, alignements, objectifsAtteints, progression, seuilsEtoiles, pts, restant, etoiles, marteau, eclair, melanger, cinqCoups, cloner, compter, mobile, coloree, dedans, mulberry, NB_COUL };
 })();

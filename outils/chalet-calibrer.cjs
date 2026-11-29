@@ -1,53 +1,57 @@
-// Calibre les niveaux de Chalet Crush : un petit robot joue chaque niveau, on cherche le plus petit nombre de coups
-// avec lequel il gagne environ une partie sur deux (un joueur qui réfléchit fait mieux), et les seuils d'étoiles.
-// Usage : node outils/chalet-calibrer.cjs [premier] [dernier]   → écrit les mesures dans calib-<premier>.json (voir outils/chalet-fusionner.cjs)
+// Calibre les niveaux de Chalet Crush avec un petit robot (il joue moins bien qu'une personne qui réfléchit).
+// Règle du jeu : on gagne dès que l'objectif est atteint ; les étoiles dépendent des COUPS RESTANTS.
+// Pour chaque niveau, le robot joue NB parties sans limite de coups (60) et on note combien de coups il lui faut. Puis :
+//   - le nombre de coups du niveau = ce qu'il faut au robot pour gagner avec une probabilité p qui BAISSE de niveau en niveau, plus une marge (+50 % au niveau 1, 0 au niveau 60)
+//     (niveau 1 : 98 % → niveau 60 : 48 % ; une personne fait mieux que le robot) : les premiers niveaux sont faciles, les derniers difficiles ;
+//   - 2 étoiles = finir avec au moins r2 coups restants, 3 étoiles = au moins r3 : on vise les parties que le robot réussit en un nombre de coups
+//     qui devient de plus en plus rare (quantiles q2 et q3 qui baissent aussi) ;
+//   - l'objectif de score (niveaux « score » ou mêlés) est fixé d'avance sur une courbe qui monte (1 600 au niveau 1, 9 300 au niveau 60 pour un niveau « score »).
+// Usage : node outils/chalet-calibrer.cjs premier dernier   → écrit calib-<premier>.json ; puis node outils/chalet-fusionner.cjs
 const fs = require('fs'), path = require('path');
 global.window = {}; require(path.join(__dirname, '../jeux/chalet/moteur.js')); require(path.join(__dirname, '../jeux/chalet/niveaux.js'));
 const M = window.CHALET_MOTEUR, N = window.CHALET_NIVEAUX;
-const CIBLE = +process.env.CIBLE || .5, NB = +process.env.NB || 12;
+const NB = +process.env.NB || 30, PLAFOND = 60, MINI = 14;
 function valeur(G0, G1, r, niv){
-  const co = niv.objectifs, d = (a, b) => b - a;
-  let v = (G1.score - G0.score) * (co.score ? .02 : .006);
+  const co = niv.objectifs;
+  let v = (G1.score - G0.score) * (co.score ? .06 : .018);
   v += (G1.prog.glaceDetruite - G0.prog.glaceDetruite) * 45 + (G1.prog.neigeDetruite - G0.prog.neigeDetruite) * 45 + (G1.prog.cerises - G0.prog.cerises) * 90;
   for(const c of Object.keys(co.collecte || {})) v += (G1.prog.collecte[c] - G0.prog.collecte[c]) * 14;
   for(const e of r.etapes) if(e.t === 'eclat') v += e.creations.length * 35 + e.declenches.length * 25;
-  // les cerises : on aime vider le dessous
   if(co.cerises){ for(let y = 0; y < G1.H; y++) for(let x = 0; x < G1.W; x++) if(G1.p[y][x] && G1.p[y][x].k === 'cerise') v += y * 6; }
   return v;
 }
-function jouer(niv, graine, coups){
-  const n = Object.assign({}, niv, { coups }); const G = M.creer(n, graine); let k = 0;
+// une partie du robot ; rend le jeu et la trace du score après chaque coup
+function jouer(niv, graine){
+  const G = M.creer(niv, graine), trace = []; let k = 0;
   while(!G.fini && k++ < 120){
     const c = M.coupsPossibles(G); if(!c.length) break;
-    const NC = +process.env.CAND || 6; const cand = c.length > NC ? Array.from({ length:NC }, () => c[Math.floor(G.rnd() * c.length)]) : c;
+    const cand = c.length > 6 ? Array.from({ length:6 }, () => c[Math.floor(G.rnd() * c.length)]) : c;
     let best = null, bv = -1e9;
     for(const [a, b] of cand){ const C = M.cloner(G), r = M.echanger(C, a, b); if(!r.valide) continue; const v = valeur(G, C, r, niv) + G.rnd() * 6; if(v > bv){ bv = v; best = [a, b]; } }
-    if(!best) break; M.echanger(G, best[0], best[1]);
+    if(!best) break; M.echanger(G, best[0], best[1]); trace.push(G.score);
   }
-  return G;
+  return { G, trace };
 }
-function taux(niv, coups, nb, graine0){ let w = 0; const sc = []; for(let i = 0; i < nb; i++){ const G = jouer(niv, graine0 + i * 13, coups); if(G.fini === 'gagne'){ w++; sc.push(G.score); } } return { taux:w / nb, scores:sc.sort((a, b) => a - b) }; }
-// argv[2] : « premier dernier » ou une liste « 14,15,18 »
-const liste = process.argv[2] && process.argv[2].includes(',') ? process.argv[2].split(',').map(Number) : Array.from({ length:(+process.argv[3] || 60) - (+process.argv[2] || 1) + 1 }, (_, i) => (+process.argv[2] || 1) + i);
-const premier = liste[0], sortie = {};
-const arrondi = (v, p = 100) => Math.max(p, Math.round(v / p) * p);
+const nice = v => { const p = v < 1000 ? 10 : v < 10000 ? 50 : 100; return Math.max(p, Math.round(v / p) * p); };
+const quant = (tab, q) => tab[Math.min(tab.length - 1, Math.max(0, Math.ceil(q * tab.length) - 1))];
+const liste = Array.from({ length:(+process.argv[3] || 60) - (+process.argv[2] || 1) + 1 }, (_, i) => (+process.argv[2] || 1) + i);
+const sortie = {};
 for(const L of liste){
-  const niv0 = N.construire(L), kind = N.PROGRAMME[L - 1].kind, aScore = niv0.objectifs.score != null, composite = aScore && kind !== 's';
-  const sansScore = o => { const n = Object.assign({}, niv0, { objectifs:Object.assign({}, niv0.objectifs) }); if(o != null) n.objectifs.score = o; else delete n.objectifs.score; return n; };
-  let niv, coups, objScore = null;
-  if(kind === 's'){
-    // niveau de score : coups fixes, on règle l'objectif d'après ce que le robot sait faire
-    coups = Math.max(18, 30 - Math.floor(L / 5));
-    const sc = []; for(let i = 0; i < 20; i++){ const G = jouer(sansScore(1e9), L * 100 + i * 7, coups); sc.push(G.score); } sc.sort((a, b) => a - b);
-    objScore = arrondi(sc[Math.floor(sc.length * .45)] * .9, 100); niv = sansScore(objScore);
-  } else {
-    const cherche = n => { let lo = 15, hi = 42, best = hi; while(lo < hi){ const mid = (lo + hi) >> 1; const r = taux(n, mid, NB, L * 1000); if(r.taux >= CIBLE){ best = mid; hi = mid; } else lo = mid + 1; } return best; };
-    niv = sansScore(null); coups = cherche(niv);
-    if(composite){ const sc = []; for(let i = 0; i < 16; i++){ const G = jouer(sansScore(1e9), L * 100 + i * 7, coups); sc.push(G.score); } sc.sort((a, b) => a - b); objScore = arrondi(sc[Math.floor(sc.length * .4)] * .75, 100); niv = sansScore(objScore); coups = cherche(niv); }
-  }
-  const fin = taux(niv, coups, 30, L * 1000 + 777), sc = fin.scores;
-  const base = objScore || 0, med = sc.length ? sc[Math.floor(sc.length / 2)] : base * 1.2, p85 = sc.length ? sc[Math.floor(sc.length * .85)] : med * 1.3;
-  const e2 = Math.max(arrondi(Math.max(med, base * 1.15)), base + 200), e3 = Math.max(arrondi(Math.max(p85 * 1.1, e2 * 1.25)), e2 + 300);
-  sortie[L] = [coups, e2, e3, objScore];
-  console.log('niveau', L, kind, 'coups', coups, 'objectif', objScore, 'étoiles', e2, e3, 'taux', fin.taux.toFixed(2)); fs.writeFileSync(path.join(__dirname, `calib-${premier}.json`), JSON.stringify(sortie));
+  const t = (L - 1) / 59, p = .98 - .50 * t, q3 = .90 - .65 * t, q2 = .99 - .49 * t;
+  const niv0 = N.construire(L), kind = N.PROGRAMME[L - 1].kind, aScore = niv0.objectifs.score != null;
+  const faire = (coups, score) => { const n = Object.assign({}, niv0, { coups, objectifs:Object.assign({}, niv0.objectifs) }); if(score == null) delete n.objectifs.score; else n.objectifs.score = score; return n; };
+  let coups, niv, U = [], obj = null;
+  // l'objectif de score (niveaux « score » ou mêlés) suit une courbe qui monte ; ce sont les coups qui sont ensuite réglés par le robot
+  if(aScore) obj = kind === 's' ? nice(1500 + 130 * L) : nice(600 + 60 * L);
+  niv = faire(PLAFOND, obj);
+  for(let i = 0; i < NB; i++){ const r = jouer(niv, L * 1000 + i * 17); U.push(r.G.fini === 'gagne' ? r.G.nbCoups : 99); }
+  U.sort((a, b) => a - b);
+  // une personne joue moins bien que le robot au début (elle apprend) : on ajoute de la marge, de moins en moins
+  coups = Math.max(MINI, Math.min(45, Math.round(quant(U, p) * (1.5 - .5 * t) + 6 * (1 - t))));
+  U.sort((a, b) => a - b);
+  const taux = U.filter(u => u <= coups).length / U.length;
+  const r2 = Math.max(1, coups - quant(U, q2)), r3 = Math.max(r2 + 2, coups - quant(U, q3));
+  sortie[L] = [coups, r2, r3, obj];
+  console.log('niveau', L, kind, 'coups', coups, 'objectif', obj, 'restants 2★', r2, '3★', r3, 'taux robot', taux.toFixed(2), 'cible', p.toFixed(2));
+  fs.writeFileSync(path.join(__dirname, `calib-${liste[0]}.json`), JSON.stringify(sortie));
 }
