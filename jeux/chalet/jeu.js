@@ -1,4 +1,4 @@
-/* Chalet Crush : l'interface — la carte des 120 niveaux, le plateau (dessiné sur un canevas), les animations, les sons, les aides et la sauvegarde.
+/* Chalet Crush : l'interface — la carte des 240 niveaux, le plateau (dessiné sur un canevas), les animations, les sons, les aides et la sauvegarde.
    La logique du jeu est dans moteur.js ; ici on rejoue simplement les « étapes » que le moteur renvoie pour chaque coup. */
 (() => {
 'use strict';
@@ -108,9 +108,6 @@ function dessiner(){
     if(s.a <= 0.01) continue; const [cx, cy] = centre(s.x, s.y), im = imageDe(s); let sx = s.sx, sy = s.sy;
     if(indice && indice.t > 0 && ((s.x === indice.a[0] && s.y === indice.a[1]) || (s.x === indice.b[0] && s.y === indice.b[1]))){ const k = 1 + Math.sin(horloge / 140) * .09; sx *= k; sy *= k; }
     const spe = s.p.k === 'su' ? 'su' : s.p.k === 'p' ? s.p.s : null, ph = horloge / 1000 + s.id * .37;
-    // ce qu'il faut obtenir se remarque : une lueur dorée sous les cerises et sous les gourmandises à ramasser
-    const cible = s.p.k === 'cerise' || (s.p.k === 'p' && aff.collecte && aff.collecte[s.p.c] > 0);
-    if(cible){ const R = cs * (.62 + Math.sin(ph * 4) * .04); const g = ctx.createRadialGradient(cx, cy, cs * .15, cx, cy, R); g.addColorStop(0, 'rgba(255,230,120,0)'); g.addColorStop(.6, 'rgba(255,196,30,.8)'); g.addColorStop(1, 'rgba(255,196,30,0)'); ctx.globalAlpha = s.a; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1; }
     if(spe) halo(cx, cy, spe, s, ph);
     if(spe === 'bo'){ const k = 1 + Math.sin(ph * 5) * .045; sx *= k; sy *= k; }
     if(spe === 'rh' || spe === 'rv'){ const k = 1 + Math.sin(ph * 4) * .03; sx *= k; sy *= k; }
@@ -189,6 +186,13 @@ function dessinerEffets(){
       }
       ctx.shadowBlur = 0; const [cx, cy] = centre(e.x, e.y), a = clamp(1 - u * 2, 0, 1); ctx.globalAlpha = a; const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cs * 1.1); g.addColorStop(0, '#fff'); g.addColorStop(.5, 'rgba(155,231,255,.7)'); g.addColorStop(1, 'rgba(155,231,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, cs * 1.1, 0, 6.28); ctx.fill();
     }
+    if(e.type === 'relais'){                         // un trait de lumière d'un bonus qui explose vers celui qu'il touche
+      const [x0, y0] = centre(e.x0, e.y0), [x1, y1] = centre(e.x1, e.y1), k = Math.min(1, u * 1.15), hx = x0 + (x1 - x0) * k, hy = y0 + (y1 - y0) * k;
+      ctx.globalAlpha = clamp(1.3 - u * .9, 0, 1); ctx.lineCap = 'round'; ctx.shadowColor = '#FFD54A'; ctx.shadowBlur = 14;
+      ctx.strokeStyle = 'rgba(255,214,74,.9)'; ctx.lineWidth = cs * .22; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = cs * .08; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(hx, hy); ctx.stroke();
+      const r = ctx.createRadialGradient(hx, hy, 0, hx, hy, cs * .45); r.addColorStop(0, '#fff'); r.addColorStop(.5, 'rgba(255,214,74,.8)'); r.addColorStop(1, 'rgba(255,214,74,0)'); ctx.fillStyle = r; ctx.beginPath(); ctx.arc(hx, hy, cs * .45, 0, 6.28); ctx.fill();
+    }
     if(e.type === 'flash'){ ctx.globalAlpha = clamp(.6 * (1 - u) * (1 - u), 0, 1); ctx.fillStyle = e.coul; ctx.fillRect(-20, -20, V.w + 40, V.h + 40); }
     ctx.globalAlpha = 1;
   }
@@ -258,31 +262,39 @@ const COUL_PART = D.COUL.map(c => c.h);
 async function animEclat(e){
   const prom = [], dec = e.declenches;
   SON.pop(e.cascade - 1); if(e.cascade >= 3 && MOTS[Math.min(e.cascade, 7)]) mot(MOTS[Math.min(e.cascade, 7)]);
-  if(dec.length){
-    for(const d of dec){
-      const col = d.s !== 'su' && d.c != null ? COUL_PART[d.c] : '#FFE066';
-      if(d.s === 'rh' || d.s === 'rv'){
-        effets.push({ type:'rayon', vertical:d.s === 'rv', x:d.x, y:d.y, t:0, d:540, coul:col }, { type:'onde', x:d.x, y:d.y, t:0, d:360, r:1.6, coul:'#fff' });
-        SON.rayon(); secouer(5); eclats(d.x, d.y, '#fff', 12, 4.5, 'etoile'); eclats(d.x, d.y, col, 10, 3.6);
-        // des étincelles qui filent le long de la ligne
-        for(let k = 1; k < (d.s === 'rh' ? G.W : G.H); k += 2){ const dx = d.s === 'rh' ? k : 0, dy = d.s === 'rv' ? k : 0; for(const sg of [-1, 1]){ const x = d.x + dx * sg, y = d.y + dy * sg; if(x >= 0 && y >= 0 && x < G.W && y < G.H) setTimeout(() => eclats(x, y, k % 4 === 1 ? '#fff' : col, 3, 2.2, 'etoile'), k * 28 / (window.CHALET_VITESSE || 1)); } }
-      }
-      else if(d.s === 'bo'){
-        effets.push({ type:'souffle', x:d.x, y:d.y, t:0, d:620, r:3.4 }, { type:'onde', x:d.x, y:d.y, t:0, d:560, r:3.6, coul:'#FFB300' }, { type:'onde', x:d.x, y:d.y, t:-110, d:520, r:2.4, coul:'#fff' });
-        SON.explosion(); secouer(11); eclats(d.x, d.y, '#FFE066', 22, 6, 'etoile'); eclats(d.x, d.y, '#FF8A3C', 16, 5); eclats(d.x, d.y, col, 12, 4);
-      }
-      else if(d.s === 'su'){
-        const [x0, y0] = centre(d.x, d.y); const cibles = e.touches.filter(t => t.k === 'p').slice(0, 44);
-        const bolts = cibles.map((t, i) => { const [x1, y1] = centre(t.x, t.y); const pts = [[x0, y0]], n = 6, nx = -(y1 - y0), ny = x1 - x0, ln = Math.hypot(nx, ny) || 1; for(let k = 1; k < n; k++){ const f = k / n, o = (Math.random() - .5) * V.cs * .9; pts.push([x0 + (x1 - x0) * f + nx / ln * o, y0 + (y1 - y0) * f + ny / ln * o]); } pts.push([x1, y1]); return { pts, delai:i * 14, coul:COUL_PART[t.c] || '#9BE7FF' }; });
-        effets.push({ type:'foudre', bolts, t:0, d:760, x:d.x, y:d.y }, { type:'onde', x:d.x, y:d.y, t:0, d:520, r:2.6, coul:'#9BE7FF' }, { type:'onde', x:d.x, y:d.y, t:-140, d:520, r:1.8, coul:'#fff' });
-        SON.eclair(); secouer(6); eclats(d.x, d.y, '#fff', 14, 4.2, 'etoile');
-      }
+  // la chaîne : un bonus touché par un autre explose un peu après lui (niv : 0 = activé, 1 = touché par lui, 2 = touché par un de ceux-là…), avec un trait de lumière qui relie les deux
+  const DL = 210, plus = (ms, f) => { if(ms <= 0) f(); else setTimeout(f, ms / (window.CHALET_VITESSE || 1)); };
+  const maxN = dec.reduce((m, d) => Math.max(m, d.niv || 0), 0);
+  if(maxN >= 1) mot(maxN >= 2 ? 'Réaction en chaîne !!' : 'Réaction en chaîne !');
+  const declenche = d => {
+    const col = d.s !== 'su' && d.c != null ? COUL_PART[d.c] : '#FFE066';
+    if(d.s === 'rh' || d.s === 'rv'){
+      effets.push({ type:'rayon', vertical:d.s === 'rv', x:d.x, y:d.y, t:0, d:540, coul:col }, { type:'onde', x:d.x, y:d.y, t:0, d:360, r:1.6, coul:'#fff' });
+      SON.rayon(); secouer(5); eclats(d.x, d.y, '#fff', 12, 4.5, 'etoile'); eclats(d.x, d.y, col, 10, 3.6);
+      // des étincelles qui filent le long de la ligne
+      for(let k = 1; k < (d.s === 'rh' ? G.W : G.H); k += 2){ const dx = d.s === 'rh' ? k : 0, dy = d.s === 'rv' ? k : 0; for(const sg of [-1, 1]){ const x = d.x + dx * sg, y = d.y + dy * sg; if(x >= 0 && y >= 0 && x < G.W && y < G.H) setTimeout(() => eclats(x, y, k % 4 === 1 ? '#fff' : col, 3, 2.2, 'etoile'), k * 28 / (window.CHALET_VITESSE || 1)); } }
     }
+    else if(d.s === 'bo'){
+      effets.push({ type:'souffle', x:d.x, y:d.y, t:0, d:620, r:3.4 }, { type:'onde', x:d.x, y:d.y, t:0, d:560, r:3.6, coul:'#FFB300' }, { type:'onde', x:d.x, y:d.y, t:-110, d:520, r:2.4, coul:'#fff' });
+      SON.explosion(); secouer(11); eclats(d.x, d.y, '#FFE066', 22, 6, 'etoile'); eclats(d.x, d.y, '#FF8A3C', 16, 5); eclats(d.x, d.y, col, 12, 4);
+    }
+    else if(d.s === 'su'){
+      const [x0, y0] = centre(d.x, d.y); const cibles = e.touches.filter(t => t.k === 'p').slice(0, 44);
+      const bolts = cibles.map((t, i) => { const [x1, y1] = centre(t.x, t.y); const pts = [[x0, y0]], n = 6, nx = -(y1 - y0), ny = x1 - x0, ln = Math.hypot(nx, ny) || 1; for(let k = 1; k < n; k++){ const f = k / n, o = (Math.random() - .5) * V.cs * .9; pts.push([x0 + (x1 - x0) * f + nx / ln * o, y0 + (y1 - y0) * f + ny / ln * o]); } pts.push([x1, y1]); return { pts, delai:i * 14, coul:COUL_PART[t.c] || '#9BE7FF' }; });
+      effets.push({ type:'foudre', bolts, t:0, d:760, x:d.x, y:d.y }, { type:'onde', x:d.x, y:d.y, t:0, d:520, r:2.6, coul:'#9BE7FF' }, { type:'onde', x:d.x, y:d.y, t:-140, d:520, r:1.8, coul:'#fff' });
+      SON.eclair(); secouer(6); eclats(d.x, d.y, '#fff', 14, 4.2, 'etoile');
+    }
+
+  };
+  for(const d of dec){
+    const dl = (d.niv || 0) * DL;
+    if(d.de) plus(dl - 200, () => effets.push({ type:'relais', x0:d.de[0], y0:d.de[1], x1:d.x, y1:d.y, t:0, d:260 }));
+    plus(dl, () => declenche(d));
   }
   // les pièces qui disparaissent (plus tard quand elles sont loin d'un bonus qui explose)
   e.touches.forEach((t, i) => {
     const s = spr.get(t.id); if(!s) return;
-    const delai = dec.length ? Math.min(...dec.map(d => Math.hypot(d.x - t.x, d.y - t.y))) * 28 : i * 6;
+    const delai = dec.length ? Math.min(...dec.map(d => (d.niv || 0) * DL + Math.hypot(d.x - t.x, d.y - t.y) * 28)) : i * 6;
     prom.push((async () => { await attendre(delai);
       if(t.neigeFin){ eclats(t.x, t.y, '#EAF4FF', 12, 3.4); } else eclats(t.x, t.y, t.k === 'p' ? COUL_PART[t.c] : '#fff', 7);
       const cr = t.fusion && e.creations.length ? e.creations.reduce((m, c) => Math.hypot(c.x - t.x, c.y - t.y) < Math.hypot(m.x - t.x, m.y - t.y) ? c : m) : null, x0 = s.x, y0 = s.y;
@@ -357,7 +369,7 @@ function majScore(){
 // les 3 petites étoiles sous les coups : combien on en aurait si on gagnait maintenant (selon les coups qui restent)
 function majCoups(){
   $('nCoups').textContent = aff.coups; $('jCoups').classList.toggle('peu', aff.coups <= 5);
-  const t = M.seuilsEtoiles(G), r = G.fini ? G.coupsRestants : aff.coups, n = r >= t.trois ? 3 : r >= t.deux ? 2 : 1;
+  const n = G.fini ? (G.finalise ? M.etoiles(G) : G.projFin) : M.etoilesPour(G, aff.score + aff.coups * (G.niv.vFin || 0));
   [...$('pot').children].forEach((el, i) => el.classList.toggle('ok', i < n));
   if(majCoups.n !== n && majCoups.n != null && n < majCoups.n){ const el = $('pot').children[n]; el.classList.add('perdue'); setTimeout(() => el.classList.remove('perdue'), 500); }
   majCoups.n = n;
@@ -464,7 +476,7 @@ function objectifsTexte(niv){
 }
 function ouvrirIntro(n){
   audio(); const niv = NV.NIVEAUX[n - 1], mo = NV.MONDES[niv.monde], f = $('fIntro'), st = PR.etoiles[n] || 0;
-  f.innerHTML = `<h3>${mo.ico} ${mo.nom}</h3><h2>Niveau ${n}</h2><p>${niv.coups} coups pour réussir :</p><div class="liste" id="iObjs"></div><p class="seuils" style="margin:4px 0;font-size:.86rem">⭐⭐ en finissant avec au moins <b>${niv.seuils[0]}</b> coups restants<br>⭐⭐⭐ avec au moins <b>${niv.seuils[1]}</b> coups restants</p>${niv.aide ? `<div class="astuce">💡 ${niv.aide}</div>` : ''}<div class="etoilesFin" style="font-size:1.6rem;height:auto">${[1, 2, 3].map(i => `<i class="${i <= st ? 'ok' : ''}" style="transform:none">⭐</i>`).join('')}</div><button class="gros" id="bJouerN">Jouer</button><button class="gros gris" id="bFermerN">Retour à la carte</button>`;
+  f.innerHTML = `<h3>${mo.ico} ${mo.nom}</h3><h2>Niveau ${n}</h2><p>${niv.coups} coups pour réussir :</p><div class="liste" id="iObjs"></div><p class="seuils" style="margin:4px 0;font-size:.86rem">⭐⭐ à <b>${niv.seuils[0].toLocaleString('fr-FR')}</b> points · ⭐⭐⭐ à <b>${niv.seuils[1].toLocaleString('fr-FR')}</b> points<br><small>Les points, plus ceux que rapportent les coups qui restent à la fin : gagne vite et fais des bonus !</small></p>${niv.aide ? `<div class="astuce">💡 ${niv.aide}</div>` : ''}<div class="etoilesFin" style="font-size:1.6rem;height:auto">${[1, 2, 3].map(i => `<i class="${i <= st ? 'ok' : ''}" style="transform:none">⭐</i>`).join('')}</div><button class="gros" id="bJouerN">Jouer</button><button class="gros gris" id="bFermerN">Retour à la carte</button>`;
   objectifsTexte(niv).forEach(d => $('iObjs').appendChild(d));
   $('vIntro').hidden = false; $('bJouerN').onclick = () => lancer(n); $('bFermerN').onclick = () => $('vIntro').hidden = true;
 }
@@ -490,7 +502,7 @@ async function terminer(){
   if(etoiles === 3 && avant < 3){ PR.aides.jetons++; cadeau += `${cadeau ? '<br>' : ''}🎟️ 3 étoiles : +1 jeton (+5 coups)`; }
   sauver(); majAides();
   const suivant = niveauNum < NV.NIVEAUX.length;
-  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div>${etoiles < 3 ? `<p style="margin:2px 0;font-size:.86rem">Il te restait <b>${G.coupsRestants}</b> coup${G.coupsRestants > 1 ? 's' : ''} : il en fallait <b>${etoiles < 2 ? G.niv.seuils[0] : G.niv.seuils[1]}</b> pour ${etoiles < 2 ? 'les 2' : 'les 3'} étoiles.</p>` : '<p style="margin:2px 0;font-size:.86rem">Parfait : 3 étoiles !</p>'}<p style="margin:2px 0">${bonus ? `dont <b>${bonus.toLocaleString('fr-FR')}</b> pts de bonus pour les ${G.coups} coups restants` : ''}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
+  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div><p style="margin:2px 0;font-size:.86rem">${G.coupsRestants ? `dont <b>${(G.score - G.scoreVictoire).toLocaleString('fr-FR')}</b> points grâce aux <b>${G.coupsRestants}</b> coups restants<br>` : ''}${etoiles < 3 ? `Il fallait <b>${(etoiles < 2 ? G.niv.seuils[0] : G.niv.seuils[1]).toLocaleString('fr-FR')}</b> points pour ${etoiles < 2 ? 'les 2' : 'les 3'} étoiles.` : 'Parfait : 3 étoiles !'}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
   $('vFin').hidden = false;
   const el = [...$('fEtoiles').children]; el.forEach((s, i) => { if(i < etoiles) setTimeout(() => { s.classList.add('ok'); SON.etoile(i); }, 350 + i * 420); });
   const sc = $('fScore'); tw(900, u => { sc.textContent = Math.round(total * u).toLocaleString('fr-FR'); }, ease.out);
@@ -521,7 +533,7 @@ function ouvrirCarte(){
 }
 function construireCarte(cur){
   const box = $('defile'); box.innerHTML = ''; let courant = null;
-  const DECO = [['🌲', '⛄', '🏡', '❄️'], ['🌲', '🌲', '🦌', '❄️'], ['🏠', '🔥', '🧀', '☕'], ['⛷️', '🎿', '🚡', '🌨️'], ['🏔️', '🧗', '🦅', '❄️'], ['💎', '🔮', '🧊', '✨'], ['🧊', '🐟', '⛸️', '❄️'], ['🌌', '✨', '🦌', '🌠'], ['🎄', '🎁', '🍷', '⭐'], ['🧀', '🐭', '🥖', '🍷'], ['🌋', '🔥', '🧊', '💨'], ['👑', '🏰', '❄️', '💙']];
+  const DECO = [['🌲', '⛄', '🏡', '❄️'], ['🌲', '🌲', '🦌', '❄️'], ['🏠', '🔥', '🧀', '☕'], ['⛷️', '🎿', '🚡', '🌨️'], ['🏔️', '🧗', '🦅', '❄️'], ['💎', '🔮', '🧊', '✨'], ['🧊', '🐟', '⛸️', '❄️'], ['🌌', '✨', '🦌', '🌠'], ['🎄', '🎁', '🍷', '⭐'], ['🧀', '🐭', '🥖', '🍷'], ['🌋', '🔥', '🧊', '💨'], ['👑', '🏰', '❄️', '💙'], ['🛖', '🌲', '☕', '❄️'], ['🚡', '⛷️', '🎿', '🌨️'], ['🏔️', '🧊', '💙', '❄️'], ['🌲', '❄️', '🦉', '✨'], ['🌠', '🌙', '✨', '💫'], ['🪵', '🛖', '🔥', '🦫'], ['🐿️', '🌼', '⛰️', '🦅'], ['🦌', '🌲', '🍂', '❄️'], ['🎭', '🎪', '🎈', '🎆'], ['🍲', '🧀', '🍷', '🥖'], ['🐧', '❄️', '🐻‍❄️', '🌌'], ['🏰', '👑', '💎', '❄️']];
   for(let w = NV.MONDES.length - 1; w >= 0; w--){
     const mo = NV.MONDES[w], sec = document.createElement('div'); sec.className = 'monde'; sec.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
     const h = document.createElement('h2'); h.textContent = `${mo.ico} ${mo.nom}`; sec.appendChild(h);

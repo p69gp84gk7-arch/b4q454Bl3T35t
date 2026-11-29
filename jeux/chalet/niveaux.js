@@ -16,6 +16,19 @@ window.CHALET_NIVEAUX = (() => {
     { nom:'La Fromagerie', ico:'🧀', ciel:['#F2C84E', '#FFF2C8'], sol:'#FFF8E0', accent:'#C98A10' },
     { nom:'Le Volcan de glace', ico:'🌋', ciel:['#B84A3A', '#FFB890'], sol:'#FFEDE4', accent:'#E8553E' },
     { nom:'Le Palais des neiges', ico:'👑', ciel:['#8FA8F0', '#FFFFFF'], sol:'#F4F6FF', accent:'#7B4FD3' },
+    // (niveaux 121 à 240)
+    { nom:'Le Refuge d\'altitude', ico:'🛖', ciel:['#7C9BC8', '#E8F0FF'], sol:'#F2F6FF', accent:'#B5651D' },
+    { nom:'La Station de ski', ico:'🚡', ciel:['#5FB0F0', '#E2F3FF'], sol:'#F0F8FF', accent:'#E8553E' },
+    { nom:'Le Glacier bleu', ico:'🏔️', ciel:['#3E8FC8', '#BDE6FF'], sol:'#E4F5FF', accent:'#1CA6C9' },
+    { nom:'La Forêt de givre', ico:'🌲', ciel:['#5E8F9A', '#D8F0F2'], sol:'#EAF7F8', accent:'#2E8B57' },
+    { nom:'Le Lac des étoiles', ico:'🌠', ciel:['#14204E', '#5B6FD0'], sol:'#E2E6FF', accent:'#FFC93C' },
+    { nom:'La Cabane du trappeur', ico:'🪵', ciel:['#B88A5A', '#FFE9CC'], sol:'#FFF3E4', accent:'#8A5426' },
+    { nom:'Le Col des marmottes', ico:'🐿️', ciel:['#8FC86A', '#EAFBD8'], sol:'#F6FFEA', accent:'#5E8F2E' },
+    { nom:'La Vallée des cerfs', ico:'🦌', ciel:['#C8A06A', '#FFF0D0'], sol:'#FFF8E6', accent:'#A0561E' },
+    { nom:'Le Carnaval d\'hiver', ico:'🎭', ciel:['#C85AA0', '#FFE0F4'], sol:'#FFF0FA', accent:'#7B4FD3' },
+    { nom:'La Cave à fondue', ico:'🍲', ciel:['#E8A040', '#FFE8B8'], sol:'#FFF6DC', accent:'#C98A10' },
+    { nom:'Le Pôle nord', ico:'🐧', ciel:['#2E6FA0', '#C8ECFF'], sol:'#E6F6FF', accent:'#2F6FDB' },
+    { nom:'Le Trône de glace', ico:'🏰', ciel:['#6F7FD8', '#F4F6FF'], sol:'#F2F4FF', accent:'#7B4FD3' },
   ];
   const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   // Les formes : dedans(x, y) pour un plateau de 9 × 9
@@ -68,11 +81,11 @@ window.CHALET_NIVEAUX = (() => {
     T('t', 'plein', 'tout', 'rang', 0, 6), T('x', 'anneau', 'bords', 'pairs', 5, 6), T('n', 'ruche', null, 'rang', 0, 6), T('g', 'croix', 'tout', 'centre', 0, 6), T('k', 'plein', null, 'rang', 6, 6),
     T('t', 'losange', 'damier', 'pairs', 0, 6), T('x', 'sablier', 'bas', 'rang', 5, 6), T('m', 'pointes', 'tout', 'barres', 0, 6), T('t', 'colonnes', 'tout', 'rang', 0, 6), T('m', 'plein', 'tout', 'rang', 6, 6),
   ];
-  // Les niveaux 61 à 120 (mondes 7 à 12) : fabriqués au même rythme (le 10e de chaque monde est « mêlé »), mais avec des formes, de la glace et de la neige tirées au sort (graine fixe : toujours les mêmes)
+  // Les niveaux 61 à 240 (mondes 7 à 24) : fabriqués au même rythme (le 10e de chaque monde est « mêlé »), mais avec des formes, de la glace et de la neige tirées au sort (graine fixe : toujours les mêmes)
   {
     const FORMES_L = Object.keys(FORMES), GL = Object.keys(GLACES).filter(k => k !== 'tout'), NG = Object.keys(NEIGES), SEQ = ['c', 'g', 'n', 'k', 's', 't', 'x', 'g', 'n'];
     const choix = (r, t) => t[Math.floor(r() * t.length)];
-    for(let i = 60; i < 120; i++){
+    for(let i = 60; i < 240; i++){
       const w = Math.floor(i / 10), j = i % 10, r = mulberry(i * 104729 + 3), kind = j === 9 ? 'm' : SEQ[(j + w * 2) % 9];
       const forme = j % 3 === 0 ? 'plein' : choix(r, FORMES_L), glace = choix(r, GL), neige = choix(r, NG), cerises = 1 + Math.floor(r() * 3), melange = r();
       const SIMPLES = ['plein', 'coins', 'losange', 'octogone', 'croix', 'sablier'];     // les niveaux « score » et « cerises » gardent un plateau régulier
@@ -89,7 +102,7 @@ window.CHALET_NIVEAUX = (() => {
   // Les niveaux mêlant cerises, glace et neige étaient trop durs pour le robot : on garde un seul obstacle de plus que les cerises
   PROGRAMME.forEach((P, i) => { if(P.kind === 'x') P.glace = null; if(P.kind === 'k' && i >= 40) P.neige = null; if(P.kind === 't' && i >= 40) P.neige = null; if(i < 60 && P.kind === 'g' && i >= 30 && P.glace !== 'centre') P.glace = i % 2 ? 'centre' : 'bas'; if(i < 60 && P.kind === 'n' && i >= 40) P.neige = 'barres'; });
   const DEFAUT = { coups:26, e2:0, e3:0 };
-  // Les réglages mesurés par le robot : [coups, coups restants pour 2 étoiles, coups restants pour 3 étoiles, objectif de score] pour chaque niveau (CALIB_ICI)
+  // Les réglages mesurés par le robot : [coups, points pour 2 étoiles, points pour 3 étoiles, objectif de score, points moyens d'un coup restant en fin de partie] pour chaque niveau (CALIB_ICI)
   const CALIB = [[18,10,12,1650],
     [19,10,13,1750],
     [19,9,11,1900],
@@ -243,7 +256,7 @@ window.CHALET_NIVEAUX = (() => {
     if(cal && cal[3] != null && objectifs.score != null) objectifs.score = cal[3];
     return {
       id:num, monde, pos:(num - 1) % 10, forme, couleurs:P.coul, coups:cal ? cal[0] : DEFAUT.coups + Math.floor(num / 4), objectifs, cerisesMax:P.kind === 'k' ? 2 : 1, aide:P.aide || null,
-      seuils:cal ? [cal[1], cal[2]] : [3, 7], nbCases, cerisesDepart,
+      seuils:cal ? [cal[1], cal[2]] : [1500, 3000], vFin:cal && cal[4] ? cal[4] : 60, nbCases, cerisesDepart,
     };
   }
   const NIVEAUX = PROGRAMME.map((_, i) => construire(i + 1));
