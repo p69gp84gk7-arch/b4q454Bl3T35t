@@ -77,7 +77,7 @@ function reconstruire(){
 function verifier(){
   let ok = true;
   for(let y = 0; y < G.H && ok; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x], s = vis[y][x]; if((p && (!s || s.id !== p.id)) || (!p && s)){ ok = false; break; } }
-  if(!ok) reconstruire(); else for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const s = vis[y][x]; if(s){ s.x = x; s.y = y; s.sx = s.sy = 1; s.a = 1; s.rot = 0; if(s.p.k === 'neige') s.pv = s.p.pv; } }
+  if(!ok) reconstruire(); else for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const s = vis[y][x]; if(s){ s.x = x; s.y = y; s.sx = s.sy = 1; s.a = 1; s.rot = 0; s.p = G.p[y][x]; if(s.p.k === 'neige') s.pv = s.p.pv; } }
   glaceVis = G.glace.map(l => l.slice());
 }
 
@@ -220,6 +220,17 @@ async function jouerEtapes(etapes){
     else if(e.t === 'eclat') await animEclat(e);
     else if(e.t === 'chute') await animChute(e);
     else if(e.t === 'cerises') await animCerises(e);
+    else if(e.t === 'transforme'){
+      bandeau('✨ Chaque coup restant devient un bonus !', 0);
+      for(const c of e.cells){
+        const s = spr.get(c.id); if(!s) continue; s.p = c.piece; aff.coups = Math.max(0, aff.coups - 1); majCoups(); SON.creation();
+        eclats(c.x, c.y, '#fff', 8, 3, 'etoile'); effets.push({ type:'onde', x:c.x, y:c.y, t:0, d:380, r:1.5, coul:'#FFE066' });
+        tw(300, u => { s.sx = s.sy = 1 + Math.sin(u * Math.PI) * .4; s.rot = Math.sin(u * Math.PI * 2) * .2; }, ease.lin).then(() => { s.sx = s.sy = 1; s.rot = 0; });
+        await attendre(120);
+      }
+      await attendre(350); bandeau('✨ Les bonus explosent !', 0);
+    }
+    else if(e.t === 'finale'){ effets.push({ type:'onde', x:e.x, y:e.y, t:0, d:420, r:1.8, coul:'#fff' }); await attendre(260); }
     else if(e.t === 'melange'){ bandeau('Plus de coups possibles : on mélange !', 1800); await animMelange(e); }
   }
 }
@@ -336,7 +347,7 @@ function majScore(){
 // les 3 petites étoiles sous les coups : combien on en aurait si on gagnait maintenant (selon les coups qui restent)
 function majCoups(){
   $('nCoups').textContent = aff.coups; $('jCoups').classList.toggle('peu', aff.coups <= 5);
-  const t = M.seuilsEtoiles(G), n = aff.coups >= t.trois ? 3 : aff.coups >= t.deux ? 2 : 1;
+  const t = M.seuilsEtoiles(G), r = G.fini ? G.coupsRestants : aff.coups, n = r >= t.trois ? 3 : r >= t.deux ? 2 : 1;
   [...$('pot').children].forEach((el, i) => el.classList.toggle('ok', i < n));
   if(majCoups.n !== n && majCoups.n != null && n < majCoups.n){ const el = $('pot').children[n]; el.classList.add('perdue'); setTimeout(() => el.classList.remove('perdue'), 500); }
   majCoups.n = n;
@@ -364,7 +375,15 @@ async function tenter(a, b){
 }
 async function apresCoup(){
   verifier(); synchroHud(); mode = null; majAides(); occupe = false; dernierGeste = horloge; sauver();
-  if(G.fini) await terminer();
+  if(G.fini){ if(G.fini === 'gagne') await finaleBonus(); await terminer(); }
+}
+// gagné : les bonus qui restent sur le plateau explosent tout seuls, l'un après l'autre
+async function finaleBonus(){
+  const r = M.finale(G); if(!r.etapes.length) return;
+  occupe = true; await attendre(350); mot('Feu d\'artifice !'); SON.special();
+  const v0 = window.CHALET_VITESSE || 1; window.CHALET_VITESSE = v0 * 2;      // la fin de partie va plus vite : c'est un feu d'artifice, pas un coup
+  try{ await jouerEtapes(r.etapes); } finally{ window.CHALET_VITESSE = v0; }
+  bandeau(null); verifier(); synchroHud(); occupe = false; await attendre(250);
 }
 async function utiliserAide(c){
   if(occupe || !G || G.fini) return; const nom = mode; mode = null; majAides(); bandeau(null);
@@ -461,7 +480,7 @@ async function terminer(){
   if(etoiles === 3 && avant < 3){ PR.aides.jetons++; cadeau += `${cadeau ? '<br>' : ''}🎟️ 3 étoiles : +1 jeton (+5 coups)`; }
   sauver(); majAides();
   const suivant = niveauNum < NV.NIVEAUX.length;
-  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div>${etoiles < 3 ? `<p style="margin:2px 0;font-size:.86rem">Il te restait <b>${G.coups}</b> coup${G.coups > 1 ? 's' : ''} : il en fallait <b>${etoiles < 2 ? G.niv.seuils[0] : G.niv.seuils[1]}</b> pour ${etoiles < 2 ? 'les 2' : 'les 3'} étoiles.</p>` : '<p style="margin:2px 0;font-size:.86rem">Parfait : 3 étoiles !</p>'}<p style="margin:2px 0">${bonus ? `dont <b>${bonus.toLocaleString('fr-FR')}</b> pts de bonus pour les ${G.coups} coups restants` : ''}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
+  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div>${etoiles < 3 ? `<p style="margin:2px 0;font-size:.86rem">Il te restait <b>${G.coupsRestants}</b> coup${G.coupsRestants > 1 ? 's' : ''} : il en fallait <b>${etoiles < 2 ? G.niv.seuils[0] : G.niv.seuils[1]}</b> pour ${etoiles < 2 ? 'les 2' : 'les 3'} étoiles.</p>` : '<p style="margin:2px 0;font-size:.86rem">Parfait : 3 étoiles !</p>'}<p style="margin:2px 0">${bonus ? `dont <b>${bonus.toLocaleString('fr-FR')}</b> pts de bonus pour les ${G.coups} coups restants` : ''}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
   $('vFin').hidden = false;
   const el = [...$('fEtoiles').children]; el.forEach((s, i) => { if(i < etoiles) setTimeout(() => { s.classList.add('ok'); SON.etoile(i); }, 350 + i * 420); });
   const sc = $('fScore'); tw(900, u => { sc.textContent = Math.round(total * u).toLocaleString('fr-FR'); }, ease.out);
