@@ -3,6 +3,7 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:238, type:'maj', jeu:'Rock Altitude', ico:'🎸', lien:'jeux/rock.html', txt:"Tes musiques sont mieux analysées : le jeu trouve le tempo, suit les battements, repère les temps forts, les passages calmes et les refrains, et place les notes sur le vrai rythme (la grosse caisse à gauche, les aigus à droite). Après l'écoute, tu choisis la difficulté, avec le nombre de notes de chacune, et il y a un nouveau niveau Débutant." },
   { v:237, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"En fin de partie, tous les coups restants se transforment en bonus. La glace (bleue, avec un « 2 » quand il faut deux coups), la neige et les objets à récupérer sont bien plus lisibles, et les gourmandises sont un peu moins grosses." },
   { v:236, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"60 niveaux de plus : 120 niveaux au total, avec 6 nouveaux mondes (Le Lac gelé, Les Aurores boréales, Le Marché de Noël, La Fromagerie, Le Volcan de glace, Le Palais des neiges) et de nouvelles formes de plateau. La difficulté continue de monter doucement." },
   { v:235, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Quand tu gagnes, chaque coup qui reste transforme une gourmandise en bonus, puis tous les bonus explosent pour encaisser un maximum de points." },

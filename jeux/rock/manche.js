@@ -112,8 +112,14 @@ window.ROCK_MANCHE = (() => {
   function rendu(t, notes, e, dt){
     if(!ok || !scene) return;
     // les frettes : une par temps
-    let fi = 0; const ph = e.phase || 0, b0 = Math.ceil((t - .3 - ph) / e.beat), b1 = Math.floor((t + LONG / VIT - ph) / e.beat);
-    for(let b = b0; b <= b1 && fi < frettes.length; b++){ const f = frettes[fi++]; f.visible = true; f.position.set(0, .0, -(b * e.beat + ph - t) * VIT); f.scale.y = ((b % 4) + 4) % 4 === 0 ? 2.5 : 1; }
+    let fi = 0;
+    if(e.battements){      // une musique analysée : les barres suivent les vrais battements (le tempo peut varier un peu)
+      const bt = e.battements; let lo = 0, hi = bt.length; while(lo < hi){ const m = (lo + hi) >> 1; if(bt[m] < t - .3) lo = m + 1; else hi = m; }
+      for(let i = lo; i < bt.length && bt[i] <= t + LONG / VIT && fi < frettes.length; i++){ const f = frettes[fi++]; f.visible = true; f.position.set(0, .0, -(bt[i] - t) * VIT); f.scale.y = (((i - e.bar0) % 4) + 4) % 4 === 0 ? 2.5 : 1; }
+    } else {
+      const ph = e.phase || 0, b0 = Math.ceil((t - .3 - ph) / e.beat), b1 = Math.floor((t + LONG / VIT - ph) / e.beat);
+      for(let b = b0; b <= b1 && fi < frettes.length; b++){ const f = frettes[fi++]; f.visible = true; f.position.set(0, .0, -(b * e.beat + ph - t) * VIT); f.scale.y = ((b % 4) + 4) % 4 === 0 ? 2.5 : 1; }
+    }
     for(; fi < frettes.length; fi++) frettes[fi].visible = false;
     // les notes visibles
     pool.forEach(p => { p.libre = true; p.gr.visible = false; }); queues.forEach(q => q.visible = false);
