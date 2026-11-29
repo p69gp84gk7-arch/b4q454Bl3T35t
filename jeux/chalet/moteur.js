@@ -106,6 +106,7 @@ window.CHALET_MOTEUR = (() => {
   function etendre(G, ensemble, ctx){
     const vus = new Set(), declenches = [], file = [...ensemble.values()].map(([x, y]) => [x, y, 0, null]);
     const dans = new Map(); for(const [x, y] of ensemble.values()) dans.set(cle(x, y), [x, y]);
+    const coups = new Map(); ctx.coups = coups;       // pour chaque case : par combien de bonus différents elle est touchée (glace et neige prennent un dégât par bonus)
     let i = 0;
     while(i < file.length){
       const [x, y, niv, de] = file[i++]; if(!dedans(G, x, y)) continue; const p = G.p[y][x];
@@ -113,7 +114,11 @@ window.CHALET_MOTEUR = (() => {
       if((p.k === 'p' && p.s) || p.k === 'su'){
         if(ctx.protege && ctx.protege.has(p.id)) continue;
         vus.add(p.id); declenches.push({ x, y, s:p.k === 'su' ? 'su' : p.s, c:p.c, niv, de });     // niv : 0 = le bonus qu'on a activé, 1 = touché par lui, 2 = touché par un de ceux-là…
-        for(const [zx, zy] of zoneBonus(G, p, x, y, ctx)) if(dedans(G, zx, zy) && !dans.has(cle(zx, zy))){ dans.set(cle(zx, zy), [zx, zy]); file.push([zx, zy, niv + 1, [x, y]]); }
+        const vue = new Set();
+        for(const [zx, zy] of zoneBonus(G, p, x, y, ctx)){
+          if(!dedans(G, zx, zy) || vue.has(cle(zx, zy))) continue; vue.add(cle(zx, zy)); coups.set(cle(zx, zy), (coups.get(cle(zx, zy)) || 0) + 1);
+          if(!dans.has(cle(zx, zy))){ dans.set(cle(zx, zy), [zx, zy]); file.push([zx, zy, niv + 1, [x, y]]); }
+        }
       }
     }
     ensemble.clear(); for(const [k, v] of dans) ensemble.set(k, v);
@@ -128,17 +133,17 @@ window.CHALET_MOTEUR = (() => {
     const dommageNeige = new Map();
     for(const [k, [x, y]] of ens){
       if(!dedans(G, x, y)) continue; const p = G.p[y][x]; if(!p) continue;
-      if(p.k === 'neige') dommageNeige.set(p.id, [x, y]);
+      if(p.k === 'neige') dommageNeige.set(p.id, [x, y, Math.max(1, ctx.coups.get(cle(x, y)) || 0)]);
       else if(p.k === 'p' || p.k === 'su') chaqueCase.push([x, y]);
     }
     for(const [x, y] of chaqueCase){
       const p = G.p[y][x], creee = creations.find(c => c.x === x && c.y === y);
-      if(G.glace[y][x] > 0){ G.glace[y][x]--; glace.push({ x, y, reste:G.glace[y][x] }); if(!G.glace[y][x]) G.prog.glaceDetruite++; }
-      for(const [dx, dy] of DIRS){ const nx = x + dx, ny = y + dy; if(dedans(G, nx, ny) && G.p[ny][nx] && G.p[ny][nx].k === 'neige') dommageNeige.set(G.p[ny][nx].id, [nx, ny]); }
+      if(G.glace[y][x] > 0){ G.glace[y][x] = Math.max(0, G.glace[y][x] - Math.max(1, ctx.coups.get(cle(x, y)) || 0)); glace.push({ x, y, reste:G.glace[y][x] }); if(!G.glace[y][x]) G.prog.glaceDetruite++; }
+      for(const [dx, dy] of DIRS){ const nx = x + dx, ny = y + dy; if(dedans(G, nx, ny) && G.p[ny][nx] && G.p[ny][nx].k === 'neige' && !dommageNeige.has(G.p[ny][nx].id)) dommageNeige.set(G.p[ny][nx].id, [nx, ny, 1]); }
       touches.push({ x, y, id:p.id, k:p.k, c:p.c, s:p.s || null, fusion:!!creee });
       if(p.k === 'p'){ const c = String(p.c); if(c in G.prog.collecte) G.prog.collecte[c]++; }
     }
-    for(const [id, [x, y]] of dommageNeige){ const p = G.p[y][x]; if(!p || p.k !== 'neige') continue; p.pv--; neige.push({ x, y, id, reste:p.pv }); if(p.pv <= 0){ G.prog.neigeDetruite++; touches.push({ x, y, id, k:'neige', c:-1, s:null, neigeFin:true }); } }
+    for(const [id, [x, y, dmg]] of dommageNeige){ const p = G.p[y][x]; if(!p || p.k !== 'neige') continue; p.pv -= dmg; neige.push({ x, y, id, reste:p.pv }); if(p.pv <= 0){ G.prog.neigeDetruite++; touches.push({ x, y, id, k:'neige', c:-1, s:null, neigeFin:true }); } }
     for(const t of touches) G.p[t.y][t.x] = null;
     const crees = [];
     for(const cr of creations){ G.p[cr.y][cr.x] = cr.piece; crees.push({ x:cr.x, y:cr.y, piece:cr.piece }); }
