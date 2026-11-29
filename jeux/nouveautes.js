@@ -3,6 +3,7 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:232, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Les gourmandises sont plus grosses. Quand l'objectif est atteint, on peut continuer à jouer jusqu'au dernier coup pour décrocher les 2e et 3e étoiles (ou toucher ✅ Terminer). Les scores à atteindre sont petits au début et montent peu à peu jusqu'au niveau 60." },
   { v:231, type:'maj', jeu:'Pépin', ico:'🍄', lien:'jeux/pepin.html', txt:"Pépin est mieux proportionné (grosse tête, buste trapu, jambes courtes) et les ennemis changent de style : un Marron fâché, une Tortue à carapace, une Plante qui mord, un Marron ailé et un Poisson sauteur, dans l'esprit des jeux de plateforme." },
   { v:230, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Les 60 niveaux sont réglés : nombre de coups et seuils d'étoiles mesurés pour que chaque niveau soit jouable." },
   { v:229, type:'nouveau', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Un nouveau jeu d'alignements gourmands façon Candy Crush : échange deux gourmandises, aligne-en trois ou plus, fais naître des rayures, des bombes et des flocons arc-en-ciel, casse la glace et la neige, fais descendre les cerises. 60 niveaux sur une carte de montagne, des étoiles à gagner." },

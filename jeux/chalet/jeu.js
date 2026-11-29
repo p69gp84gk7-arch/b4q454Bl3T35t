@@ -47,6 +47,7 @@ function neige(dt){ cg.clearRect(0, 0, cnv.width, cnv.height); cg.fillStyle = 'r
 const cv = $('cv'), ctx = cv.getContext('2d');
 let G = null, niveauNum = 1, spr = new Map(), vis = [], glaceVis = [], aff = null, occupe = false, pausee = false, mode = null, sel = null, glisse = null, indice = null, dernierGeste = 0;
 let horloge = 0, anims = [], parts = [], flot = [], effets = [], curseur = [4, 4], kb = false;
+const ZOOM = 1.16;                                             // les gourmandises débordent un peu de leur case : plus grosses, plus lisibles
 const V = { cs:40, ox:0, oy:0, w:0, h:0, dpr:1, S:null, px:0 };
 const ease = { io:u => u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, out:u => 1 - Math.pow(1 - u, 3), lin:u => u, rebond:u => { const n1 = 7.5625, d1 = 2.75; if(u < 1 / d1) return n1 * u * u; if(u < 2 / d1) return n1 * (u -= 1.5 / d1) * u + .75; if(u < 2.5 / d1) return n1 * (u -= 2.25 / d1) * u + .9375; return n1 * (u -= 2.625 / d1) * u + .984375; }, pop:u => { const c = 1.9; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); } };
 function tw(d, f, e = ease.io){ return new Promise(res => anims.push({ t:0, d:Math.max(1, d / (window.CHALET_VITESSE || 1)), f, e, res })); }
@@ -56,7 +57,7 @@ function cadrer(){
   if(!G) return;
   const marge = 4; V.cs = Math.floor(Math.min((r.width - marge * 2) / G.W, (r.height - marge * 2) / G.H));
   V.ox = Math.round((r.width - V.cs * G.W) / 2); V.oy = Math.round((r.height - V.cs * G.H) / 2);
-  const px = Math.round(V.cs * V.dpr); if(!V.S || V.px !== px){ V.px = px; V.S = D.creerSprites(px); }
+  const px = Math.round(V.cs * V.dpr * ZOOM); if(!V.S || V.px !== px){ V.px = px; V.S = D.creerSprites(px); }
 }
 const centre = (x, y) => [V.ox + (x + .5) * V.cs, V.oy + (y + .5) * V.cs];
 function creerSprite(p, x, y){ const s = { id:p.id, p, x, y, sx:1, sy:1, a:1, rot:0, pv:p.pv, brille:0 }; spr.set(p.id, s); if(y >= 0 && y < G.H && x >= 0 && x < G.W) vis[y][x] = s; return s; }
@@ -98,7 +99,7 @@ function dessiner(){
     if(s.a <= 0.01) continue; const [cx, cy] = centre(s.x, s.y), im = imageDe(s); let sx = s.sx, sy = s.sy;
     if(indice && indice.t > 0 && ((s.x === indice.a[0] && s.y === indice.a[1]) || (s.x === indice.b[0] && s.y === indice.b[1]))){ const k = 1 + Math.sin(horloge / 140) * .09; sx *= k; sy *= k; }
     if(s.p.k === 'p' && s.p.s === 'bo'){ const k = 1 + Math.sin(horloge / 220) * .05; sx *= k; sy *= k; ctx.globalAlpha = .35 * s.a; ctx.fillStyle = '#FFE066'; ctx.beginPath(); ctx.arc(cx, cy, cs * .5 * k, 0, 6.28); ctx.fill(); }
-    ctx.globalAlpha = s.a; ctx.save(); ctx.translate(cx, cy); if(s.rot) ctx.rotate(s.rot); ctx.scale(sx, sy); const t = cs * .98; ctx.drawImage(im, -t / 2, -t / 2, t, t); ctx.restore(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = s.a; ctx.save(); ctx.translate(cx, cy); if(s.rot) ctx.rotate(s.rot); ctx.scale(sx, sy); const t = cs * (s.p.k === 'neige' ? .98 : ZOOM); ctx.drawImage(im, -t / 2, -t / 2, t, t); ctx.restore(); ctx.globalAlpha = 1;
   }
   dessinerEffets();
 }
@@ -151,6 +152,7 @@ async function jouerEtapes(etapes){
     else if(e.t === 'eclat') await animEclat(e);
     else if(e.t === 'chute') await animChute(e);
     else if(e.t === 'cerises') await animCerises(e);
+    else if(e.t === 'objectif'){ SON.gagne(); mot('Objectif atteint !'); bandeau('🎯 Objectif atteint ! Continue pour décrocher les 3 étoiles', 3200); majAides(); await attendre(350); }
     else if(e.t === 'melange'){ bandeau('Plus de coups possibles : on mélange !', 1800); await animMelange(e); }
   }
 }
@@ -211,7 +213,7 @@ async function animChute(e){
 }
 async function animCerises(e){
   const prom = [];
-  for(const c of e.sorties){ const s = spr.get(c.id); if(!s) continue; if(vis[c.y][c.x] === s) vis[c.y][c.x] = null; aff.cerises = Math.max(0, aff.cerises - 1); aff.score += 250; SON.etoile(1); eclats(c.x, c.y, '#FF5A72', 14, 3.4, 'etoile'); flottant(c.x, c.y, '+250', '#FFE066', true); const y0 = s.y; prom.push(tw(520, u => { s.y = y0 + u * .5; s.sx = s.sy = 1 + u * .3; s.a = 1 - u; }, ease.out).then(() => spr.delete(c.id))); }
+  for(const c of e.sorties){ const s = spr.get(c.id); if(!s) continue; if(vis[c.y][c.x] === s) vis[c.y][c.x] = null; aff.cerises = Math.max(0, aff.cerises - 1); aff.score += M.pts(G, 80); SON.etoile(1); eclats(c.x, c.y, '#FF5A72', 14, 3.4, 'etoile'); flottant(c.x, c.y, '+250', '#FFE066', true); const y0 = s.y; prom.push(tw(520, u => { s.y = y0 + u * .5; s.sx = s.sy = 1 + u * .3; s.a = 1 - u; }, ease.out).then(() => spr.delete(c.id))); }
   majObjs(); majScore(); await Promise.all(prom);
 }
 async function animMelange(e){
@@ -243,12 +245,13 @@ function majObjs(){
 function majScore(){
   const e = G.niv.etoiles, max = e[2] || 1; $('pts').textContent = Math.round(aff.score).toLocaleString('fr-FR');
   $('jaugeI').style.width = clamp(aff.score / max * 100, 0, 100) + '%';
-  const pos = [e[0] ? e[0] / max : .25, e[1] / max, 1]; ['e1', 'e2', 'e3'].forEach((id, i) => { const s = $(id); s.style.left = clamp(pos[i] * 100, 6, 96) + '%'; s.classList.toggle('ok', aff.score >= (i === 0 ? (e[0] || e[1] * .3) : e[i])); });
+  const pos = [e[0] ? e[0] / max : .25, e[1] / max, 1]; ['e1', 'e2', 'e3'].forEach((id, i) => { const s = $(id); s.style.left = clamp(pos[i] * 100, 6, 96) + '%'; s.classList.toggle('ok', i === 0 ? !!G.atteint : aff.score >= e[i]); });
 }
 function majCoups(){ $('nCoups').textContent = aff.coups; $('jCoups').classList.toggle('peu', aff.coups <= 5); }
 function majAides(){
   $('nMarteau').textContent = PR.aides.marteau; $('nEclair').textContent = PR.aides.eclair; $('nMelange').textContent = PR.aides.melange;
   $('aMarteau').disabled = !PR.aides.marteau; $('aEclair').disabled = !PR.aides.eclair; $('aMelange').disabled = !PR.aides.melange;
+  $('bFini').hidden = !(G && G.atteint && !G.fini);
   $('aMarteau').classList.toggle('actif', mode === 'marteau'); $('aEclair').classList.toggle('actif', mode === 'eclair');
   $('reserve').textContent = `🔨 ${PR.aides.marteau}  ⚡ ${PR.aides.eclair}  🔀 ${PR.aides.melange}  🎟️ ${PR.aides.jetons}`;
 }
@@ -315,6 +318,7 @@ function idle(){
 $('aMarteau').onclick = () => { audio(); if(occupe || !PR.aides.marteau) return; mode = mode === 'marteau' ? null : 'marteau'; majAides(); bandeau(mode ? '🔨 Touche la pièce à casser' : null, 0); };
 $('aEclair').onclick = () => { audio(); if(occupe || !PR.aides.eclair) return; mode = mode === 'eclair' ? null : 'eclair'; majAides(); bandeau(mode ? '⚡ Touche une pièce : toute sa ligne disparaît' : null, 0); };
 $('aMelange').onclick = () => { audio(); melangerAide(); };
+$('bFini').onclick = async () => { audio(); if(!G || occupe || G.fini || pausee) return; if(!M.terminerMaintenant(G)) return; majAides(); await terminer(); };
 
 /* ---------- Début et fin de niveau ---------- */
 function lancer(n){
@@ -340,7 +344,7 @@ function objectifsTexte(niv){
 }
 function ouvrirIntro(n){
   audio(); const niv = NV.NIVEAUX[n - 1], mo = NV.MONDES[niv.monde], f = $('fIntro'), st = PR.etoiles[n] || 0;
-  f.innerHTML = `<h3>${mo.ico} ${mo.nom}</h3><h2>Niveau ${n}</h2><p>${niv.coups} coups pour réussir :</p><div class="liste" id="iObjs"></div>${niv.aide ? `<div class="astuce">💡 ${niv.aide}</div>` : ''}<div class="etoilesFin" style="font-size:1.6rem;height:auto">${[1, 2, 3].map(i => `<i class="${i <= st ? 'ok' : ''}" style="transform:none">⭐</i>`).join('')}</div><button class="gros" id="bJouerN">Jouer</button><button class="gros gris" id="bFermerN">Retour à la carte</button>`;
+  f.innerHTML = `<h3>${mo.ico} ${mo.nom}</h3><h2>Niveau ${n}</h2><p>${niv.coups} coups pour réussir :</p><div class="liste" id="iObjs"></div><p class="seuils" style="margin:4px 0;font-size:.86rem">⭐⭐ à <b>${niv.etoiles[1].toLocaleString('fr-FR')}</b> pts · ⭐⭐⭐ à <b>${niv.etoiles[2].toLocaleString('fr-FR')}</b> pts<br>Objectif atteint ? Continue à jouer jusqu'au dernier coup pour décrocher les 3 étoiles !</p>${niv.aide ? `<div class="astuce">💡 ${niv.aide}</div>` : ''}<div class="etoilesFin" style="font-size:1.6rem;height:auto">${[1, 2, 3].map(i => `<i class="${i <= st ? 'ok' : ''}" style="transform:none">⭐</i>`).join('')}</div><button class="gros" id="bJouerN">Jouer</button><button class="gros gris" id="bFermerN">Retour à la carte</button>`;
   objectifsTexte(niv).forEach(d => $('iObjs').appendChild(d));
   $('vIntro').hidden = false; $('bJouerN').onclick = () => lancer(n); $('bFermerN').onclick = () => $('vIntro').hidden = true;
 }
@@ -358,14 +362,14 @@ async function terminer(){
     return;
   }
   SON.gagne();
-  const etoiles = M.etoiles(G), bonus = G.coups * 250, total = G.score + bonus, premiere = !(niveauNum in PR.etoiles), avant = PR.etoiles[niveauNum] || 0;
+  const etoiles = M.etoiles(G), bonus = G.coups * M.pts(G, 80), total = G.score + bonus, premiere = !(niveauNum in PR.etoiles), avant = PR.etoiles[niveauNum] || 0;
   PR.victoires++; PR.etoiles[niveauNum] = Math.max(avant, etoiles); PR.scores[niveauNum] = Math.max(PR.scores[niveauNum] || 0, total); PR.maxNiveau = Math.max(PR.maxNiveau, Math.min(NV.NIVEAUX.length, niveauNum + 1)); PR.combosMax = Math.max(PR.combosMax, G.combosMax);
   let cadeau = '';
   if(premiere){ const k = ['marteau', 'eclair', 'melange'][niveauNum % 3]; PR.aides[k]++; cadeau = `🎁 Cadeau : +1 ${k === 'marteau' ? '🔨 marteau' : k === 'eclair' ? '⚡ éclair' : '🔀 mélange'}`; }
   if(etoiles === 3 && avant < 3){ PR.aides.jetons++; cadeau += `${cadeau ? '<br>' : ''}🎟️ 3 étoiles : +1 jeton (+5 coups)`; }
   sauver(); majAides();
   const suivant = niveauNum < NV.NIVEAUX.length;
-  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div><p style="margin:2px 0">${bonus ? `dont <b>${bonus.toLocaleString('fr-FR')}</b> pts de bonus pour les ${G.coups} coups restants` : ''}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
+  f.innerHTML = `<h3>Niveau ${niveauNum}</h3><h2>Bravo !</h2><div class="etoilesFin" id="fEtoiles"><i>⭐</i><i>⭐</i><i>⭐</i></div><div class="grandScore" id="fScore">0</div>${etoiles < 3 ? `<p style="margin:2px 0;font-size:.86rem">Il fallait <b>${(etoiles < 2 ? G.niv.etoiles[1] : G.niv.etoiles[2]).toLocaleString('fr-FR')}</b> pts pour la ${etoiles < 2 ? '2e' : '3e'} étoile.</p>` : ''}<p style="margin:2px 0">${bonus ? `dont <b>${bonus.toLocaleString('fr-FR')}</b> pts de bonus pour les ${G.coups} coups restants` : ''}</p>${cadeau ? `<div class="astuce">${cadeau}</div>` : ''}${suivant ? '<button class="gros" id="bSuivant">Niveau suivant</button>' : '<div class="astuce">🏆 Tu as terminé les 60 niveaux !</div>'}<button class="gros rose" id="bRejouer">Rejouer</button><button class="gros gris" id="bCarte">Carte</button>`;
   $('vFin').hidden = false;
   const el = [...$('fEtoiles').children]; el.forEach((s, i) => { if(i < etoiles) setTimeout(() => { s.classList.add('ok'); SON.etoile(i); }, 350 + i * 420); });
   const sc = $('fScore'); tw(900, u => { sc.textContent = Math.round(total * u).toLocaleString('fr-FR'); }, ease.out);
