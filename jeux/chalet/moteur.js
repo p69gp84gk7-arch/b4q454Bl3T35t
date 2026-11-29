@@ -104,16 +104,16 @@ window.CHALET_MOTEUR = (() => {
   }
   // `ensemble` : la liste des cases visées ; on y ajoute ce que les bonus touchés déclenchent. Rend les bonus déclenchés.
   function etendre(G, ensemble, ctx){
-    const vus = new Set(), declenches = [], file = [...ensemble.values()].map(([x, y]) => [x, y]);
+    const vus = new Set(), declenches = [], file = [...ensemble.values()].map(([x, y]) => [x, y, 0, null]);
     const dans = new Map(); for(const [x, y] of ensemble.values()) dans.set(cle(x, y), [x, y]);
     let i = 0;
     while(i < file.length){
-      const [x, y] = file[i++]; if(!dedans(G, x, y)) continue; const p = G.p[y][x];
+      const [x, y, niv, de] = file[i++]; if(!dedans(G, x, y)) continue; const p = G.p[y][x];
       if(!p || vus.has(p.id)) continue;
       if((p.k === 'p' && p.s) || p.k === 'su'){
         if(ctx.protege && ctx.protege.has(p.id)) continue;
-        vus.add(p.id); declenches.push({ x, y, s:p.k === 'su' ? 'su' : p.s, c:p.c });
-        for(const [zx, zy] of zoneBonus(G, p, x, y, ctx)) if(dedans(G, zx, zy) && !dans.has(cle(zx, zy))){ dans.set(cle(zx, zy), [zx, zy]); file.push([zx, zy]); }
+        vus.add(p.id); declenches.push({ x, y, s:p.k === 'su' ? 'su' : p.s, c:p.c, niv, de });     // niv : 0 = le bonus qu'on a activé, 1 = touché par lui, 2 = touché par un de ceux-là…
+        for(const [zx, zy] of zoneBonus(G, p, x, y, ctx)) if(dedans(G, zx, zy) && !dans.has(cle(zx, zy))){ dans.set(cle(zx, zy), [zx, zy]); file.push([zx, zy, niv + 1, [x, y]]); }
       }
     }
     ensemble.clear(); for(const [k, v] of dans) ensemble.set(k, v);
@@ -240,6 +240,7 @@ window.CHALET_MOTEUR = (() => {
   function finale(G){
     const etapes = [];
     if(G.fini !== 'gagne') return { etapes };
+    G.finalise = true;
     // chaque coup qui reste transforme une gourmandise en bonus : rayures le plus souvent, parfois une bombe
     const libres = []; for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && p.k === 'p' && !p.s) libres.push([x, y]); }
     const n = Math.min(G.coups, libres.length), cells = [];
@@ -303,7 +304,7 @@ window.CHALET_MOTEUR = (() => {
   function finDeCoup(G, etapes){
     // plus de coup possible : on mélange
     // l'objectif atteint : gagné tout de suite ; les étoiles se comptent d'après les coups qui restent (voir etoiles)
-    if(objectifsAtteints(G)){ G.fini = 'gagne'; G.coupsRestants = G.coups; etapes.push({ t:'fin', etat:'gagne' }); return; }
+    if(objectifsAtteints(G)){ G.fini = 'gagne'; G.coupsRestants = G.coups; G.scoreVictoire = G.score; G.projFin = etoilesPour(G, projection(G)); etapes.push({ t:'fin', etat:'gagne' }); return; }
     if(G.coups <= 0){ G.fini = 'perdu'; etapes.push({ t:'fin', etat:'perdu' }); return; }
     let m = 0; while(!coupsPossibles(G).length && m++ < 6){ const av = new Map(); for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++) if(G.p[y][x]) av.set(G.p[y][x].id, [x, y]); melangerSansEtape(G); const moves = []; for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++){ const p = G.p[y][x]; if(p && av.has(p.id)){ const o = av.get(p.id); if(o[0] !== x || o[1] !== y) moves.push({ id:p.id, fx:o[0], fy:o[1], tx:x, ty:y }); } } etapes.push({ t:'melange', moves }); }
   }
@@ -330,13 +331,12 @@ window.CHALET_MOTEUR = (() => {
   }
   // les points : multipliés par le coefficient du niveau (les scores montent de niveau en niveau), arrondis à 5
   function pts(G, v){ return Math.max(5, Math.round(v * (G.niv.mult || 1) / 5) * 5); }
-  // les étoiles : on gagne dès que l'objectif est atteint ; plus il reste de coups, plus il y a d'étoiles (seuils : coups restants pour 2 et 3 étoiles)
-  function seuilsEtoiles(G){ const t = G.niv.seuils || [3, 7]; return { deux:t[0], trois:t[1] }; }
-  function etoiles(G){
-    if(G.fini !== 'gagne') return 0; const t = seuilsEtoiles(G);
-    const r = G.coupsRestants != null ? G.coupsRestants : G.coups;   // (la fin de partie transforme les coups en bonus : on garde le compte de la victoire)
-    return r >= t.trois ? 3 : r >= t.deux ? 2 : 1;
-  }
+  // les étoiles : on gagne dès que l'objectif est atteint ; le total de points compte, y compris ceux que rapportent les coups qui restent
+  // (chacun devient un bonus qui explose en fin de partie). Seuils : points pour 2 et pour 3 étoiles. vFin : points moyens d'un coup restant.
+  function seuilsEtoiles(G){ const t = G.niv.seuils || [1500, 3000]; return { deux:t[0], trois:t[1] }; }
+  const etoilesPour = (G, total) => { const t = seuilsEtoiles(G); return total >= t.trois ? 3 : total >= t.deux ? 2 : 1; };
+  const projection = G => G.score + G.coups * (G.niv.vFin || 0);               // le total qu'on aurait si on gagnait maintenant
+  function etoiles(G){ return G.fini === 'gagne' ? etoilesPour(G, G.score) : 0; }
   // l'avancement vers l'objectif, de 0 à 1 (pour la jauge)
   function progression(G){
     const r = restant(G), d = G.depart || r, f = [];
@@ -375,5 +375,5 @@ window.CHALET_MOTEUR = (() => {
     const C = Object.assign({}, G, { vide:G.vide, p:G.p.map(l => l.map(p => p ? Object.assign({}, p) : null)), glace:G.glace.map(l => l.slice()), prog:{ collecte:Object.assign({}, G.prog.collecte), cerises:G.prog.cerises, glaceDetruite:G.prog.glaceDetruite, neigeDetruite:G.prog.neigeDetruite } });
     const r = mulberry(Math.floor(G.rnd() * 4294967296)); C.rnd = r; C.nouvelle = o => Object.assign({ id:C.prochain++ }, o); return C;
   }
-  return { creer, echanger, coupsPossibles, coupValide, alignements, objectifsAtteints, finale, progression, seuilsEtoiles, pts, restant, etoiles, marteau, eclair, melanger, cinqCoups, cloner, compter, mobile, coloree, dedans, mulberry, NB_COUL };
+  return { creer, echanger, coupsPossibles, coupValide, alignements, objectifsAtteints, finale, progression, seuilsEtoiles, etoilesPour, projection, pts, restant, etoiles, marteau, eclair, melanger, cinqCoups, cloner, compter, mobile, coloree, dedans, mulberry, NB_COUL };
 })();

@@ -286,8 +286,8 @@ window.AltitudeScores = (() => {
     if(ch && ch.parties){
       const et = Object.values(ch.etoiles || {}).reduce((a, b) => a + b, 0), sc = Object.values(ch.scores || {}).reduce((a, b) => a + b, 0), niv = Object.keys(ch.etoiles || {}).length;
       jeu('chalet', 'Chalet Crush', '🍓');
-      ep('chalet', 'etoiles', 'Étoiles gagnées (sur 360)', et, `${et} / 360 ⭐`);
-      ep('chalet', 'niveaux', 'Niveaux gagnés (sur 120)', niv, `${niv} / 120`);
+      ep('chalet', 'etoiles', 'Étoiles gagnées (sur 720)', et, `${et} / 720 ⭐`);
+      ep('chalet', 'niveaux', 'Niveaux gagnés (sur 240)', niv, `${niv} / 240`);
       ep('chalet', 'scores', 'Total des meilleurs scores', sc, `${fmt(sc)} pts`);
       J.chalet.stats = { 'Parties':ch.parties, 'Victoires':ch.victoires || 0, 'Gourmandises':fmt(ch.gourmandises || 0), 'Coups joués':fmt(ch.coups || 0), 'Plus longue série':ch.combosMax || 0 };
     }
