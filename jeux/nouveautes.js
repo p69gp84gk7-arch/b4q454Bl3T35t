@@ -3,6 +3,7 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:243, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Les seuils de points pour les étoiles sont bien plus accessibles : ils sont calés sur le total d'une victoire tout juste, plus quelques coups d'avance. Et les bonus ont une hiérarchie : 5 alignées donnent la boule de vermicelles, avant l'angle (bonbon emballé) et les 4 alignées (rayure)." },
   { v:242, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Les trois étoiles sont plus faciles à obtenir : les seuils sont abaissés, surtout au début (dès que tu gagnes, tu as souvent les 3 étoiles), puis ils remontent progressivement." },
   { v:241, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Nouveau rendu façon Candy Crush : des fruits et bonbons bombés et brillants, des bonbons emballés, une boule de chocolat aux vermicelles et un plateau bleu lumineux." },
   { v:240, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"La glace et la neige prennent maintenant un dégât par bonus qui les touche : deux bonus sur la même case, c'est deux couches en moins." },
