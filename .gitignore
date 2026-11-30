@@ -1,2 +1,3 @@
 # fichiers de travail du calibrage de Chalet Crush (outils/chalet-calibrer.cjs, rangés ensuite dans niveaux.js par chalet-fusionner.cjs)
 outils/calib-*.json
+outils/base-*.json
