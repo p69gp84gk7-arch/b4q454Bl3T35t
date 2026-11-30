@@ -201,21 +201,32 @@ window.CHALET_MOTEUR = (() => {
   /* ---------- Un coup ---------- */
   function creationsDe(G, runs, pivots){
     // pivots : les cases où l'on vient de jouer (pour y faire naître le bonus)
-    const crea = [], pris = new Set(), dejaH = new Set();
-    // 1) les croisements d'un alignement horizontal et d'un vertical de même couleur : une bombe
-    for(const h of runs.filter(r => r.dir === 'h')) for(const v of runs.filter(r => r.dir === 'v' && r.c === h.c)){
-      const inter = h.cells.find(([x, y]) => v.cells.some(([vx, vy]) => vx === x && vy === y));
-      if(inter && !pris.has(cle(inter[0], inter[1]))){ pris.add(cle(inter[0], inter[1])); dejaH.add(h); dejaH.add(v); crea.push({ x:inter[0], y:inter[1], piece:G.nouvelle({ k:'p', c:h.c, s:'bo' }) }); }
-    }
-    // 2) les alignements de 4 et 5
+    // La hiérarchie : 5 alignées (super-bonus) > en L, en T ou en + (bonbon emballé) > 4 alignées (rayure). Un alignement ne sert qu'à un seul bonus.
+    const crea = [], pris = new Set(), utilises = new Set();
+    const choisir = r => {
+      const libres = r.cells.filter(([x, y]) => !G.p[y][x].s && !pris.has(cle(x, y))), choix = libres.length ? libres : r.cells.filter(([x, y]) => !pris.has(cle(x, y)));
+      if(!choix.length) return null;
+      return choix.find(([x, y]) => pivots.some(([px, py]) => px === x && py === y)) || choix[Math.floor((choix.length - 1) / 2)];
+    };
+    // 1) les alignements de 5 ou plus : un super-bonus
     for(const r of runs){
-      if(dejaH.has(r) || r.cells.length < 4) continue;
-      const libres = r.cells.filter(([x, y]) => !G.p[y][x].s);
-      const choix = libres.length ? libres : r.cells;
-      let cell = choix.find(([x, y]) => pivots.some(([px, py]) => px === x && py === y)) || choix[Math.floor((choix.length - 1) / 2)];
-      if(pris.has(cle(cell[0], cell[1]))) continue;
-      pris.add(cle(cell[0], cell[1]));
-      crea.push({ x:cell[0], y:cell[1], piece:r.cells.length >= 5 ? G.nouvelle({ k:'su', c:-1 }) : G.nouvelle({ k:'p', c:r.c, s:r.dir === 'h' ? 'rv' : 'rh' }) });
+      if(r.cells.length < 5) continue;
+      const cell = choisir(r); if(!cell) continue;
+      pris.add(cle(cell[0], cell[1])); utilises.add(r);
+      crea.push({ x:cell[0], y:cell[1], piece:G.nouvelle({ k:'su', c:-1 }) });
+    }
+    // 2) les croisements d'un alignement horizontal et d'un vertical de même couleur (que le super-bonus n'a pas utilisés) : un bonbon emballé
+    for(const h of runs.filter(r => r.dir === 'h' && !utilises.has(r))) for(const v of runs.filter(r => r.dir === 'v' && r.c === h.c && !utilises.has(r))){
+      if(utilises.has(h) || utilises.has(v)) continue;
+      const inter = h.cells.find(([x, y]) => v.cells.some(([vx, vy]) => vx === x && vy === y));
+      if(inter && !pris.has(cle(inter[0], inter[1]))){ pris.add(cle(inter[0], inter[1])); utilises.add(h); utilises.add(v); crea.push({ x:inter[0], y:inter[1], piece:G.nouvelle({ k:'p', c:h.c, s:'bo' }) }); }
+    }
+    // 3) les alignements de 4 : une rayure
+    for(const r of runs){
+      if(utilises.has(r) || r.cells.length < 4) continue;
+      const cell = choisir(r); if(!cell) continue;
+      pris.add(cle(cell[0], cell[1])); utilises.add(r);
+      crea.push({ x:cell[0], y:cell[1], piece:G.nouvelle({ k:'p', c:r.c, s:r.dir === 'h' ? 'rv' : 'rh' }) });
     }
     return crea;
   }
