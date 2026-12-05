@@ -17,7 +17,7 @@ window.CHALET_MOTEUR = (() => {
   function creer(niv, graine = 1){
     const H = niv.forme.length, W = niv.forme[0].length, rnd = mulberry(graine);
     const G = { W, H, niv, rnd, rngEtat:graine, prochain:1, couleurs:niv.couleurs || 5, vide:[], p:[], glace:[], coups:niv.coups, score:0, fini:null, nbCoups:0,
-      prog:{ collecte:{}, cerises:0, glaceDetruite:0, neigeDetruite:0 }, cerisesAPoser:0, cerisesPosees:0, etoilesVues:0, combosMax:0 };
+      prog:{ collecte:{}, cerises:0, glaceDetruite:0, neigeDetruite:0 }, retours:[], cerisesAPoser:0, cerisesPosees:0, etoilesVues:0, combosMax:0 };
     const nouvelle = (o) => Object.assign({ id:G.prochain++ }, o);
     G.nouvelle = nouvelle;
     for(let y = 0; y < H; y++){
@@ -76,6 +76,17 @@ window.CHALET_MOTEUR = (() => {
   }
 
   /* ---------- Le mélange (quand plus rien n'est possible) ---------- */
+  // tout dernier recours : on arrange trois gourmandises côte à côte et une quatrième au-dessus pour qu'un échange fasse un alignement
+  function forcerUnCoup(G){
+    const ok = (x, y) => dedans(G, x, y) && G.p[y][x] && G.p[y][x].k === 'p' && !G.p[y][x].s;
+    for(let y = 1; y < G.H; y++) for(let x = 0; x + 2 < G.W; x++){
+      if(ok(x, y) && ok(x + 1, y) && ok(x + 2, y) && ok(x + 2, y - 1)){
+        const c = 0, d = G.couleurs > 1 ? 1 : 0; G.p[y][x].c = c; G.p[y][x + 1].c = c; G.p[y][x + 2].c = d; G.p[y - 1][x + 2].c = c;
+        if(coupsPossibles(G).length) return true;
+      }
+    }
+    return false;
+  }
   function melangerSansEtape(G){
     const cases = [], pieces = [];
     for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++) if(dedans(G, x, y) && mobile(G.p[y][x])){ cases.push([x, y]); pieces.push(G.p[y][x]); }
@@ -84,7 +95,12 @@ window.CHALET_MOTEUR = (() => {
       cases.forEach(([x, y], i) => { G.p[y][x] = pieces[i]; });
       if(!alignements(G).length && coupsPossibles(G).length) return true;
     }
-    return false;
+    // dernier recours : on change les couleurs des gourmandises (le mélange seul ne trouve aucun coup)
+    for(let essai = 0; essai < 300; essai++){
+      for(const [x, y] of cases){ const p = G.p[y][x]; if(p.k === 'p' && !p.s) p.c = Math.floor(G.rnd() * G.couleurs); }
+      if(!alignements(G).length && coupsPossibles(G).length) return true;
+    }
+    return forcerUnCoup(G);
   }
 
   /* ---------- Éclatement : tout ce qu'un coup fait disparaître, avec les effets en chaîne des bonus ---------- */
@@ -99,7 +115,7 @@ window.CHALET_MOTEUR = (() => {
     }
     if(p.s === 'rh') for(let i = 0; i < G.W; i++) out.push([i, y]);
     if(p.s === 'rv') for(let j = 0; j < G.H; j++) out.push([x, j]);
-    if(p.s === 'bo') for(let j = -2; j <= 2; j++) for(let i = -2; i <= 2; i++) if(Math.abs(i) + Math.abs(j) <= 2) out.push([x + i, y + j]);
+    if(p.s === 'bo') for(let j = -1; j <= 1; j++) for(let i = -1; i <= 1; i++) out.push([x + i, y + j]);          // le carré 3 × 3 (il explose une seconde fois après la chute : voir traiterRetours)
     return out;
   }
   // `ensemble` : la liste des cases visées ; on y ajoute ce que les bonus touchés déclenchent. Rend les bonus déclenchés.
@@ -113,7 +129,10 @@ window.CHALET_MOTEUR = (() => {
       if(!p || vus.has(p.id)) continue;
       if((p.k === 'p' && p.s) || p.k === 'su'){
         if(ctx.protege && ctx.protege.has(p.id)) continue;
+        const inerte = ctx.inertes && ctx.inertes.has(p.id);     // un bonus d'une combinaison : sa zone est déjà dans l'ensemble, il ne déclenche rien d'autre
         vus.add(p.id); declenches.push({ x, y, s:p.k === 'su' ? 'su' : p.s, c:p.c, niv, de });     // niv : 0 = le bonus qu'on a activé, 1 = touché par lui, 2 = touché par un de ceux-là…
+        if(inerte) continue;
+        if(p.s === 'bo' && !ctx.sansRetour) G.retours.push({ type:'zone', x, y, r:1 });      // le bonbon emballé explose deux fois
         const vue = new Set();
         for(const [zx, zy] of zoneBonus(G, p, x, y, ctx)){
           if(!dedans(G, zx, zy) || vue.has(cle(zx, zy))) continue; vue.add(cle(zx, zy)); coups.set(cle(zx, zy), (coups.get(cle(zx, zy)) || 0) + 1);
@@ -151,7 +170,7 @@ window.CHALET_MOTEUR = (() => {
     const nb = touches.filter(t => t.k === 'p' || t.k === 'su').length;
     const gain = pts(G, (nb * 10 + declenches.length * 20 + (ctx.bonus || 0)) * (1 + .5 * Math.min(cascade - 1, 6)));
     G.score += gain;
-    return { t:'eclat', cascade, touches, declenches, creations:crees, neige, glace, gain, couleurSuper:ctx.couleurSuper };
+    return { t:'eclat', cascade, touches, declenches, creations:crees, neige, glace, gain, couleurSuper:ctx.couleurSuper, retour:ctx.retour || null };
   }
 
   /* ---------- Chute et remplissage ---------- */
@@ -230,10 +249,30 @@ window.CHALET_MOTEUR = (() => {
     }
     return crea;
   }
+  // Les secondes explosions : un bonbon emballé explose une deuxième fois, au même endroit, quand les pièces sont retombées ; une couleur qu'on vide après une autre…
+  function traiterRetours(G, etapes, cascade){
+    for(let n = 0; G.retours.length && n < 14; n++){
+      const pend = G.retours.splice(0), ens = new Map(); let centre = null, couleur = false;
+      for(const r of pend){
+        if(r.type === 'zone'){ for(let j = -r.r; j <= r.r; j++) for(let i = -r.r; i <= r.r; i++) if(dedans(G, r.x + i, r.y + j)) ens.set(cle(r.x + i, r.y + j), [r.x + i, r.y + j]); centre = centre || { x:r.x, y:r.y, r:r.r }; }
+        else if(r.type === 'couleur'){            // la couleur la plus présente sur le plateau
+          const nb = {}; for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++) if(dedans(G, x, y) && coloree(G.p[y][x]) && G.p[y][x].k === 'p') nb[G.p[y][x].c] = (nb[G.p[y][x].c] || 0) + 1;
+          let best = -1, bn = 0; for(const c of Object.keys(nb)) if(nb[c] > bn){ bn = nb[c]; best = +c; }
+          if(best >= 0) for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++) if(dedans(G, x, y) && G.p[y][x] && G.p[y][x].k === 'p' && G.p[y][x].c === best) ens.set(cle(x, y), [x, y]);
+          couleur = true;
+        }
+      }
+      if(!ens.size) continue;
+      etapes.push(eclater(G, ens, [], Math.max(1, cascade), { retour:centre || { x:-1, y:-1, r:0, couleur } })); etapes.push(gravite(G));
+      const out = recolter(G); if(out.length){ etapes.push({ t:'cerises', sorties:out }); const ch2 = gravite(G); if(ch2.moves.length || ch2.spawns.length) etapes.push(ch2); }
+    }
+  }
   // Rejoue en boucle : alignements → éclatement → chute, jusqu'à ce que plus rien ne bouge
-  function enchainer(G, etapes, pivots, forces){
+  // opts : { inertes : les bonus d'une combinaison (ids), retours : les secondes explosions de la combinaison }
+  function enchainer(G, etapes, pivots, forces, opts){
     let cascade = 0, premier = true;
     for(let garde = 0; garde < 60; garde++){
+      if(G.retours.length){ traiterRetours(G, etapes, cascade); }
       let runs = alignements(G), ens = new Map(), crea = [];
       if(premier && forces && forces.size){ for(const [k, v] of forces) ens.set(k, v); }
       if(!runs.length && !ens.size){ // rien à éclater : on regarde seulement la chute des cerises
@@ -243,12 +282,15 @@ window.CHALET_MOTEUR = (() => {
       cascade++;
       for(const r of runs) for(const [x, y] of r.cells) ens.set(cle(x, y), [x, y]);
       crea = runs.length ? creationsDe(G, runs, premier ? pivots : []) : [];
-      const ctx = {};
+      const ctx = {}; if(premier && opts){ ctx.inertes = opts.inertes; ctx.sansRetour = !!opts.sansRetour; }
       etapes.push(eclater(G, ens, crea, cascade, ctx));
+      if(premier && opts && opts.retours) G.retours.push(...opts.retours);
       const ch = gravite(G); etapes.push(ch);
       const out = recolter(G); if(out.length){ etapes.push({ t:'cerises', sorties:out }); const ch2 = gravite(G); if(ch2.moves.length || ch2.spawns.length) etapes.push(ch2); }
+      traiterRetours(G, etapes, cascade);
       premier = false; if(garde === 59) break;
     }
+    G.retours.length = 0;
     G.combosMax = Math.max(G.combosMax, cascade);
     return cascade;
   }
@@ -272,36 +314,43 @@ window.CHALET_MOTEUR = (() => {
       etapes.push({ t:'finale', x:cible[0], y:cible[1] });
       // le bonus explose (avec ses réactions en chaîne) puis ça tombe ; on ne cherche pas de nouveaux alignements : la partie est gagnée
       etapes.push(eclater(G, new Map([[cle(cible[0], cible[1]), cible]]), [], 1, {}));
-      etapes.push(gravite(G));
+      etapes.push(gravite(G)); traiterRetours(G, etapes, 1);
     }
     return { etapes };
   }
-  // Les combinaisons de deux bonus échangés
+  // Les combinaisons de deux bonus échangés (comme dans le jeu officiel) :
+  //   rayure + rayure : toute la ligne et toute la colonne · rayure + emballé : 3 lignes et 3 colonnes · emballé + emballé : un carré 5 × 5, deux fois
+  //   boule + gourmandise : toute cette couleur · boule + rayure : cette couleur devient des rayures qui explosent · boule + emballé : cette couleur, puis la couleur la plus présente
+  //   boule + boule : tout le plateau
   function combinaison(G, a, b){
-    const pa = G.p[a[1]][a[0]], pb = G.p[b[1]][b[0]], ens = new Map(), sp = [];
+    const pa = G.p[a[1]][a[0]], pb = G.p[b[1]][b[0]], ens = new Map(), inertes = new Set(), retours = [];
     const ajouter = (x, y) => { if(dedans(G, x, y)) ens.set(cle(x, y), [x, y]); };
     const tous = f => { for(let y = 0; y < G.H; y++) for(let x = 0; x < G.W; x++) if(dedans(G, x, y) && G.p[y][x] && f(G.p[y][x])) ajouter(x, y); };
     const superA = pa.k === 'su', superB = pb.k === 'su';
-    let nom = null;
-    if(superA && superB){ nom = 'supersuper'; tous(p => p.k === 'p' || p.k === 'su'); }
+    let nom = null, sansRetour = false;
+    if(superA && superB){ nom = 'supersuper'; tous(p => p.k === 'p' || p.k === 'su'); inertes.add(pa.id); inertes.add(pb.id); }
     else if(superA || superB){
-      const autre = superA ? pb : pa, ps = superA ? a : b;
-      ajouter(ps[0], ps[1]);
+      const sup = superA ? pa : pb, autre = superA ? pb : pa, ps = superA ? a : b;
+      ajouter(ps[0], ps[1]); inertes.add(sup.id);
       if(autre.k === 'p' && !autre.s){ nom = 'supercouleur'; tous(p => p.k === 'p' && p.c === autre.c); }
+      else if(autre.k === 'p' && autre.s === 'bo'){
+        nom = 'superemballe'; tous(p => p.k === 'p' && p.c === autre.c);
+        for(const [, [x, y]] of ens){ const p = G.p[y][x]; if(p && p.k === 'p' && p.s === 'bo') inertes.add(p.id); }      // ils disparaissent sans exploser
+        retours.push({ type:'couleur' }); sansRetour = true;
+      }
       else if(autre.k === 'p' && autre.s){
-        // tous les bonus de cette couleur se transforment en bonus du même genre, puis explosent
+        // les gourmandises de cette couleur deviennent toutes des rayures (sens au hasard), puis explosent
         nom = 'superbonus';
         tous(p => p.k === 'p' && p.c === autre.c);
-        for(const [k, [x, y]] of ens){ const p = G.p[y][x]; if(p && p.k === 'p' && p.c === autre.c && !p.s) p.s = autre.s === 'bo' ? 'bo' : (G.rnd() < .5 ? 'rh' : 'rv'); }
-        const op = superA ? b : a; ajouter(op[0], op[1]);
+        for(const [, [x, y]] of ens){ const p = G.p[y][x]; if(p && p.k === 'p' && p.c === autre.c && !p.s) p.s = G.rnd() < .5 ? 'rh' : 'rv'; }
       } else { nom = 'supercouleur'; tous(p => p.k === 'p'); }
     } else if(coloree(pa) && coloree(pb) && pa.s && pb.s){
       const [x, y] = b;
-      if(pa.s !== 'bo' && pb.s !== 'bo'){ nom = 'croix'; for(let i = 0; i < G.W; i++) ajouter(i, y); for(let j = 0; j < G.H; j++) ajouter(x, j); }
-      else if(pa.s === 'bo' && pb.s === 'bo'){ nom = 'grosse'; for(let j = -3; j <= 3; j++) for(let i = -3; i <= 3; i++) if(Math.abs(i) + Math.abs(j) <= 3) ajouter(x + i, y + j); }
-      else { nom = 'large'; for(let j = -1; j <= 1; j++) for(let i = 0; i < G.W; i++) ajouter(i, y + j); for(let i = -1; i <= 1; i++) for(let j = 0; j < G.H; j++) ajouter(x + i, j); }
+      if(pa.s !== 'bo' && pb.s !== 'bo'){ nom = 'croix'; for(let i = 0; i < G.W; i++) ajouter(i, y); for(let j = 0; j < G.H; j++) ajouter(x, j); inertes.add(pa.id); inertes.add(pb.id); }
+      else if(pa.s === 'bo' && pb.s === 'bo'){ nom = 'grosse'; for(let j = -2; j <= 2; j++) for(let i = -2; i <= 2; i++) ajouter(x + i, y + j); inertes.add(pa.id); inertes.add(pb.id); retours.push({ type:'zone', x, y, r:2 }); sansRetour = true; }
+      else { nom = 'large'; for(let j = -1; j <= 1; j++) for(let i = 0; i < G.W; i++) ajouter(i, y + j); for(let i = -1; i <= 1; i++) for(let j = 0; j < G.H; j++) ajouter(x + i, j); if(pa.s === 'bo') inertes.add(pa.id); if(pb.s === 'bo') inertes.add(pb.id); sansRetour = true; }
     }
-    return nom ? { nom, ens } : null;
+    return nom ? { nom, ens, inertes, retours, sansRetour } : null;
   }
   // Joue un coup : échange les pièces des cases a et b. Rend { valide, etapes, ... }
   function echanger(G, a, b){
@@ -312,7 +361,7 @@ window.CHALET_MOTEUR = (() => {
     const etapes = [{ t:'echange', a, b }], score0 = G.score;
     permuter(G, a, b); G.coups--; G.nbCoups++;
     const comb = combinaison(G, a, b);
-    if(comb){ etapes.push({ t:'combo', nom:comb.nom, a, b }); enchainer(G, etapes, [a, b], comb.ens); }
+    if(comb){ etapes.push({ t:'combo', nom:comb.nom, a, b }); enchainer(G, etapes, [a, b], comb.ens, comb); }
     else enchainer(G, etapes, [a, b], null);
     finDeCoup(G, etapes);
     return { valide:true, etapes, gain:G.score - score0, fini:G.fini };
@@ -388,7 +437,7 @@ window.CHALET_MOTEUR = (() => {
   function cinqCoups(G){ G.coups += 5; if(G.fini === 'perdu') G.fini = null; return { valide:true, etapes:[] }; }
 
   function cloner(G){
-    const C = Object.assign({}, G, { vide:G.vide, p:G.p.map(l => l.map(p => p ? Object.assign({}, p) : null)), glace:G.glace.map(l => l.slice()), prog:{ collecte:Object.assign({}, G.prog.collecte), cerises:G.prog.cerises, glaceDetruite:G.prog.glaceDetruite, neigeDetruite:G.prog.neigeDetruite } });
+    const C = Object.assign({}, G, { retours:G.retours.slice(), vide:G.vide, p:G.p.map(l => l.map(p => p ? Object.assign({}, p) : null)), glace:G.glace.map(l => l.slice()), prog:{ collecte:Object.assign({}, G.prog.collecte), cerises:G.prog.cerises, glaceDetruite:G.prog.glaceDetruite, neigeDetruite:G.prog.neigeDetruite } });
     const r = mulberry(Math.floor(G.rnd() * 4294967296)); C.rnd = r; C.nouvelle = o => Object.assign({ id:C.prochain++ }, o); return C;
   }
   return { creer, echanger, coupsPossibles, coupValide, alignements, objectifsAtteints, finale, progression, seuilsEtoiles, etoilesPour, projection, pts, restant, etoiles, marteau, eclair, melanger, cinqCoups, cloner, compter, mobile, coloree, dedans, mulberry, NB_COUL };

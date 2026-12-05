@@ -23,13 +23,15 @@ const prochainCadeau = () => 5 - totalEtoiles() % 5;
 /* ---------- Les sons (fabriqués à la volée) ---------- */
 let AC = null;
 function audio(){ if(!AC){ try{ AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} } if(AC && AC.state === 'suspended') AC.resume(); }
+let nBip = 0, tBip = 0;      // pas trop de sons à la fois (la fin de partie et les chaînes en lancent beaucoup)
 function bip(f, d, type = 'sine', vol = .12, glisse = 0, delai = 0){
-  if(!PR.son || !AC) return; const t = AC.currentTime + delai, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+  if(!PR.son || !AC) return; const now = performance.now(); if(now - tBip > 200){ tBip = now; nBip = 0; } if(++nBip > 40) return; const t = AC.currentTime + delai, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
   if(glisse) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + glisse), t + d);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .03);
 }
+let nBruit = 0, tBruit = 0;
 function bruit(d = .35, vol = .16){
-  if(!PR.son || !AC) return; const n = Math.floor(AC.sampleRate * d), b = AC.createBuffer(1, n, AC.sampleRate), c = b.getChannelData(0); for(let i = 0; i < n; i++) c[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  if(!PR.son || !AC) return; const now = performance.now(); if(now - tBruit > 250){ tBruit = now; nBruit = 0; } if(++nBruit > 4) return; const n = Math.floor(AC.sampleRate * d), b = AC.createBuffer(1, n, AC.sampleRate), c = b.getChannelData(0); for(let i = 0; i < n; i++) c[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
   const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = vol; s.buffer = b; s.connect(f); f.connect(g); g.connect(AC.destination); s.start();
 }
 const GAMME = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
@@ -181,7 +183,7 @@ function dessinerEffets(){
       for(const b of e.bolts){
         const bt = e.t - b.delai; if(bt < 0 || bt > 300) continue; const bu = bt / 300, [x1, y1] = b.pts[b.pts.length - 1];
         ctx.globalAlpha = clamp(1.3 - bu * 1.3, 0, 1) * (bu > .5 && Math.floor(bt / 40) % 2 ? .6 : 1);
-        ctx.shadowColor = b.coul; ctx.shadowBlur = 14; ctx.strokeStyle = b.coul; ctx.lineWidth = 5;
+        ctx.shadowColor = b.coul; ctx.shadowBlur = e.bolts.length > 14 ? 0 : 12; ctx.strokeStyle = b.coul; ctx.lineWidth = 5;
         ctx.beginPath(); b.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
         ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
         const r = ctx.createRadialGradient(x1, y1, 0, x1, y1, cs * .55); r.addColorStop(0, '#fff'); r.addColorStop(.5, b.coul); r.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = r; ctx.beginPath(); ctx.arc(x1, y1, cs * .55 * (1 - bu * .4), 0, 6.28); ctx.fill();
@@ -204,28 +206,30 @@ function dessinerEffets(){
   ctx.globalAlpha = 1;
 }
 function etoile(g, x, y, r){ g.beginPath(); for(let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * .45 : r; const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad; i ? g.lineTo(px, py) : g.moveTo(px, py); } g.closePath(); g.fill(); }
-function eclats(x, y, coul, n = 7, vit = 2.4, type = 'rond'){ const [cx, cy] = centre(x, y); for(let i = 0; i < n; i++){ const a = Math.random() * 6.28, v = (.4 + Math.random()) * vit * V.cs / 40; parts.push({ x:cx, y:cy, vx:Math.cos(a) * v, vy:Math.sin(a) * v - 1, vie:480 + Math.random() * 300, max:780, coul, r:2 + Math.random() * 4 * V.cs / 40, type }); } }
+function eclats(x, y, coul, n = 7, vit = 2.4, type = 'rond'){ if(parts.length > 320) return; const [cx, cy] = centre(x, y); for(let i = 0; i < n; i++){ const a = Math.random() * 6.28, v = (.4 + Math.random()) * vit * V.cs / 40; parts.push({ x:cx, y:cy, vx:Math.cos(a) * v, vy:Math.sin(a) * v - 1, vie:480 + Math.random() * 300, max:780, coul, r:2 + Math.random() * 4 * V.cs / 40, type }); } }
 function flottant(x, y, txt, coul, grand){ const [cx, cy] = centre(x, y); flot.push({ x:cx, y:cy, txt, vie:900, max:900, coul, grand }); }
 function mettreAJour(dt){
-  for(const a of anims){ a.t += dt; const u = Math.min(1, a.t / a.d); a.f(a.e(u)); if(u >= 1) a.fini = true; }
-  const finis = anims.filter(a => a.fini); anims = anims.filter(a => !a.fini); for(const a of finis) a.res();
+  for(const a of anims){ a.t += dt; const u = Math.min(1, a.t / a.d); try{ a.f(a.e(u)); }catch(err){ console.warn('animation', err); a.fini = true; } if(u >= 1) a.fini = true; }
+  const finis = anims.filter(a => a.fini); anims = anims.filter(a => !a.fini); for(const a of finis){ try{ a.res(); }catch(err){ console.warn('animation', err); } }
   for(const p of parts){ p.vie -= dt; p.x += p.vx * dt / 16; p.y += p.vy * dt / 16; p.vy += .09 * dt / 16; } parts = parts.filter(p => p.vie > 0);
   for(const f of flot){ f.vie -= dt; f.y -= .05 * dt; } flot = flot.filter(f => f.vie > 0);
   for(const e of effets) e.t += dt; effets = effets.filter(e => e.t < e.d);
   if(indice && indice.t >= 0) indice.t += dt;
 }
 let secousse = 0; const secouer = a => { secousse = Math.max(secousse, a); };
-let dernier = performance.now();
+let occupeT = 0, dernier = performance.now();
 function boucle(now){
   requestAnimationFrame(boucle);
   const dt = Math.min(50, now - dernier); dernier = now; neige(dt);
-  if(!pausee){ horloge += dt; mettreAJour(dt); idle(); }
-  if(!$('eJeu').hidden) dessiner();
+  if(!pausee){ horloge += dt; try{ mettreAJour(dt); idle(); }catch(err){ console.warn('mise à jour', err); } }
+  // la garde : un plateau verrouillé plus de 30 secondes (hors pause) est débloqué
+  if(occupe && !pausee && !$('eJeu').hidden){ occupeT += dt; if(occupeT > 30000){ occupeT = 0; recuperer(new Error('plateau verrouillé trop longtemps')); } } else occupeT = 0;
+  if(!$('eJeu').hidden){ try{ dessiner(); }catch(err){ ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.shadowBlur = 0; console.warn('dessin', err); } }
 }
 
 /* ---------- Rejouer les étapes d'un coup ---------- */
 const MOTS = [null, null, null, 'Savoureux !', 'Délicieux !', 'Divin !', 'Sensationnel !', 'Incroyable !'];
-const COMBOS = { croix:'Double rayure !', large:'Rayure géante !', grosse:'Explosion géante !', supercouleur:'Pluie de vermicelles !', superbonus:'Super combo !', supersuper:'TOUT DISPARAÎT !' };
+const COMBOS = { croix:'Double rayure !', large:'Rayure géante !', grosse:'Explosion géante !', supercouleur:'Pluie de vermicelles !', superemballe:'Double couleur !', superbonus:'Super combo !', supersuper:'TOUT DISPARAÎT !' };
 function mot(t){ const m = $('mot'); m.textContent = t; m.classList.remove('va'); void m.offsetWidth; m.classList.add('va'); }
 function bandeau(t, ms = 2200){ const b = $('bandeau'); if(!t){ b.hidden = true; return; } b.textContent = t; b.hidden = false; clearTimeout(bandeau.t); if(ms) bandeau.t = setTimeout(() => b.hidden = true, ms); }
 async function jouerEtapes(etapes){
@@ -266,6 +270,11 @@ async function animEclat(e){
   SON.pop(e.cascade - 1); if(e.cascade >= 3 && MOTS[Math.min(e.cascade, 7)]) mot(MOTS[Math.min(e.cascade, 7)]);
   // la chaîne : un bonus touché par un autre explose un peu après lui (niv : 0 = activé, 1 = touché par lui, 2 = touché par un de ceux-là…), avec un trait de lumière qui relie les deux
   const DL = 210, plus = (ms, f) => { if(ms <= 0) f(); else setTimeout(f, ms / (window.CHALET_VITESSE || 1)); };
+  const ret = e.retour;
+  if(ret){      // une seconde explosion (bonbon emballé) ou la deuxième couleur d'une boule + un bonbon emballé
+    if(ret.couleur){ mot('Deuxième couleur !'); effets.push({ type:'flash', t:0, d:380, coul:'#FFFFFF' }); SON.eclair(); secouer(8); }
+    else { effets.push({ type:'souffle', x:ret.x, y:ret.y, t:0, d:620, r:ret.r >= 2 ? 3.8 : 2.3 }, { type:'onde', x:ret.x, y:ret.y, t:0, d:540, r:ret.r >= 2 ? 3.6 : 2.4, coul:'#FFB300' }); SON.explosion(); secouer(ret.r >= 2 ? 12 : 8); eclats(ret.x, ret.y, '#FFE066', 18, 5.4, 'etoile'); eclats(ret.x, ret.y, '#FF8A3C', 12, 4.6); mot('Double explosion !'); }
+  }
   const maxN = dec.reduce((m, d) => Math.max(m, d.niv || 0), 0);
   if(maxN >= 1) mot(maxN >= 2 ? 'Réaction en chaîne !!' : 'Réaction en chaîne !');
   const declenche = d => {
@@ -277,11 +286,11 @@ async function animEclat(e){
       for(let k = 1; k < (d.s === 'rh' ? G.W : G.H); k += 2){ const dx = d.s === 'rh' ? k : 0, dy = d.s === 'rv' ? k : 0; for(const sg of [-1, 1]){ const x = d.x + dx * sg, y = d.y + dy * sg; if(x >= 0 && y >= 0 && x < G.W && y < G.H) setTimeout(() => eclats(x, y, k % 4 === 1 ? '#fff' : col, 3, 2.2, 'etoile'), k * 28 / (window.CHALET_VITESSE || 1)); } }
     }
     else if(d.s === 'bo'){
-      effets.push({ type:'souffle', x:d.x, y:d.y, t:0, d:620, r:3.4 }, { type:'onde', x:d.x, y:d.y, t:0, d:560, r:3.6, coul:'#FFB300' }, { type:'onde', x:d.x, y:d.y, t:-110, d:520, r:2.4, coul:'#fff' });
+      effets.push({ type:'souffle', x:d.x, y:d.y, t:0, d:600, r:2.3 }, { type:'onde', x:d.x, y:d.y, t:0, d:540, r:2.4, coul:'#FFB300' }, { type:'onde', x:d.x, y:d.y, t:-110, d:500, r:1.6, coul:'#fff' });
       SON.explosion(); secouer(11); eclats(d.x, d.y, '#FFE066', 22, 6, 'etoile'); eclats(d.x, d.y, '#FF8A3C', 16, 5); eclats(d.x, d.y, col, 12, 4);
     }
     else if(d.s === 'su'){
-      const [x0, y0] = centre(d.x, d.y); const cibles = e.touches.filter(t => t.k === 'p').slice(0, 44);
+      const [x0, y0] = centre(d.x, d.y); const cibles = e.touches.filter(t => t.k === 'p').slice(0, 30);
       const bolts = cibles.map((t, i) => { const [x1, y1] = centre(t.x, t.y); const pts = [[x0, y0]], n = 6, nx = -(y1 - y0), ny = x1 - x0, ln = Math.hypot(nx, ny) || 1; for(let k = 1; k < n; k++){ const f = k / n, o = (Math.random() - .5) * V.cs * .9; pts.push([x0 + (x1 - x0) * f + nx / ln * o, y0 + (y1 - y0) * f + ny / ln * o]); } pts.push([x1, y1]); return { pts, delai:i * 14, coul:COUL_PART[t.c] || '#9BE7FF' }; });
       effets.push({ type:'foudre', bolts, t:0, d:760, x:d.x, y:d.y }, { type:'onde', x:d.x, y:d.y, t:0, d:520, r:2.6, coul:'#9BE7FF' }, { type:'onde', x:d.x, y:d.y, t:-140, d:520, r:1.8, coul:'#fff' });
       SON.eclair(); secouer(6); eclats(d.x, d.y, '#fff', 14, 4.2, 'etoile');
@@ -296,7 +305,8 @@ async function animEclat(e){
   // les pièces qui disparaissent (plus tard quand elles sont loin d'un bonus qui explose)
   e.touches.forEach((t, i) => {
     const s = spr.get(t.id); if(!s) return;
-    const delai = dec.length ? Math.min(...dec.map(d => (d.niv || 0) * DL + Math.hypot(d.x - t.x, d.y - t.y) * 28)) : i * 6;
+    const refs = dec.length ? dec : (ret && ret.x >= 0 ? [{ x:ret.x, y:ret.y, niv:0 }] : []);
+    const delai = refs.length ? Math.min(...refs.map(d => (d.niv || 0) * DL + Math.hypot(d.x - t.x, d.y - t.y) * 28)) : i * 6;
     prom.push((async () => { await attendre(delai);
       if(t.neigeFin){ eclats(t.x, t.y, '#EAF4FF', 12, 3.4); } else eclats(t.x, t.y, t.k === 'p' ? COUL_PART[t.c] : '#fff', 7);
       const cr = t.fusion && e.creations.length ? e.creations.reduce((m, c) => Math.hypot(c.x - t.x, c.y - t.y) < Math.hypot(m.x - t.x, m.y - t.y) ? c : m) : null, x0 = s.x, y0 = s.y;
@@ -389,13 +399,23 @@ function synchroHud(){
 
 /* ---------- Jouer un coup ---------- */
 const voisines = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+// si quelque chose plante pendant un coup : on remet le plateau d'aplomb et on rend la main (le jeu ne reste jamais bloqué)
+function recuperer(err){
+  console.error('Chalet Crush : reprise après une erreur', err);
+  try{ verifier(); }catch(e){ try{ reconstruire(); }catch(e2){} }
+  anims = []; effets = []; mode = null; sel = null; indice = null; occupe = false;
+  try{ synchroHud(); majAides(); bandeau(null); }catch(e){}
+  if(G && G.fini && $('vFin').hidden){ terminer().catch(() => { ouvrirCarte(); }); }
+}
 async function tenter(a, b){
   if(occupe || !G || G.fini || pausee) return; occupe = true; sel = null; indice = null; dernierGeste = horloge;
-  const r = M.echanger(G, a, b);
-  if(!r.valide){ if(r.etapes) await jouerEtapes(r.etapes); occupe = false; return; }
-  PR.coups++; aff.coups = G.coups; majCoups();
-  await jouerEtapes(r.etapes);
-  await apresCoup();
+  try{
+    const r = M.echanger(G, a, b);
+    if(!r.valide){ if(r.etapes) await jouerEtapes(r.etapes); occupe = false; return; }
+    PR.coups++; aff.coups = G.coups; majCoups();
+    await jouerEtapes(r.etapes);
+    await apresCoup();
+  }catch(err){ recuperer(err); }
 }
 async function apresCoup(){
   verifier(); synchroHud(); mode = null; majAides(); occupe = false; dernierGeste = horloge; sauver();
@@ -415,10 +435,11 @@ async function utiliserAide(c){
   if(!r || !r.valide){ bandeau('Choisis une autre case', 1400); return; }
   PR.aides[nom]--; occupe = true; sauver(); majAides(); effets.push({ type:'onde', x:c[0], y:c[1], t:0, d:360, r:1.8 }); SON.boom();
   if(nom === 'eclair') effets.push({ type:'ligne', x:c[0], y:c[1], t:0, d:420 });
-  await jouerEtapes(r.etapes); await apresCoup();
+  try{ await jouerEtapes(r.etapes); await apresCoup(); }catch(err){ recuperer(err); }
 }
 async function melangerAide(){
-  if(occupe || !G || G.fini || !PR.aides.melange) return; PR.aides.melange--; sauver(); majAides(); occupe = true; const r = M.melanger(G); await jouerEtapes(r.etapes); await apresCoup();
+  if(occupe || !G || G.fini || !PR.aides.melange) return; PR.aides.melange--; sauver(); majAides(); occupe = true;
+  try{ const r = M.melanger(G); await jouerEtapes(r.etapes); await apresCoup(); }catch(err){ recuperer(err); }
 }
 
 /* ---------- Les gestes ---------- */
@@ -559,7 +580,7 @@ function toast(t){ const d = document.createElement('div'); d.className = 'bande
 /* ---------- Démarrage ---------- */
 tailleFond(); requestAnimationFrame(boucle); $('bSonCarte').textContent = PR.son ? '🔊' : '🔇';
 ouvrirCarte(); if(!lire('chalet-regles', false)) setTimeout(() => { $('vRegles').hidden = false; }, 400);
-window.Chalet = { get G(){ return G; }, M, NV, PR, lancer, reconstruire, tenter, ouvrirCarte, pause, reprendre, jouerEtapes, get spr(){ return spr; }, get vis(){ return vis; }, get aff(){ return aff; }, attendreCalme:() => new Promise(r => { const t = setInterval(() => { if(!occupe){ clearInterval(t); r(); } }, 30); }), get occupe(){ return occupe; } };
+window.Chalet = { etat:() => ({ occupe, pausee, anims:anims.length, effets:effets.length, mode, sel, fin:G && G.fini, vFin:!$('vFin').hidden, intro:!$('vIntro').hidden }), get G(){ return G; }, M, NV, PR, lancer, reconstruire, tenter, ouvrirCarte, pause, reprendre, jouerEtapes, get spr(){ return spr; }, get vis(){ return vis; }, get aff(){ return aff; }, attendreCalme:() => new Promise(r => { const t = setInterval(() => { if(!occupe){ clearInterval(t); r(); } }, 30); }), get occupe(){ return occupe; } };
 if('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));
 if('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if(!window.ddRecharge){ window.ddRecharge = true; location.reload(); } });
 })();
