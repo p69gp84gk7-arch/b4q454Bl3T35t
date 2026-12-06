@@ -3,6 +3,7 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:245, type:'maj', jeu:'Pépin', ico:'🧢', lien:'jeux/pepin.html', txt:"Pépin est redessiné comme un vrai humain : tête à la bonne taille, vrai buste, bras et jambes qui plient (genoux, coudes), et une vraie marche." },
   { v:244, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Les bonbons spéciaux fonctionnent comme dans le jeu officiel : le bonbon emballé explose deux fois (carré 3×3), emballé + emballé fait deux explosions 5×5, la boule de vermicelles + un emballé vide deux couleurs, etc. Et le jeu ne se bloque plus : il reprend la main après une erreur." },
   { v:243, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Les seuils de points pour les étoiles sont bien plus accessibles : ils sont calés sur le total d'une victoire tout juste, plus quelques coups d'avance. Et les bonus ont une hiérarchie : 5 alignées donnent la boule de vermicelles, avant l'angle (bonbon emballé) et les 4 alignées (rayure)." },
   { v:242, type:'maj', jeu:'Chalet Crush', ico:'🍓', lien:'jeux/chalet.html', txt:"Les trois étoiles sont plus faciles à obtenir : les seuils sont abaissés, surtout au début (dès que tu gagnes, tu as souvent les 3 étoiles), puis ils remontent progressivement." },

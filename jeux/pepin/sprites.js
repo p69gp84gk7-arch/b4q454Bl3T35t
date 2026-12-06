@@ -163,70 +163,80 @@ window.PEPIN_SPRITES = (() => {
     g.strokeStyle = mel(col, '#FFFFFF', .28); g.lineWidth = ep * .3; g.beginPath(); g.moveTo(x0 - .25, y0 - .1); g.lineTo(x1 - .25, y1 - .1); g.stroke();
   };
   const ovale = (g, x, y, rx, ry, rot = 0) => { g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); };
-  // les poses : pieds (x relatif au centre, hauteur levée), mains (x, y relatifs à l'épaule), élan du buste, rebond
+  /* Pépin en dessin vectoriel (v245) : un vrai corps d'homme, aux proportions normales (la tête fait environ un septième de la taille en grand,
+     un cinquième en petit), avec un cou, des épaules, des bras et des jambes à deux articulations (coude, genou) ; les poses sont des angles. */
+  // angle d'un membre : 0 = vers le bas, positif = vers l'avant (la droite)
+  const au = (x, y, L, a) => [x + Math.sin(a) * L, y + Math.cos(a) * L];
   const POSES = {
-    debout:{ pg:[-2, 0], pd:[2, 0], mg:[-3.6, 3.2], md:[3.6, 3.2], pen:0, reb:0 },
-    marche1:{ pg:[-3.4, 1.1], pd:[3.2, 0], mg:[3.2, 2.4], md:[-3.4, 2.6], pen:.04, reb:.2 },
-    marche2:{ pg:[-.6, 0], pd:[.8, .5], mg:[-1, 3.6], md:[1.2, 3.6], pen:.02, reb:-.3 },
-    marche3:{ pg:[3.2, 0], pd:[-3.4, 1.1], mg:[-3.4, 2.6], md:[3.2, 2.4], pen:.04, reb:.2 },
-    saut:{ pg:[-3.4, 1.3], pd:[3.8, 3.2], mg:[-3.2, 1.8], md:[3.6, -3.6], pen:.1, reb:-.4 },
-    derape:{ pg:[3.4, 0], pd:[5, 0], mg:[-4.4, -.6], md:[-3.6, 1.2], pen:-.13, reb:0 },
-    mort:{ pg:[-3.8, 1], pd:[3.8, 1], mg:[-4.4, -4], md:[4.4, -4], pen:0, reb:0 },
+    //          jambe proche : cuisse, genou · jambe lointaine · bras proche : épaule, coude · bras lointain · buste penché
+    debout:{ jp:[.04, -.04], jl:[-.05, .04], bp:[.08, .14], bl:[-.1, .1], pen:0 },
+    marche1:{ jp:[.62, -.18], jl:[-.46, -.62], bp:[-.55, .35], bl:[.5, .35], pen:.06 },
+    marche2:{ jp:[.06, -.02], jl:[.34, -1.0], bp:[-.1, .25], bl:[.12, .25], pen:.04 },
+    marche3:{ jp:[-.46, -.62], jl:[.62, -.18], bp:[.5, .35], bl:[-.55, .35], pen:.06 },
+    saut:{ jp:[.9, -1.15], jl:[-.3, -.6], bp:[-2.3, .3], bl:[.9, .8], pen:.08 },
+    derape:{ jp:[.75, -.15], jl:[.45, -.05], bp:[-.9, .3], bl:[-.5, .5], pen:-.22 },
+    mort:{ jp:[.5, -.1], jl:[-.5, -.05], bp:[-2.5, -.2], bl:[2.5, .2], pen:0 },
+    accroupi:{ jp:[1.25, -2.2], jl:[1.0, -2.0], bp:[.7, .5], bl:[.4, .5], pen:.5 },
   };
   function dessinPepin(pal, grand, nom){
-    const H = grand ? 32 : 16, P = POSES[nom === 'accroupi' ? 'debout' : nom], acc = nom === 'accroupi', mort = nom === 'mort';
+    const H = grand ? 32 : 16, P = POSES[nom], mort = nom === 'mort';
+    // les longueurs (unités du dessin : le sprite fait 16 de large)
+    const D = grand ? { cuisse:5.5, tibia:5.3, pied:3.1, hpied:1.7, ep:2.5, buste:9.4, cou:1.0, ty:2.55, tx:2.3, bras:4.5, avbras:4.2, epbras:1.9, larg:2.7, hanche:1.5, main:1.0 }
+                    : { cuisse:2.7, tibia:2.6, pied:2.2, hpied:1.3, ep:1.8, buste:4.4, cou:.4, ty:2.1, tx:1.95, bras:2.3, avbras:2.1, epbras:1.5, larg:2.2, hanche:1.0, main:.75 };
     return vecteurK(16, H, KP, g => {
-      const cx = 8, Hh = acc ? 22 : H;                                // hauteur du personnage (accroupi : il descend dans le cadre du grand)
-      g.translate(0, H - Hh);
-      // les proportions « dessin animé » : une grosse tête, un buste trapu, des jambes courtes (comme les héros de plateforme)
-      //   hy : le centre de la tête ; sc : la taille de la tête ; bt : le haut du buste ; hanche : le bas du buste ; rx : demi-largeur du buste
-      const L = acc ? { hy:7.4, sc:1.1, bt:12.2, hanche:18.6, rx:5.2, ep:3.8, kb:1 }
-        : grand ? { hy:9.7, sc:1.1, bt:14.4, hanche:25.2, rx:5.2, ep:3.8, kb:1 }
-        : { hy:6.1, sc:.78, bt:9.1, hanche:12.7, rx:4, ep:2.7, kb:.74 };
-      const rb = P.reb, hy = L.hy + rb, hanche = L.hanche, bt = L.bt + rb, pied = Hh - 1.5, rx = L.rx;
-      g.translate(cx, Hh); g.rotate(P.pen); g.translate(-cx, -Hh);
-      // derrière : le sac à dos et le bout de l'écharpe qui flotte
-      remplir(g, '#8A5A2E', c => rr(c, cx - rx - 1.6, bt + .4, 3.4, Math.max(3, hanche - bt - .6), 1.4), .45, .25, bt, hanche - bt);
-      const ec = '#F28C28';
-      remplir(g, ec, c => { c.moveTo(cx - 2.4, bt - .6); c.quadraticCurveTo(cx - rx - 1.2, bt - 1 + (nom === 'derape' ? 1.4 : 0), cx - rx - 3.4 - P.pen * 8, bt + 2.4); c.quadraticCurveTo(cx - rx - 1, bt + 1.9, cx - 2, bt + 1.4); c.closePath(); }, .4, .3, bt - 1, 4);
-      // les jambes : un petit bout de salopette et une grosse botte arrondie
-      const botte = (px, lev) => {
-        const fx = cx + px, fy = pied - lev;
-        cap(g, pal.B, cx + (px >= 0 ? 1.5 : -1.5), hanche - 1, fx, fy - 1.1, L.ep);
-        remplir(g, pal.N, c => rr(c, fx - 2.2 + (px >= 0 ? .7 : -.2), fy - 1.2, 4.8, 2.9, 1.4), .45, .4, fy - 1.2, 2.9);
-        g.fillStyle = 'rgba(255,255,255,.28)'; g.beginPath(); g.ellipse(fx + (px >= 0 ? .8 : .3), fy - .4, 1, .4, 0, 0, 7); g.fill();
-      };
-      botte(P.pg[0], P.pg[1]);
-      // le buste : salopette à bretelles et plastron jaune
-      remplir(g, pal.B, c => rr(c, cx - rx, bt, rx * 2, hanche - bt + 1.5, 2.6), .5, .3, bt, hanche - bt + 1.5);
-      remplir(g, pal.Y, c => rr(c, cx - rx + .8, bt - .3, rx * 2 - 1.6, 3.2, 1.5), .4, .25, bt - .3, 3.2);
-      for(const bx of [-2.1, 2.1]){ g.fillStyle = pal.U; g.beginPath(); g.arc(cx + bx, bt + 2.3, .7, 0, 7); g.fill(); g.strokeStyle = 'rgba(80,50,0,.5)'; g.lineWidth = .25; g.stroke(); }
-      if(grand) remplir(g, mel(pal.B, '#000000', .12), c => rr(c, cx - 1.9, bt + 4.4, 3.8, 2.3, .9), .35, .1, bt + 4.4, 2.3);   // la poche
-      botte(P.pd[0], P.pd[1]);
-      // la tête (dessinée à son échelle, autour de son centre)
-      g.save(); g.translate(cx, hy); g.scale(L.sc, L.sc);
-      { const cx = 0, hy = 0;
-        remplir(g, mel(pal.S, '#C8845A', .3), c => ovale(c, cx - 4.4, hy + .9, 1.1, 1.5), .4, .1, hy - .5, 2.8);       // l'oreille
-        remplir(g, pal.S, c => ovale(c, cx + .1, hy, 5.2, 4.9), .55, .2, hy - 4.9, 9.8);
-        g.fillStyle = 'rgba(235,110,100,.34)'; g.beginPath(); ovale(g, cx + 2.2, hy + 2, 1.4, .9); g.fill();              // la joue
-        remplir(g, mel(pal.S, '#E8987A', .22), c => ovale(c, cx + 5, hy + 1.1, 1.05, 1), .4, .15, hy, 2.2);               // le nez
-        if(mort){ g.strokeStyle = pal.K; g.lineWidth = .6; for(const ex of [1.8, 4.2]){ g.beginPath(); g.moveTo(cx + ex - .7, hy); g.lineTo(cx + ex + .7, hy + 1.4); g.moveTo(cx + ex + .7, hy); g.lineTo(cx + ex - .7, hy + 1.4); g.stroke(); } }
-        else for(const ex of [1.5, 3.9]){ g.fillStyle = '#FFFFFF'; g.beginPath(); ovale(g, cx + ex, hy + .55, 1.2, 1.7); g.fill(); g.strokeStyle = 'rgba(40,20,10,.5)'; g.lineWidth = .28; g.stroke(); g.fillStyle = pal.K; g.beginPath(); ovale(g, cx + ex + .4, hy + .7, .85, 1.3); g.fill(); g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(cx + ex + .1, hy + .1, .34, 0, 7); g.fill(); }
-        remplir(g, '#6B3A1E', c => { c.moveTo(cx + 1.7, hy + 2.7); c.quadraticCurveTo(cx + 3.6, hy + 1.8, cx + 5.8, hy + 2.7); c.quadraticCurveTo(cx + 4.2, hy + 4.2, cx + 1.7, hy + 2.7); c.closePath(); }, .35, .15, hy + 1.8, 2.4);   // la moustache
-        if(mort){ g.fillStyle = pal.K; g.beginPath(); g.ellipse(cx + 3.4, hy + 4, .6, .8, 0, 0, 7); g.fill(); }
-        // le bonnet : un dôme sur le front, un revers clair, un gros pompon
-        remplir(g, pal.R, c => { c.moveTo(cx - 5.5, hy - 1.1); c.bezierCurveTo(cx - 5.9, hy - 7.4, cx + 5.9, hy - 7.4, cx + 5.6, hy - 1.1); c.closePath(); }, .55, .3, hy - 6.2, 5.2);
-        remplir(g, pal.W, c => rr(c, cx - 5.9, hy - 2.6, 11.8, 2.2, 1.1), .5, .15, hy - 2.6, 2.2);
-        remplir(g, pal.W, c => c.arc(cx + .3, hy - 6.3, 1.5, 0, 7), .45, .2, hy - 7.8, 3);
-      }
-      g.restore();
-      // les bras : courts et ronds, la manche jaune et un gant clair
-      const bras = (mx0, my0, derr) => {
-        const mx = mx0 * L.kb, my = my0 * L.kb, sx = cx + (derr ? -rx + .6 : rx - .6), sy = bt + 1.9;
-        cap(g, pal.Y, sx, sy, sx + mx * .8, sy + my * .8, L.ep - .7);
-        remplir(g, pal.S, c => c.arc(sx + mx, sy + my, grand ? 1.5 : 1.3, 0, 7), .4, .2, sy + my - 1.5, 3);
-      };
-      bras(P.mg[0], P.mg[1], true); bras(P.md[0], P.md[1], false);
+      const cx = 7.6, sol = H - .5;
+      // la position du bassin : on cherche où il doit être pour que le pied le plus bas touche le sol
+      const jambe = (hx, hy, c, k) => { const [kx, ky] = au(hx, hy, D.cuisse, c), [ax, ay] = au(kx, ky, D.tibia, c + k); return { kx, ky, ax, ay }; };
+      let hx = cx, hy = 0; const tests = [jambe(hx, hy, ...P.jp), jambe(hx, hy, ...P.jl)];
+      const bas = Math.max(tests[0].ay, tests[1].ay) + D.hpied * .55; hy = sol - bas;
+      const jp = jambe(hx, hy, ...P.jp), jl = jambe(hx, hy, ...P.jl);
+      // le buste : du bassin au cou, penché vers l'avant (pen > 0)
+      const lean = P.pen;
+      const ex = hx + Math.sin(lean) * D.buste, ey = hy - Math.cos(lean) * D.buste;                // le bas du cou, entre les épaules
+      const tete = { x:ex + Math.sin(lean * 1.1 + .05) * (D.cou + D.ty), y:ey - Math.cos(lean * 1.1) * (D.cou + D.ty) };
+      const epx = ex - Math.sin(lean) * D.ep * .25, epy = ey + Math.cos(lean) * D.ep * .25;       // l'épaule
+      const bras = (c, k) => { const [cx2, cy2] = au(epx, epy, D.bras, c), [mx, my] = au(cx2, cy2, D.avbras, c + k); return { cx:cx2, cy:cy2, mx, my }; };
+      const bp = bras(...P.bp), bl = bras(...P.bl);
+      // on centre le dessin dans l'image (une pose très ouverte ne sort pas du cadre)
+      const xs = [jp.ax - D.pied * .3, jp.ax + D.pied * .8, jl.ax - D.pied * .3, jl.ax + D.pied * .8, jp.kx, jl.kx, bp.mx - D.main, bp.mx + D.main, bl.mx - D.main, bl.mx + D.main, tete.x - D.tx * 1.1, tete.x + D.tx * 1.2, hx - D.larg - 1.6, hx + D.larg];
+      g.translate(Math.max(-3.5, Math.min(3.5, 8 - (Math.min(...xs) + Math.max(...xs)) / 2)), 0);
+      const sombre = c => mel(c, '#000000', .2);
+      // derrière : le sac à dos et l'écharpe qui flotte
+      remplir(g, '#8A5A2E', c => { const ox = Math.sin(lean) * 3; rr(c, hx - D.larg - 1.6 + ox * .3, ey + D.ep * .4, 3.2 * (grand ? 1 : .8), D.buste * .62, 1.2); }, .45, .25, ey, D.buste * .6);
+      // la jambe lointaine, puis le bras lointain
+      const pieds = (j, col, sens) => { remplir(g, col, c => rr(c, j.ax - D.pied * .28, j.ay - D.hpied * .35, D.pied, D.hpied, D.hpied * .48), .45, .4, j.ay - D.hpied * .35, D.hpied); };
+      cap(g, sombre(pal.B), hx - .2, hy, jl.kx, jl.ky, D.larg * .95); cap(g, sombre(pal.B), jl.kx, jl.ky, jl.ax, jl.ay, D.larg * .85); pieds(jl, sombre(pal.N));
+      cap(g, sombre(pal.Y), epx, epy, bl.cx, bl.cy, D.epbras * .95); cap(g, sombre(pal.Y), bl.cx, bl.cy, bl.mx, bl.my, D.epbras * .9);
+      remplir(g, sombre(pal.S), c => c.arc(bl.mx, bl.my, D.main, 0, 7), .4, .2, bl.my - D.main, D.main * 2);
+      // le buste : le tee-shirt jaune, la salopette bleue et ses bretelles
+      const w0 = D.larg * 1.05, w1 = D.larg * .85;
+      remplir(g, pal.Y, c => { c.moveTo(ex - w0, ey + 1); c.quadraticCurveTo(ex - w0 - .4, ey - .3, ex - w0 * .35, ey - .5); c.lineTo(ex + w0 * .35, ey - .5); c.quadraticCurveTo(ex + w0 + .4, ey - .3, ex + w0, ey + 1); c.lineTo(hx + w1, hy + .2); c.lineTo(hx - w1, hy + .2); c.closePath(); }, .5, .3, ey - .5, D.buste);
+      remplir(g, pal.B, c => { c.moveTo(ex - w0 * .78, ey + D.buste * .22); c.lineTo(ex + w0 * .78, ey + D.buste * .22); c.lineTo(hx + w1 * 1.02, hy + .5); c.lineTo(hx - w1 * 1.02, hy + .5); c.closePath(); }, .45, .3, ey + D.buste * .2, D.buste * .8);
+      for(const sx of [-1, 1]){ cap(g, pal.B, ex + sx * w0 * .42, ey - .1, ex + sx * w0 * .62, ey + D.buste * .26, grand ? 1.1 : .8); g.fillStyle = pal.U; g.beginPath(); g.arc(ex + sx * w0 * .64, ey + D.buste * .27, grand ? .55 : .42, 0, 7); g.fill(); }
+      if(grand){ remplir(g, mel(pal.B, '#000000', .14), c => rr(c, ex - 1.5, ey + D.buste * .45, 3, 2.3, .6), .35, .1, ey + D.buste * .45, 2.3); }   // la poche
+      // l'écharpe autour du cou
+      remplir(g, '#F28C28', c => { c.moveTo(ex - w0 * .6, ey - .6); c.quadraticCurveTo(ex, ey + .9, ex + w0 * .6, ey - .6); c.lineTo(ex + w0 * .5, ey - 1.5); c.quadraticCurveTo(ex, ey - .3, ex - w0 * .5, ey - 1.5); c.closePath(); }, .4, .3, ey - 1.5, 2.2);
+      remplir(g, '#F28C28', c => { c.moveTo(ex - w0 * .5, ey - .7); c.quadraticCurveTo(ex - w0 * 1.2 - P.pen * 6, ey - .2 + (nom === 'derape' ? 1.2 : 0), ex - w0 * 1.5 - P.pen * 8, ey + 1.6); c.quadraticCurveTo(ex - w0 * 1, ey + 1.2, ex - w0 * .3, ey + .6); c.closePath(); }, .35, .3, ey - 1, 3);
+      // la jambe proche
+      cap(g, pal.B, hx + .2, hy, jp.kx, jp.ky, D.larg); cap(g, pal.B, jp.kx, jp.ky, jp.ax, jp.ay, D.larg * .9); pieds(jp, pal.N);
+      // le cou et la tête
+      cap(g, mel(pal.S, '#C8845A', .15), ex, ey - .2, tete.x - Math.sin(lean) * D.ty * .8, tete.y + D.ty * .6, D.cou > .6 ? 1.7 : 1.3);
+      const hxT = tete.x, hyT = tete.y, rx = D.tx, ry = D.ty;
+      remplir(g, mel(pal.S, '#C8845A', .3), c => ovale(c, hxT - rx * .85, hyT + ry * .1, rx * .26, ry * .32), .35, .1, hyT - ry * .3, ry * .6);        // l'oreille
+      remplir(g, pal.S, c => ovale(c, hxT, hyT, rx, ry), .5, .22, hyT - ry, ry * 2);
+      remplir(g, mel(pal.S, '#E8987A', .22), c => ovale(c, hxT + rx * .98, hyT + ry * .18, rx * .24, ry * .2), .35, .15, hyT, ry * .4);                  // le nez
+      g.fillStyle = 'rgba(235,110,100,.3)'; g.beginPath(); ovale(g, hxT + rx * .45, hyT + ry * .45, rx * .27, ry * .17); g.fill();                         // la joue
+      if(mort){ g.strokeStyle = pal.K; g.lineWidth = .45; for(const ex2 of [.15, .6]){ const x = hxT + rx * ex2, y = hyT - ry * .12; g.beginPath(); g.moveTo(x - .5, y - .5); g.lineTo(x + .5, y + .5); g.moveTo(x + .5, y - .5); g.lineTo(x - .5, y + .5); g.stroke(); } }
+      else for(const ex2 of [.2, .62]){ const x = hxT + rx * ex2, y = hyT - ry * .12; g.fillStyle = '#FFFFFF'; g.beginPath(); ovale(g, x, y, rx * .17, ry * .27); g.fill(); g.strokeStyle = 'rgba(40,20,10,.5)'; g.lineWidth = .2; g.stroke(); g.fillStyle = pal.K; g.beginPath(); ovale(g, x + rx * .06, y + ry * .04, rx * .105, ry * .2); g.fill(); }
+      remplir(g, '#6B3A1E', c => { c.moveTo(hxT + rx * .25, hyT + ry * .58); c.quadraticCurveTo(hxT + rx * .65, hyT + ry * .4, hxT + rx * 1.0, hyT + ry * .55); c.quadraticCurveTo(hxT + rx * .65, hyT + ry * .8, hxT + rx * .25, hyT + ry * .58); c.closePath(); }, .3, .1, hyT + ry * .4, ry * .4);   // la moustache
+      if(mort){ g.fillStyle = pal.K; g.beginPath(); g.ellipse(hxT + rx * .55, hyT + ry * .78, rx * .12, ry * .16, 0, 0, 7); g.fill(); }
+      // le bonnet : un dôme sur le front, un revers clair, un pompon
+      remplir(g, pal.R, c => { c.moveTo(hxT - rx * 1.05, hyT - ry * .25); c.bezierCurveTo(hxT - rx * 1.1, hyT - ry * 2.0, hxT + rx * 1.2, hyT - ry * 2.0, hxT + rx * 1.08, hyT - ry * .25); c.closePath(); }, .5, .3, hyT - ry * 1.5, ry * 1.3);
+      remplir(g, pal.W, c => rr(c, hxT - rx * 1.12, hyT - ry * .62, rx * 2.24, ry * .5, ry * .22), .45, .15, hyT - ry * .62, ry * .5);
+      remplir(g, pal.W, c => c.arc(hxT + rx * .1, hyT - ry * 1.62, rx * .34, 0, 7), .4, .2, hyT - ry * 1.9, ry * .6);
+      // le bras proche, devant le buste
+      cap(g, pal.Y, epx, epy, bp.cx, bp.cy, D.epbras); cap(g, pal.Y, bp.cx, bp.cy, bp.mx, bp.my, D.epbras * .92);
+      remplir(g, pal.S, c => c.arc(bp.mx, bp.my, D.main, 0, 7), .4, .2, bp.my - D.main, D.main * 2);
     });
   }
   function framesPepin(pal){
