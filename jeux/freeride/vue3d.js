@@ -396,12 +396,18 @@ window.FREERIDE_3D = (() => {
   /* ---------- Le skieur ---------- */
   const couleurs = new Map();
   const couleur = s => { let c = couleurs.get(s); if(!c){ c = new T3.Color(s); couleurs.set(s, c); } return c; };
+  // tourne un point autour d'un axe unitaire (formule de Rodrigues)
+  function axe(p, n, a){
+    const c = Math.cos(a), s = Math.sin(a), d = (n[0] * p[0] + n[1] * p[1] + n[2] * p[2]) * (1 - c);
+    return [p[0] * c + (n[1] * p[2] - n[2] * p[1]) * s + n[0] * d, p[1] * c + (n[2] * p[0] - n[0] * p[2]) * s + n[1] * d, p[2] * c + (n[0] * p[1] - n[1] * p[0]) * s + n[2] * d];
+  }
   // la pose du jeu (morceaux en repère du corps : X à sa droite, Y devant, Z en haut) → le monde 3D
   function dessinerSkieur(o, x, y, h){
     const S = { cf:Math.cos(o.flip), sf:Math.sin(o.flip), cs:Math.cos(o.tourne), ss:Math.sin(o.tourne), fx:Math.sin(o.th), fy:Math.cos(o.th), rx:-Math.cos(o.th), ry:Math.sin(o.th), ca:Math.cos(Math.atan(PENTE)), sa:Math.sin(Math.atan(PENTE)) };
     const placer = ([X, Y, Z]) => {
-      const y1 = Y * S.cf + (Z - .8) * S.sf, z1 = .8 - Y * S.sf + (Z - .8) * S.cf;
-      const x2 = X * S.cs - y1 * S.ss, y2 = X * S.ss + y1 * S.cs;
+      let y1 = Y * S.cf + (Z - .8) * S.sf, z1 = .8 - Y * S.sf + (Z - .8) * S.cf, x1 = X;
+      if(o.cork){ const q = axe([x1, y1, z1 - .8], o.cork.n, o.cork.a); x1 = q[0]; y1 = q[1]; z1 = q[2] + .8; }     // cork : vrille autour d'un axe penché
+      const x2 = x1 * S.cs - y1 * S.ss, y2 = x1 * S.ss + y1 * S.cs;
       const dx = (x2 * S.rx + y2 * S.fx) * ECH, dy = (x2 * S.ry + y2 * S.fy) * ECH, up = z1 * ECH;
       return [x + dx, h + up * S.ca - dy * S.sa, y + dy * S.ca + up * S.sa];
     };
