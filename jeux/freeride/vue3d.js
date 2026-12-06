@@ -21,7 +21,8 @@ window.FREERIDE_3D = (() => {
   let M = null, J = null, chunks = new Map(), drops = [], dropsVus = new Set();
   let gerbe = null;
   let montagnes = null, skieur = null, ombre = null, traces = null, poudre = null, avalanche = null, flocons = [];
-  const E = { vis:0, air:false, off:0, tOff:1, tAir:0, init:true, cx:0, cy:0, ch:0, yaw:0 };
+  const E = { vis:0, air:false, off:0, tOff:1, tAir:0, init:true, cx:0, cy:0, ch:0, yaw:0, fov0:58, punch:0 };
+  let neige = null;
 
   /* ---------- Les formes (comme un dessin) ---------- */
   const toon = o => new T3.MeshToonMaterial(Object.assign({ gradientMap:DEGRADE }, o));
@@ -80,7 +81,7 @@ window.FREERIDE_3D = (() => {
     }catch(e){ ok = false; }
     return ok;
   }
-  function taille(w, h){ if(!ok) return; R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 72 : 58; cam.updateProjectionMatrix(); }
+  function taille(w, h){ if(!ok) return; R.setSize(w, h, false); cam.aspect = w / h; E.fov0 = w < h ? 72 : 58; cam.fov = E.fov0; cam.updateProjectionMatrix(); }
 
   // les formes qui servent partout (sapins, rochers…), faites une seule fois
   function preparerFormes(){
@@ -201,6 +202,11 @@ window.FREERIDE_3D = (() => {
       const pts = new T3.Points(g, new T3.PointsMaterial({ map:GEO.texPoudre, size:.38, color:0xFFFFFF, transparent:true, depthWrite:false }));
       pts.frustumCulled = false; pts.userData.propre = true; scene.add(pts);
       gerbe = { pts, pos, v:new Float32Array(n * 3), vie:new Float32Array(n), n, i:0 }; }
+    // la neige qui tombe autour de la caméra : des flocons fixes dans le monde, qui défilent d'autant plus vite qu'on va vite
+    { const n = 420, g = new T3.BufferGeometry(), pos = new Float32Array(n * 3).fill(-9999); g.setAttribute('position', new T3.BufferAttribute(pos, 3));
+      const pts = new T3.Points(g, new T3.PointsMaterial({ map:GEO.texPoudre, size:.2, color:0xFFFFFF, transparent:true, opacity:.85, depthWrite:false }));
+      pts.frustumCulled = false; pts.userData.propre = true; scene.add(pts);
+      neige = { pts, pos, n, init:false }; }
     // l'avalanche : une vague de grosses boules de neige
     const ag = new T3.IcosahedronGeometry(1, 1);
     avalanche = { m:new T3.InstancedMesh(ag, toon({ color:0xF8FBFF }), 60), c:new T3.InstancedMesh(new T3.IcosahedronGeometry(1.04, 1), CONTOUR, 60) };
@@ -351,9 +357,9 @@ window.FREERIDE_3D = (() => {
     const Hr = s => J.hRail(o, s), F = J.FORMES[o.forme], larg = Math.max(.5, o.w / 2 + .1);
     // la rampe de neige qui monte au module
     bloc(ch, o.x - larg, o.x + larg, o.y - 2.8, o.y, 3, y => Hr(0) * (y - o.y + 2.8) / 2.8, undefined, false);
-    if(o.forme === 'box'){
+    if(F.plein){
       bloc(ch, o.x - o.w / 2, o.x + o.w / 2, o.y, o.y + o.l, 8, y => Hr((y - o.y) / o.l), rgb(J.GRADES[J.grade(o)].c));
-      const bandes = []; for(let y = o.y + 1; y < o.y + o.l - .5; y += 2.2) bandes.push({ f:'boite', d:[o.w + .02, .03, .5], c:0xFFFFFF, p:[o.x, base(o.x, y) + Hr((y - o.y) / o.l) + .01, y] });
+      const bandes = []; for(let y = o.y + 1; y < o.y + o.l - .5; y += o.forme === 'tube' ? 99 : 2.2) bandes.push({ f:'boite', d:[o.w + .02, .03, .5], c:0xFFFFFF, p:[o.x, base(o.x, y) + Hr((y - o.y) / o.l) + .01, y] });
       objet(ch, bandes, .01);
       return;
     }
@@ -396,12 +402,18 @@ window.FREERIDE_3D = (() => {
   /* ---------- Le skieur ---------- */
   const couleurs = new Map();
   const couleur = s => { let c = couleurs.get(s); if(!c){ c = new T3.Color(s); couleurs.set(s, c); } return c; };
+  // tourne un point autour d'un axe unitaire (formule de Rodrigues)
+  function axe(p, n, a){
+    const c = Math.cos(a), s = Math.sin(a), d = (n[0] * p[0] + n[1] * p[1] + n[2] * p[2]) * (1 - c);
+    return [p[0] * c + (n[1] * p[2] - n[2] * p[1]) * s + n[0] * d, p[1] * c + (n[2] * p[0] - n[0] * p[2]) * s + n[1] * d, p[2] * c + (n[0] * p[1] - n[1] * p[0]) * s + n[2] * d];
+  }
   // la pose du jeu (morceaux en repère du corps : X à sa droite, Y devant, Z en haut) → le monde 3D
   function dessinerSkieur(o, x, y, h){
     const S = { cf:Math.cos(o.flip), sf:Math.sin(o.flip), cs:Math.cos(o.tourne), ss:Math.sin(o.tourne), fx:Math.sin(o.th), fy:Math.cos(o.th), rx:-Math.cos(o.th), ry:Math.sin(o.th), ca:Math.cos(Math.atan(PENTE)), sa:Math.sin(Math.atan(PENTE)) };
     const placer = ([X, Y, Z]) => {
-      const y1 = Y * S.cf + (Z - .8) * S.sf, z1 = .8 - Y * S.sf + (Z - .8) * S.cf;
-      const x2 = X * S.cs - y1 * S.ss, y2 = X * S.ss + y1 * S.cs;
+      let y1 = Y * S.cf + (Z - .8) * S.sf, z1 = .8 - Y * S.sf + (Z - .8) * S.cf, x1 = X;
+      if(o.cork){ const q = axe([x1, y1, z1 - .8], o.cork.n, o.cork.a); x1 = q[0]; y1 = q[1]; z1 = q[2] + .8; }     // cork : vrille autour d'un axe penché
+      const x2 = x1 * S.cs - y1 * S.ss, y2 = x1 * S.ss + y1 * S.cs;
       const dx = (x2 * S.rx + y2 * S.fx) * ECH, dy = (x2 * S.ry + y2 * S.fy) * ECH, up = z1 * ECH;
       return [x + dx, h + up * S.ca - dy * S.sa, y + dy * S.ca + up * S.sa];
     };
@@ -543,6 +555,8 @@ window.FREERIDE_3D = (() => {
       }
       avalanche.m.count = avalanche.c.count = k; avalanche.m.instanceMatrix.needsUpdate = avalanche.c.instanceMatrix.needsUpdate = true;
     } else avalanche.m.count = avalanche.c.count = 0;
+    if(atterrit) E.punch = clamp(.35 + Math.abs(P.vz || 0) * .05, .4, 1);
+    E.punch = Math.max(0, E.punch - dt * 2.6);
     // la caméra : derrière le skieur, dans le sens de la glisse (en partie), assez basse
     const yawC = clamp(P.th, -1.45, 1.45) * .35;
     E.yaw += (yawC - E.yaw) * (E.init ? 1 : Math.min(1, dt * 2.2));
@@ -555,8 +569,25 @@ window.FREERIDE_3D = (() => {
     E.cx += (cx - E.cx) * k; E.cy += (cy - E.cy) * k; E.ch += (ch - E.ch) * kh;
     E.ch = Math.max(E.ch, solT(E.cx, E.cy) + 1);
     const tremble = o.tremble || 0, inc = .5;
-    cam.position.set(E.cx + (Math.random() - .5) * tremble, E.ch + (Math.random() - .5) * tremble, E.cy);
+    cam.position.set(E.cx + (Math.random() - .5) * tremble, E.ch + (Math.random() - .5) * tremble - E.punch * .3, E.cy);
+    // l'impression de vitesse : le champ de vision s'ouvre avec la vitesse et « claque » à la réception
+    const fov = E.fov0 + clamp(P.v, 0, 30) * .3 + E.punch * 3.5;
+    if(Math.abs(fov - cam.fov) > .01){ cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.lookAt(E.cx + dx * Math.cos(inc) * 10, E.ch - Math.sin(inc) * 10, E.cy + dy * Math.cos(inc) * 10);
+    cam.rotateZ(clamp(P.omega || 0, -2, 2) * -.022);                       // la caméra se penche un peu dans les virages
+    // la neige qui tombe
+    if(neige){
+      const N = neige, A = N.pos, X0 = cam.position.x, Y0 = cam.position.y, Z0 = cam.position.z, ex = 24, ez0 = -8, ez1 = 46, ey0 = -5, ey1 = 15;
+      for(let i = 0; i < N.n; i++){
+        const k = i * 3;
+        if(!N.init || A[k + 1] < -9000){ A[k] = X0 + (Math.random() * 2 - 1) * ex; A[k + 1] = Y0 + ey0 + Math.random() * (ey1 - ey0); A[k + 2] = Z0 + ez0 + Math.random() * (ez1 - ez0); }
+        A[k] += Math.sin(t * .7 + i) * .25 * dt; A[k + 1] -= (1.1 + (i % 5) * .15) * dt; A[k + 2] += Math.cos(t * .5 + i * 1.7) * .2 * dt;
+        if(A[k] < X0 - ex) A[k] += 2 * ex; else if(A[k] > X0 + ex) A[k] -= 2 * ex;
+        if(A[k + 1] < Y0 + ey0) A[k + 1] += ey1 - ey0; else if(A[k + 1] > Y0 + ey1) A[k + 1] -= ey1 - ey0;
+        if(A[k + 2] < Z0 + ez0) A[k + 2] += ez1 - ez0; else if(A[k + 2] > Z0 + ez1) A[k + 2] -= ez1 - ez0;
+      }
+      N.init = true; N.pts.geometry.attributes.position.needsUpdate = true;
+    }
     montagnes.position.set(P.x * .6, E.vis - 175, P.y);
     E.init = false;
     R.render(scene, cam);
