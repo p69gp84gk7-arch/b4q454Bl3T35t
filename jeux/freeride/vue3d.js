@@ -357,9 +357,9 @@ window.FREERIDE_3D = (() => {
     const Hr = s => J.hRail(o, s), F = J.FORMES[o.forme], larg = Math.max(.5, o.w / 2 + .1);
     // la rampe de neige qui monte au module
     bloc(ch, o.x - larg, o.x + larg, o.y - 2.8, o.y, 3, y => Hr(0) * (y - o.y + 2.8) / 2.8, undefined, false);
-    if(o.forme === 'box'){
+    if(F.plein){
       bloc(ch, o.x - o.w / 2, o.x + o.w / 2, o.y, o.y + o.l, 8, y => Hr((y - o.y) / o.l), rgb(J.GRADES[J.grade(o)].c));
-      const bandes = []; for(let y = o.y + 1; y < o.y + o.l - .5; y += 2.2) bandes.push({ f:'boite', d:[o.w + .02, .03, .5], c:0xFFFFFF, p:[o.x, base(o.x, y) + Hr((y - o.y) / o.l) + .01, y] });
+      const bandes = []; for(let y = o.y + 1; y < o.y + o.l - .5; y += o.forme === 'tube' ? 99 : 2.2) bandes.push({ f:'boite', d:[o.w + .02, .03, .5], c:0xFFFFFF, p:[o.x, base(o.x, y) + Hr((y - o.y) / o.l) + .01, y] });
       objet(ch, bandes, .01);
       return;
     }
