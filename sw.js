@@ -1,7 +1,7 @@
 /* Altitude Arcade : fonctionnement hors ligne.
    Changer VERSION à chaque mise à jour des fichiers pour forcer le rafraîchissement,
    ainsi que le numéro ?v= des scripts dans les pages (outils/version.sh fait les deux). */
-const VERSION = 'desdes-v250';
+const VERSION = 'desdes-v251';
 const FONTS = 'desdes-fonts';
 const SHELL = [
   './',
@@ -38,6 +38,11 @@ const SHELL = [
   'jeux/quiz.html',
   'jeux/telesiege.html',
   'jeux/blocs.html',
+  'jeux/pistes.html',
+  'jeux/pistes/cartes.js',
+  'jeux/pistes/moteur.js',
+  'jeux/pistes/dessin.js',
+  'jeux/pistes/jeu.js',
   'jeux/chalet.html',
   'jeux/chalet/moteur.js',
   'jeux/chalet/niveaux.js',
