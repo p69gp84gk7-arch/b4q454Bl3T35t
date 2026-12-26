@@ -828,6 +828,15 @@ Le jeu de remontée mécanique, tout dans `jeux/telesiege.html` : on est chef de
 - **Données** : `telesiege-caisse` (argent, achats), `telesiege-records` (par télésiège : meilleur score, étoiles, skieurs montés ; journées, skieurs montés au total, journées à 3 étoiles), `telesiege-reglages`, `telesiege-dernier`, `telesiege-tuto` (le tutoriel de la première journée), `telesiege-son`. Le classement a une épreuve par télésiège.
 - **Essais** : `window.Telesiege` (journée, pas de simulation, commandes) sert aux essais automatiques ; un « joueur robot » a joué des journées entières sur chaque appareil pour régler l'affluence, les chutes et la caisse.
 
+## Les décors 3D de plein air (v255)
+
+- **Un module commun** : `jeux/commun/decor3d.js` (`window.DECOR_3D`), utilisé par Le Buteur et Flèche d'or (Three.js r149). `D3.rendu(canvas)` prépare le moteur (couleurs calculées en lumière, ombres), `D3.monde('soir')` ouvre une scène neuve avec son ciel. Les moments : jour, matin, soir, nuit, orage.
+- **Le ciel** est peint une seule fois par la carte graphique (dégradé, soleil, nuages, étoiles) puis posé sur un dôme. **Les montagnes** sont une grille en relief tout autour (forêts, roche, neige selon l'altitude et la pente), avec la brume au loin.
+- **L'herbe** : `herbeSol(couleur)` et `brins(couleur, …)` partagent le même bout de programme `vec3 sol(vec3 w)` (bandes tondues, lignes blanches, terre) : les brins ont donc la couleur du sol sous eux. Les lignes sont calculées point par point : nettes de près comme de loin. L'herbe et les arbres bougent avec le vent de la partie.
+- **La végétation** : `arbres` (sapins, feuillus, bouleaux), `rochers`, `fleurs`, semés par centaines en une seule fois (InstancedMesh).
+- **Vitesse** : `image(dt)` surveille le temps de chaque image ; si le téléphone ne suit pas, moins de points, puis moins d'herbe. `ombresFixes()` : les ombres ne sont recalculées que quand quelque chose bouge. Une scène fait environ 330 000 triangles.
+- **Le Buteur** : tribunes et public (il lève les bras quand ça passe), panneaux lumineux, projecteurs, grand écran avec le score (`S3.tableau`) ; un moment par jeu (`MOMENTS`), la pluie et les éclairs en Tempête. **Flèche d'or** : butte de paille, chevalets, barrières, filet, animaux refaits, arc et main gantée dessinés par-dessus.
+
 ## Les sons (v254)
 
 - **Un seul moteur** : `jeux/commun/sons.js` (`window.AltSons`), chargé par tous les jeux qui ont du son (sauf Rock Altitude, qui a ses vrais instruments, et la musique de Fusée Rythme). Aucun fichier audio : tout est calculé sur l'appareil. `const S = AltSons.creer({ actif:() => son, espace:'stade' })` ; le son se réveille au premier toucher, se coupe quand la page passe derrière, et un limiteur évite la saturation.

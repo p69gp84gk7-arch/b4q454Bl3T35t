@@ -518,14 +518,11 @@ function dessinerArc(){
   g.translate(-sortie * W * .75, sortie * Hh * .55);
   const bx = cx - W * .2, hb = Hh * .62, tir = t * W * .32;
   const haut = [bx - W * .07 + t * W * .02, cy - hb], bas = [bx - W * .07 + t * W * .02, cy + hb];
-  g.lineWidth = 15; g.strokeStyle = A.c2; g.beginPath(); g.moveTo(...haut); g.quadraticCurveTo(bx + W * .06 - t * W * .03, cy - hb * .45, bx, cy - 40); g.moveTo(...bas); g.quadraticCurveTo(bx + W * .06 - t * W * .03, cy + hb * .45, bx, cy + 40); g.stroke();
-  g.lineWidth = 10; g.strokeStyle = A.c; g.stroke();
-  if(arcId === 'poulies') for(const p of [haut, bas]){ g.fillStyle = '#1B1E24'; g.beginPath(); g.arc(p[0] + 8, p[1] + (p === haut ? 30 : -30), 14, 0, 7); g.fill(); g.fillStyle = '#9AA2AE'; g.beginPath(); g.arc(p[0] + 8, p[1] + (p === haut ? 30 : -30), 6, 0, 7); g.fill(); }
-  g.fillStyle = A.c2; g.beginPath(); g.roundRect(bx - 11, cy - 48, 22, 96, 9); g.fill();
-  if(arcId !== 'droit'){ g.strokeStyle = A.c2; g.lineWidth = 6; g.beginPath(); g.moveTo(bx, cy + 30); g.lineTo(bx + W * .05, cy + Hh * .2); g.stroke(); }
+  dessinerBranches(A, bx, cy, haut, bas, t, hb);
   // la corde et la flèche
   const n = [bx + 6 + tir, cy + t * Hh * .04];
-  g.strokeStyle = 'rgba(245,240,225,.95)'; g.lineWidth = 2; g.beginPath(); g.moveTo(...haut); g.lineTo(...n); g.lineTo(...bas); g.stroke();
+  for(const [c, l, dx] of [['rgba(20,24,30,.35)', 2.6, 1.6], ['rgba(247,242,228,.97)', 1.9, 0]]){ g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(haut[0] + dx, haut[1]); g.lineTo(n[0] + dx, n[1]); g.lineTo(bas[0] + dx, bas[1]); g.stroke(); }
+  g.strokeStyle = A.c2; g.lineWidth = 3.4; g.beginPath(); g.moveTo(n[0] - tir * .02, n[1] - 13); g.lineTo(...n); g.lineTo(n[0] - tir * .02, n[1] + 13); g.stroke();       // le tranche-fil
   if(t > .02){
     const pointe = [bx - 10, cy - 2];
     g.strokeStyle = '#2A2E36'; g.lineWidth = 5; g.beginPath(); g.moveTo(...n); g.lineTo(...pointe); g.stroke();
@@ -543,6 +540,28 @@ function dessinerArc(){
   g.textAlign = 'center'; g.font = '800 15px "Bricolage Grotesque", sans-serif';
   const msg = P.phase === 'pret' ? (P.aide ? 'Pose le doigt et tire vers le bas pour bander l\'arc' : '') : P.plein ? (P.tPlein > 4 ? 'Tu fatigues… lâche !' : P.tPlein < 2.5 ? 'Glisse le doigt pour viser, lève-le pour tirer' : '') : '';
   if(msg){ const w = g.measureText(msg).width + 24; g.fillStyle = P.tPlein > 4 && P.plein ? 'rgba(226,59,59,.92)' : 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(W / 2 - w / 2, Hh - 92, w, 32, 16); g.fill(); g.fillStyle = P.tPlein > 4 && P.plein ? '#fff' : '#1D2A20'; g.fillText(msg, W / 2, Hh - 71); }
+}
+// l'arc : deux branches qui s'affinent vers le bout, avec leur tranche sombre et un reflet ; puis la poignée et la main
+const teinter = (h, k) => { const v = parseInt(h.slice(1), 16), f = c => Math.round(k > 0 ? c + (255 - c) * k : c * (1 + k)); return `rgb(${f(v >> 16)},${f(v >> 8 & 255)},${f(v & 255)})`; };
+function dessinerBranches(A, bx, cy, haut, bas, t, hb){
+  const N = 26, passe = (dl, coul, dx) => { g.strokeStyle = coul; g.lineCap = 'round'; for(const [p, s] of [[haut, -1], [bas, 1]]){ const c = [bx + W * .06 - t * W * .03, cy + s * hb * .45], d = [bx, cy + s * 40]; let av = null; for(let k = 0; k <= N; k++){ const u = k / N, q = [(1 - u) * (1 - u) * d[0] + 2 * u * (1 - u) * c[0] + u * u * p[0] + dx, (1 - u) * (1 - u) * d[1] + 2 * u * (1 - u) * c[1] + u * u * p[1]]; if(av){ g.lineWidth = Math.max(1, (17 - 8.5 * u) * dl); g.beginPath(); g.moveTo(...av); g.lineTo(...q); g.stroke(); } av = q; } } };
+  g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 9; g.shadowOffsetX = 5; g.shadowOffsetY = 4; passe(1, teinter(A.c2, -.25), 0); g.restore();
+  passe(.78, A.c, 0); passe(.42, teinter(A.c, .16), -1.5); passe(.12, teinter(A.c, .55), -3.4);
+  if(arcId === 'droit'){ // les veines du bois
+    g.globalAlpha = .35; passe(.05, teinter(A.c2, -.1), 1.8); passe(.05, teinter(A.c2, -.1), 4); g.globalAlpha = 1; }
+  // les embouts, ou les poulies
+  for(const [p, s] of [[haut, 1], [bas, -1]]) if(arcId === 'poulies'){ const x = p[0] + 8, y = p[1] + s * 30; for(const [r, c] of [[17, '#0E1014'], [15, '#2A2F38'], [11, '#8E97A5'], [9, '#3A414D'], [3.4, '#D7DCE4']]){ g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.strokeStyle = '#C6CCD6'; g.lineWidth = 1.6; g.beginPath(); for(let k = 0; k < 5; k++){ const a = k * 1.257 + t * 3; g.moveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); g.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 10); } g.stroke(); }
+  else { g.fillStyle = '#EDE3CB'; g.beginPath(); g.arc(p[0], p[1], 5, 0, 7); g.fill(); }
+  // la poignée : du cuir lacé (arc droit) ou du métal évidé, avec un reflet
+  const met = arcId !== 'droit', h = met ? 78 : 50, d = g.createLinearGradient(bx - 15, 0, bx + 15, 0); d.addColorStop(0, teinter(met ? A.c : '#5B3520', -.45)); d.addColorStop(.35, teinter(met ? A.c : '#7A4A2C', .2)); d.addColorStop(.6, met ? A.c : '#6A3F25'); d.addColorStop(1, teinter(met ? A.c2 : '#3E2314', -.35));
+  g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 9; g.shadowOffsetX = 5; g.shadowOffsetY = 4; g.fillStyle = d; g.beginPath(); g.moveTo(bx - 9, cy - h); g.quadraticCurveTo(bx - 17, cy - h * .45, bx - 11, cy - 8); g.quadraticCurveTo(bx - 17, cy + h * .4, bx - 9, cy + h); g.lineTo(bx + 9, cy + h); g.quadraticCurveTo(bx + 19, cy + h * .4, bx + 11, cy + 8); g.quadraticCurveTo(bx + 14, cy - h * .45, bx + 9, cy - h); g.closePath(); g.fill(); g.restore();
+  if(met){ g.fillStyle = 'rgba(10,14,20,.55)'; for(const y of [-62, -44, 44, 62]){ g.beginPath(); g.ellipse(bx, cy + y, 4.4, 6.6, 0, 0, 7); g.fill(); } }
+  else { g.strokeStyle = 'rgba(30,14,6,.55)'; g.lineWidth = 1.6; for(let y = -44; y < 48; y += 8){ g.beginPath(); g.moveTo(bx - 13, cy + y); g.quadraticCurveTo(bx, cy + y + 7, bx + 13, cy + y + 2); g.stroke(); } }
+  // le stabilisateur
+  if(met){ const x2 = bx + W * .05, y2 = cy + Hh * .22, l = g.createLinearGradient(bx, 0, bx + 12, 0); l.addColorStop(0, '#5A626F'); l.addColorStop(1, '#14171C'); g.strokeStyle = l; g.lineWidth = 6; g.beginPath(); g.moveTo(bx + 2, cy + 40); g.lineTo(x2, y2); g.stroke(); g.fillStyle = '#1B1E24'; g.beginPath(); g.roundRect(x2 - 7, y2 - 4, 14, 30, 5); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x2 - 4, y2, 2.4, 22); }
+  // la main gantée qui tient l'arc : quatre doigts repliés et le pouce
+  const gant = '#3C4654'; g.lineCap = 'round'; for(let k = 0; k < 4; k++){ const y = cy + 9 + k * 12.5; for(const [c, w, dy] of [[teinter(gant, -.55), 14.5, 1.2], [gant, 12, 0], [teinter(gant, .28), 3.2, -3.4]]){ g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(bx - 19 + k, y + dy); g.quadraticCurveTo(bx + 2, y - 2 + dy, bx + 13 - k * 1.4, y + 2 + dy); g.stroke(); } }
+  for(const [c, w, dy] of [[teinter(gant, -.55), 17, 1.4], [gant, 14.5, 0], [teinter(gant, .28), 3.4, -4]]){ g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(bx - 22, cy + 14 + dy); g.quadraticCurveTo(bx - 14, cy - 5 + dy, bx + 8, cy - 9 + dy); g.stroke(); }
 }
 // le vent, en haut : sa force et son sens (et la distance quand elle est connue)
 function dessinerVent(){
