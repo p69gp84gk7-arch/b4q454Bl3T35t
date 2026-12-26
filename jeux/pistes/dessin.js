@@ -25,39 +25,49 @@
   }
 
   /* ---------- Le fond ---------- */
-  // Dessine la montagne M dans le contexte g (taille w × h en points), vue par cam { x, y, z } : centre et zoom
-  function fond(g, M, cam, w, h, T, pas = 4, noms = false){
+  // Dessine la montagne M dans le contexte g (taille w × h en points), vue par cam { x, y, z } : centre et zoom.
+  // Le dessin se fait par petits morceaux (chaque yield) : pendant la partie, il se prépare sur plusieurs images, sans à-coup.
+  function* fondParMorceaux(g, M, cam, w, h, T, pas = 3, noms = true){
     const nx = Math.ceil(w / pas) + 2, ny = Math.ceil(h / pas) + 2, A = new Float32Array(nx * ny), X = i => (i * pas - w / 2) / cam.z + cam.x, Y = j => (j * pas - h / 2) / cam.z + cam.y;
-    for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++) A[j * nx + i] = M.alt(X(i), Y(j));
-    // teintes et relief
+    // au-dessus de la crête, c'est le ciel : inutile de calculer
+    const J0 = new Int32Array(nx); let j0 = ny; for(let i = 0; i < nx; i++){ J0[i] = Math.max(0, Math.floor(((M.crete(X(i)) - cam.y) * cam.z + h / 2) / pas) - 2); j0 = Math.min(j0, J0[i]); }
+    for(let j = 0; j < ny; j++){ for(let i = 0; i < nx; i++) A[j * nx + i] = j < J0[i] ? M.moy(Y(j)) : M.alt(X(i), Y(j)); if(j % 4 === 3) yield; }
+    // teintes et relief : la lumière vient d'en haut à gauche
     const c = document.createElement('canvas'); c.width = nx; c.height = ny; const q = c.getContext('2d'), im = q.createImageData(nx, ny), d = im.data, ech = pas / cam.z * 5, amp = M.zmax - M.zmin;
-    for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++){
+    for(let j = 0; j < ny; j++){ for(let i = 0; i < nx; i++){
       const k = j * nx + i, z = A[k], t = clamp((z - M.zmin) / amp, 0, 1), gx = (A[j * nx + Math.min(nx - 1, i + 1)] - A[j * nx + Math.max(0, i - 1)]) / ech * .5, gy = (A[Math.min(ny - 1, j + 1) * nx + i] - A[Math.max(0, j - 1) * nx + i]) / ech * .5;
       let col = t < .3 ? mel(T.bas, T.mi, t / .3) : mel(T.mi, T.haut, (t - .3) / .7);
       if(z < M.mer) col = T.mer || (T.mer = T.lac.match(/\w\w/g).slice(0, 3).map(v => parseInt(v, 16)));
-      else { const l = clamp((gx * .8 + (gy + M.raide / 5) * .7) * 1.4, -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .5) : mel(col, [40, 62, 100], l); }
+      else { const l = clamp((gx * 1.05 + (gy + M.raide / 5) * .75) * 1.7, -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .62) : mel(col, [40, 62, 100], l); }
       const o = k * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
-    }
-    q.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, -pas / 2, -pas / 2, nx * pas, ny * pas);
-    // courbes de niveau (tous les 50 m, une plus marquée tous les 200 m)
-    const fin = new Path2D(), gros = new Path2D(), rive = new Path2D(), etiq = [], eq = cam.z < .4 ? 100 : 50;
+    } if(j % 12 === 11) yield; }
+    q.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, -pas / 2, -pas / 2, nx * pas, ny * pas); yield;
+    // les courbes de niveau : tous les 200 m (marquées), 40 m, puis 20 m et 10 m quand on est assez près ; elles s'effacent doucement avec le zoom
+    const ecart = m => m / M.raide * cam.z, vu = m => clamp((ecart(m) - 3.3) / 2.6, 0, 1), fines = [[10, vu(10)], [20, vu(20)], [40, vu(40)]].filter(f => f[1] > .04), eq = fines.length ? fines[0][0] : 200;
+    const voies = { 200:new Path2D(), 40:new Path2D(), 20:new Path2D(), 10:new Path2D() }, rive = new Path2D(), sorte = v => v % 200 === 0 ? 200 : v % 40 === 0 ? 40 : v % 20 === 0 ? 20 : 10;
     const seg = (i, j, v, path) => {
       const k = j * nx + i, a = A[k], b = A[k + 1], e = A[k + nx + 1], f = A[k + nx], m = (a > v ? 1 : 0) | (b > v ? 2 : 0) | (e > v ? 4 : 0) | (f > v ? 8 : 0); if(!m || m === 15) return;
       const x = i * pas, y = j * pas, H = () => [x + (v - a) / (b - a) * pas, y], D = () => [x + pas, y + (v - b) / (e - b) * pas], B = () => [x + (v - f) / (e - f) * pas, y + pas], G = () => [x, y + (v - a) / (f - a) * pas];
       const s = (p, r) => { path.moveTo(p[0], p[1]); path.lineTo(r[0], r[1]); };
       if(m === 1 || m === 14) s(G(), H()); else if(m === 2 || m === 13) s(H(), D()); else if(m === 3 || m === 12) s(G(), D()); else if(m === 4 || m === 11) s(D(), B()); else if(m === 6 || m === 9) s(H(), B()); else if(m === 7 || m === 8) s(G(), B()); else { s(G(), H()); s(D(), B()); }
-      if(noms && v % 200 === 0 && (i * 7 + j * 13) % 41 === 0) etiq.push([x + pas / 2, y + pas / 2, v, Math.atan2(e + f - a - b, b + e - a - f) + Math.PI / 2]);
     };
-    for(let j = 0; j < ny - 1; j++) for(let i = 0; i < nx - 1; i++){
+    for(let j = j0; j < ny - 1; j++){ for(let i = 0; i < nx - 1; i++){
+      if(j < J0[i] - 1) continue;
       const k = j * nx + i, a = A[k], b = A[k + 1], e = A[k + nx + 1], f = A[k + nx], lo = Math.min(a, b, e, f), hi = Math.max(a, b, e, f);
       if(M.mer > -1e8 && lo < M.mer && hi > M.mer) seg(i, j, M.mer, rive);
-      for(let v = Math.ceil(Math.max(lo, M.mer) / eq) * eq; v < hi; v += eq) seg(i, j, v, v % 200 ? fin : gros);
-    }
-    g.lineWidth = 1; g.strokeStyle = T.ligne; g.stroke(fin); g.lineWidth = 1.15; g.strokeStyle = T.maitre; g.stroke(gros);
+      for(let v = Math.ceil(Math.max(lo, M.mer) / eq) * eq; v < hi; v += eq) seg(i, j, v, voies[sorte(v)]);
+    } if(j % 5 === 4) yield; }
+    g.lineCap = 'round'; g.strokeStyle = T.ligne;
+    for(const [m, a] of fines){ g.globalAlpha = a; g.lineWidth = m === 40 ? .95 : m === 20 ? .8 : .65; g.stroke(voies[m]); yield; } g.globalAlpha = 1;
+    g.lineWidth = 1.25; g.strokeStyle = T.maitre; g.stroke(voies[200]);
     if(M.mer > -1e8){ g.lineWidth = 2.5; g.strokeStyle = T.lacb; g.stroke(rive); }
-    // quelques altitudes écrites sur les courbes
-    g.font = '600 9px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const mis = [];
-    for(const e of etiq){ if(e[0] < 30 || e[0] > w - 30 || mis.some(m => Math.hypot(m[0] - e[0], m[1] - e[1]) < 150)) continue; mis.push(e); let a = e[3]; while(a > Math.PI / 2) a -= Math.PI; while(a < -Math.PI / 2) a += Math.PI; g.save(); g.translate(e[0], e[1]); g.rotate(a); g.fillStyle = T.texte; g.lineWidth = 3; g.strokeStyle = `rgb(${T.mi.join(',')})`; g.strokeText(e[2], 0, 0); g.fillText(e[2], 0, 0); g.restore(); }
+    // l'altitude écrite sur les courbes marquées, toujours aux mêmes endroits de la montagne
+    if(noms){ const long = 520, niv = cam.z < .42 ? 400 : 200, x0 = X(0), x1 = X(nx - 1); g.font = '700 9.5px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.4; g.lineJoin = 'round';
+      for(let v = Math.ceil(Math.max(M.moy(Y(ny)) - 200, M.mer + 60) / niv) * niv; v < M.moy(Y(0)) + 200; v += niv) for(let k = Math.floor(x0 / long) - 1; k * long < x1; k++){
+        const x = (k + (v / 200 * .382) % 1) * long, px = (x - cam.x) * cam.z + w / 2; if(px < 66 || px > w - 24) continue; let y = M.H - (v - M.moy(M.H)) / M.raide; for(let q = 0; q < 6; q++) y += (M.alt(x, y) - v) / M.raide * .8;
+        const py = (y - cam.y) * cam.z + h / 2; if(py < 10 || py > h - 10 || M.interdit(x, y, 16)) continue; let a = Math.atan2(-(M.alt(x + 9, y) - M.alt(x - 9, y)), M.alt(x, y + 9) - M.alt(x, y - 9)); if(a > Math.PI / 2) a -= Math.PI; if(a < -Math.PI / 2) a += Math.PI;
+        const t = clamp((v - M.zmin) / amp, 0, 1), f = t < .3 ? mel(T.bas, T.mi, t / .3) : mel(T.mi, T.haut, (t - .3) / .7); g.save(); g.translate(px, py); g.rotate(a); g.strokeStyle = `rgb(${f.map(Math.round).join(',')})`; g.strokeText(v, 0, 0); g.fillStyle = T.texte; g.fillText(v, 0, 0); g.restore(); } }
+    yield;
     const sx = x => (x - cam.x) * cam.z + w / 2, sy = y => (y - cam.y) * cam.z + h / 2;
     const contour = p => { g.beginPath(); p.forEach((v, i) => { const n = p[(i + 1) % p.length]; if(!i) g.moveTo((sx(v[0]) + sx(n[0])) / 2, (sy(v[1]) + sy(n[1])) / 2); const o = p[(i + 2) % p.length]; g.quadraticCurveTo(sx(n[0]), sy(n[1]), (sx(n[0]) + sx(o[0])) / 2, (sy(n[1]) + sy(o[1])) / 2); }); g.closePath(); };
     for(const l of M.lacs){ contour(l); g.fillStyle = T.lac; g.fill(); g.lineWidth = 2; g.strokeStyle = T.lacb; g.stroke(); }
@@ -67,11 +77,12 @@
     const bas = Math.max(...C.map(c => c[1])), haut = sy(0);
     g.save(); g.beginPath(); g.moveTo(-10, -10); g.lineTo(w + 10, -10); for(let i = C.length - 1; i >= 0; i--) g.lineTo(C[i][0], C[i][1]); g.closePath(); g.clip();
     const ciel = g.createLinearGradient(0, Math.min(0, haut), 0, Math.max(40, bas)); ciel.addColorStop(0, T.ciel[0]); ciel.addColorStop(1, T.ciel[1]); g.fillStyle = ciel; g.fillRect(0, 0, w, h);
-    if(T === THEMES.nuit){ g.fillStyle = 'rgba(255,255,255,.6)'; for(let i = 0; i < 70; i++){ const a = Math.sin(i * 127.1) * 43758.5, b = Math.sin(i * 311.7) * 24634.6; g.fillRect((a - Math.floor(a)) * w, (b - Math.floor(b)) * bas, i % 5 ? 1 : 1.8, i % 5 ? 1 : 1.8); } }
+    if(T === THEMES.nuit){ g.fillStyle = 'rgba(255,255,255,.6)'; for(let i = 0; i < 70; i++){ const a = Math.sin(i * 127.1) * 43758.5, b = Math.sin(i * 311.7) * 24634.6; g.fillRect((a - Math.floor(a)) * w, (b - Math.floor(b)) * Math.max(bas, h * .5), i % 5 ? 1 : 1.8, i % 5 ? 1 : 1.8); } }
     for(let k = 0; k < 2; k++){ g.fillStyle = T.loin[k]; g.beginPath(); g.moveTo(-10, h); for(let x = -10; x <= w + 10; x += 3){ const u = (x - w / 2) / cam.z + cam.x, y = M.H * (.2 + .1 * k) + Math.abs(((u / (190 - 40 * k) + k * .37 + 20) % 1) - .5) * (150 - 40 * k) + Math.sin(u / 37 + k * 2) * 14 + Math.sin(u / 13) * 5; g.lineTo(x, sy(y)); } g.lineTo(w + 10, h); g.fill(); }
     g.restore();
     g.beginPath(); C.forEach((c, i) => i ? g.lineTo(c[0], c[1]) : g.moveTo(c[0], c[1])); g.lineWidth = 2; g.lineJoin = 'round'; g.strokeStyle = T.crete; g.stroke();
   }
+  const fond = (...a) => { for(const _ of fondParMorceaux(...a)); };
 
   /* ---------- Pendant la partie ---------- */
   // V : { g, w, h, cam, T } ; tailles à l'écran selon le zoom
@@ -130,11 +141,12 @@
   }
   function partie(V, G, O){                    // O : { t (horloge), sel, apercu, effets }
     const { g, T, cam } = V, t = tailles(cam.z), L = P.lieux(G), nuit = T === THEMES.nuit; g.lineJoin = 'round'; g.lineCap = 'round';
-    // le réseau ne change pas à chaque image : on le garde tout dessiné tant que ni la vue ni les constructions ne changent
+    // le réseau ne change pas à chaque image : on le garde tout dessiné (un peu plus grand que l'écran) tant qu'on ne construit pas et que la vue ne recule que doucement
     if(V.dpr){
-      const cle = [cam.x, cam.y, cam.z, V.w, V.h, V.dpr, nuit, O.sel ? (O.sel.p || '') + '/' + (O.sel.q || '') : '', G.pistes.map(p => p.id + (p.fan ? 'f' : '')).join(), G.rem.map(q => q.id + (q.fan ? 'f' : '')).join(), Object.keys(G.noeuds).length].join('|');
-      if(V.cle !== cle){ const c = V.toile || (V.toile = document.createElement('canvas')), l = Math.round(V.w * V.dpr), h = Math.round(V.h * V.dpr); if(c.width !== l || c.height !== h){ c.width = l; c.height = h; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, l, h); x.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); x.lineJoin = x.lineCap = 'round'; reseau({ ...V, g:x }, G, O, t); V.cle = cle; }
-      g.drawImage(V.toile, 0, 0, V.w, V.h);
+      const cle = [V.w, V.h, V.dpr, nuit, O.sel ? (O.sel.p || '') + '/' + (O.sel.q || '') : '', G.pistes.map(p => p.id + (p.fan ? 'f' : '')).join(), G.rem.map(q => q.id + (q.fan ? 'f' : '')).join(), Object.keys(G.noeuds).length].join('|'), S = 1.05, r = V.ref;
+      const bon = V.cle === cle && r && cam.z <= r.z * 1.0005 && cam.z >= r.z * .965 && Math.abs(cam.x - r.x) + V.w / 2 / cam.z <= V.w * S / 2 / r.z + 1e-6 && Math.abs(cam.y - r.y) + V.h / 2 / cam.z <= V.h * S / 2 / r.z + 1e-6;
+      if(!bon){ const c = V.toile || (V.toile = document.createElement('canvas')), l = Math.round(V.w * S * V.dpr), h = Math.round(V.h * S * V.dpr); if(c.width !== l || c.height !== h){ c.width = l; c.height = h; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, l, h); x.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); x.lineJoin = x.lineCap = 'round'; V.ref = { x:cam.x, y:cam.y, z:cam.z }; V.lw = l / V.dpr; V.lh = h / V.dpr; reseau({ ...V, g:x, w:V.lw, h:V.lh, cam:V.ref }, G, O, t); V.cle = cle; }
+      const q = V.ref, k = cam.z / q.z; g.drawImage(V.toile, V.w / 2 + (q.x - V.lw / 2 / q.z - cam.x) * cam.z, V.h / 2 + (q.y - V.lh / 2 / q.z - cam.y) * cam.z, V.lw * k, V.lh * k);
     } else reseau(V, G, O, t);
     // les skieurs sur les pistes : ils godillent un peu
     for(const k of G.glisse){ const p = G.pistes.find(q => q.id === k.p); if(!p) continue; const q = pointA(p, k.s), e = Math.sin(k.s * .16 + k.o * 6) * t.piste * .16; const x = versX(V, q[0]) - q[3] * e, y = versY(V, q[1]) + q[2] * e; g.fillStyle = T.pistes[k.sk.n]; g.strokeStyle = nuit ? '#0E1622' : '#FFFFFF'; g.lineWidth = 2; forme(g, k.sk.f, x, y, t.sk * 1.12); g.fill(); g.stroke(); }
@@ -170,5 +182,5 @@
     for(const e of A.passages || []){ g.beginPath(); g.arc(versX(V, e.n.x), versY(V, e.n.y), t.noeud * 1.5, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = T.accent; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); }
     for(const e of [A.dep, A.arr]) if(e){ g.beginPath(); g.arc(versX(V, e.x), versY(V, e.y), t.noeud * 1.65 + Math.sin(t0 * 7) * 1.5, 0, 6.2832); g.lineWidth = 2.4; g.strokeStyle = T.accent; g.stroke(); }
   }
-  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, forme, tailles, versX, versY, COTE, cabine, remontee, pointA, echelle, profil };
+  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, forme, tailles, fondParMorceaux, versX, versY, COTE, cabine, remontee, pointA, echelle, profil };
 })(window);

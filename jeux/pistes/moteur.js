@@ -8,7 +8,7 @@
 (R => {
   'use strict';
   const { monde, tirage, METRES, clamp, CARTES, carteDefi } = R.PISTES_CARTES;
-  const JOUR = 11, SEMAINE = 7 * JOUR, TOL = 20;          // secondes ; TOL : ce qu'une piste peut remonter (m)
+  const JOUR = 11, SEMAINE = 7 * JOUR, TOL = 24;          // secondes ; TOL : ce qu'une piste peut remonter (m)
   const JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
   const COULEURS = [{ n:'verte', max:.17, v:40 }, { n:'bleue', max:.28, v:50 }, { n:'rouge', max:.4, v:62 }, { n:'noire', max:9, v:78 }];
   // prix : ce que paie un client qui arrive là (€)
@@ -18,17 +18,17 @@
   // max : longueur (unités) ; v : vitesse ; esp : écart entre deux véhicules ; places : à chaque niveau d'amélioration ; descend : prend aussi des gens vers le bas ;
   // survole : passe au-dessus des lacs et des rochers ; fixe et auKm : prix de construction (€)
   const REM = {
-    teleski:{ n:'Téléski', max:300, v:44, esp:92, places:[1, 2], fixe:80, auKm:60, d:'court et pas cher ; ne survole ni lac ni rocher' },
-    telesiege:{ n:'Télésiège', max:470, v:40, esp:180, places:[3, 4, 6], survole:true, fixe:150, auKm:80, d:'3 places ; passe partout' },
-    telecabine:{ n:'Télécabine', max:720, v:55, esp:330, places:[6, 8, 10], survole:true, descend:true, fixe:300, auKm:110, d:'6 places, long ; on peut aussi redescendre avec' },
-    telepherique:{ n:'Téléphérique', max:1500, v:66, places:[18, 28, 40], arret:4, cabines:true, survole:true, descend:true, fixe:560, auKm:130, d:'2 grandes cabines, aussi loin qu\'on veut, monte et descend' },
+    teleski:{ n:'Téléski', max:300, v:44, esp:92, places:[1, 2], fixe:80, auKm:50, d:'court et pas cher ; ne survole ni lac ni rocher' },
+    telesiege:{ n:'Télésiège', max:470, v:40, esp:180, places:[3, 4, 6], survole:true, fixe:150, auKm:65, d:'3 places ; passe partout' },
+    telecabine:{ n:'Télécabine', max:720, v:55, esp:330, places:[6, 8, 10], survole:true, descend:true, fixe:300, auKm:85, d:'6 places, long ; on peut aussi redescendre avec' },
+    telepherique:{ n:'Téléphérique', max:1500, v:66, places:[18, 28, 40], arret:4, cabines:true, survole:true, descend:true, fixe:560, auKm:100, d:'2 grandes cabines, aussi loin qu\'on veut, monte et descend' },
   };
   const VITESSES = [1, 1.25, 1.5];                                     // les trois niveaux de vitesse d'une remontée
   const NOMS_P = ['Les Marmottes', 'La Combe', 'Les Cèpes', 'Le Chamois', 'La Familiale', 'Le Couloir', 'Les Mélèzes', 'L\'Écureuil', 'La Directe', 'Les Myrtilles', 'Le Mur', 'La Balade', 'Les Clarines', 'La Forêt', 'Le Goulet', 'Les Edelweiss', 'La Croix', 'Le Hibou', 'Les Bouquetins', 'La Bergerie', 'Le Lièvre', 'Les Arolles', 'La Source', 'L\'Aigle', 'Les Lutins', 'La Cascade', 'Le Renard', 'Les Gentianes', 'La Crête', 'Le Vallon', 'Les Isards', 'Le Tétras', 'La Lune', 'Les Fées', 'Le Loup', 'Les Sources', 'Le Belvédère', 'La Mouflonne', 'Les Granges', 'Le Rocher', 'La Traverse', 'Les Framboises', 'Le Plateau', 'La Moraine', 'Les Genévriers', 'L\'Hermine', 'Le Sérac', 'Les Pastourelles', 'La Bosse', 'Le Pic', 'La Vallée', 'Les Oursons'];
   const NOMS_R = ['du Sommet', 'des Alpages', 'du Soleil', 'des Cimes', 'de l\'Ours', 'du Plan', 'des Neiges', 'du Lac', 'des Crêtes', 'du Bois', 'de l\'Aiguille', 'des Chalets', 'du Col', 'des Pierres', 'de l\'Aurore', 'du Vallon', 'des Marmottes', 'du Mont', 'des Étoiles', 'du Grand Pré', 'de la Tour', 'des Sapins', 'du Vent', 'de la Lune', 'des Aigles', 'du Torrent', 'de la Dent', 'des Vachers', 'du Cairn', 'de l\'Épaule'];
   const CAP_LIEU = 8, CAP_GARE = 12, CAP_TPH = 20, DEBORDE = 36;      // skieurs qui attendent, puis secondes de débordement
-  const DEPART = 1800, PISTE_KM = 30, ENT_KM = 4, RENDU = .8;          // € : au départ, un km de piste, son entretien par semaine ; part rendue quand on enlève une remontée
-  const ENT_REM = .06, USURE = .04;                                    // entretien d'une remontée par semaine : 6 % de ce qu'elle a coûté ; tout l'entretien monte de 4 % par semaine
+  const DEPART = 2100, PISTE_KM = 30, ENT_KM = 3, RENDU = .8;          // € : au départ, un km de piste, son entretien par semaine ; part rendue quand on enlève une remontée
+  const ENT_REM = .045, USURE = .04;                                    // entretien d'une remontée par semaine : 4,5 % de ce qu'elle a coûté ; tout l'entretien monte de 4 % par semaine
   const ACCUEIL = [{ cap:8 }, { cap:13, prix:120 }, { cap:19, prix:220 }];   // la place pour attendre à un lieu, agrandie en deux fois
   const dix = v => Math.round(v / 10) * 10, kmDe = L => L * METRES / 1000;
   const ici = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -37,9 +37,9 @@
 
   /* ---------- Nouvelle partie ---------- */
   function carteDe(G){ return G.mode === 'defi' ? carteDefi(G.jour) : CARTES.find(c => c.id === G.carte) || CARTES[0]; }
-  function preparer(G){ G._M = monde(carteDe(G), G.paysage); G._nav = null; G._ev = []; G._tNav = 0; return G; }
+  function preparer(G){ G._M = monde(carteDe(G), G.paysage, G.petit); G._nav = null; G._ev = []; G._tNav = 0; return G; }
   function nouvelle(carte, o = {}){
-    const G = { v:2, carte, mode:o.mode || 'normal', jour:o.jour || '', paysage:!!o.paysage, graine:o.graine ?? (Math.random() * 1e9 | 0), t:0, score:0, semaine:1, fin:null, argent:0, bil:{ rec:0, dep:0 }, hist:[],
+    const G = { v:3, carte, mode:o.mode || 'normal', jour:o.jour || '', paysage:!!o.paysage, graine:o.graine ?? (Math.random() * 1e9 | 0), t:0, score:0, semaine:1, fin:null, argent:0, bil:{ rec:0, dep:0 }, hist:[],
       noeuds:{}, pistes:[], rem:[], glisse:[], idn:1, tLieu:26, tSk:2, st:{ gagne:0, montes:0, posees:0, tracees:0, max:0 } };
     if(G.mode === 'defi') G.graine = [...G.jour].reduce((s, c) => s * 33 + c.charCodeAt(0) | 0, 5);
     preparer(G); G.argent = dix(DEPART * (carteDe(G).bourse || 1));
@@ -48,23 +48,25 @@
   }
   // ce qu'on enregistre
   const enregistrable = G => JSON.stringify(G, (k, v) => k[0] === '_' || k === 'cum' ? undefined : typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
-  const restaurer = txt => { const G = JSON.parse(typeof txt === 'string' ? txt : JSON.stringify(txt)); for(const p of G.pistes) p.cum = cumul(p.pts); return preparer(G); };
-  // la zone où les lieux apparaissent : le bas de la montagne d'abord, puis de plus en plus haut et de plus en plus large
-  function zone(G){ const M = G._M, k = clamp(.7 + (G.semaine - 1) * .06, 0, 1), w = M.W * k, h = M.bas * k, m = 14; return { x0:(M.W - w) / 2 + m, y0:Math.max(M.bas - h + m, M.sommet - 12), x1:(M.W + w) / 2 - m, y1:M.bas - m }; }
+  const restaurer = txt => { const G = JSON.parse(typeof txt === 'string' ? txt : JSON.stringify(txt)); for(const p of G.pistes) p.cum = cumul(p.pts); if(G.v === 2){ G.v = 3; G.petit = true; } return preparer(G); };
+  // la zone où les lieux apparaissent (et que la vue montre) : le bas de la montagne d'abord, puis elle grandit sans à-coups,
+  // comme la vue recule dans Mini Metro ; toute la montagne après neuf semaines
+  const etendue = G => clamp(G.t / (9 * SEMAINE), 0, 1);
+  function zone(G){ const M = G._M, k0 = M.paysage ? .55 : .47, k = G.petit ? clamp(.7 + G.t / SEMAINE * .06, 0, 1) : k0 + (1 - k0) * etendue(G), w = M.W * k, h = M.bas * k, m = 14; return { x0:(M.W - w) / 2 + m, y0:Math.max(M.bas - h + m, M.sommet - 12), x1:(M.W + w) / 2 - m, y1:M.bas - m }; }
 
   /* ---------- Les lieux ---------- */
   function noeud(G, x, y, lieu = null){ const id = G.idn++, n = { id, x, y, z:G._M.alt(x, y), lieu, att:[], deb:0, dep:0 }; G.noeuds[id] = n; return n; }
   const lieux = G => Object.values(G.noeuds).filter(n => n.lieu !== null);
   function placer(G, f, pres, dMin, dMax){
-    const M = G._M, Z = zone(G); let mieux = null;
+    const M = G._M, Z = zone(G), ecart = G.petit ? 92 : 92 + 45 * etendue(G); let mieux = null;     // plus la vue recule, plus les lieux s'espacent
     for(let k = 0; k < 500; k++){
       const x = Z.x0 + (Z.x1 - Z.x0) * hasard(G), y = Z.y0 + (Z.y1 - Z.y0) * hasard(G), haut = Math.max(Z.y0, M.crete(x) + 33), q = (Z.y1 - y) / Math.max(60, Z.y1 - haut), r = RANGS[f], jeu = k > 250 ? (k - 250) / 250 * .4 : 0;
       if(q < r[0] - jeu || q > r[1] + jeu || M.interdit(x, y, 26)) continue;
       let d = 1e9; for(const n of Object.values(G.noeuds)) d = Math.min(d, Math.hypot(n.x - x, n.y - y) * (n.lieu === null ? 1.6 : 1));
       if(pres){ const e = Math.hypot(pres.x - x, pres.y - y); if(e < dMin || e > dMax) continue; }
       let dp = 1e9; for(const p of G.pistes) if(!p.fan) for(let i = 0; i < p.pts.length; i += 4) dp = Math.min(dp, Math.hypot(p.pts[i][0] - x, p.pts[i][1] - y));
-      if(d < 92 - jeu * 90 || dp < 34 - jeu * 50) continue;
-      const note = Math.min(d, 170) + hasard(G) * 60; if(!mieux || note > mieux.note) mieux = { x, y, note };
+      if(d < ecart - jeu * 90 || dp < 34 - jeu * 50) continue;
+      const note = Math.min(d, ecart + 80) + hasard(G) * 60; if(!mieux || note > mieux.note) mieux = { x, y, note };
       if(mieux && k > 60 && k < 250) break;
     }
     return mieux && noeud(G, mieux.x, mieux.y, f);
@@ -77,7 +79,7 @@
   }
   // les suivants : d'abord les formes courantes, puis des lieux plus rares
   function nouveauLieu(G){
-    const L = lieux(G), nb = f => L.filter(n => n.lieu === f).length; if(L.length >= 30) return null;
+    const L = lieux(G), nb = f => L.filter(n => n.lieu === f).length; if(L.length >= (G.petit ? 30 : 36)) return null;
     const S = G.semaine, poids = [1.7, 1.7, 2.5, S >= 2 ? (nb(3) ? 1 : 4) : 0, S >= 4 ? (nb(4) ? .4 : 4) : 0, S >= 6 ? (nb(5) ? .4 : 4) : 0, S >= 8 ? (nb(6) ? .4 : 4) : 0].map((p, f) => p / (1 + nb(f) * .35));
     let q = hasard(G) * poids.reduce((a, b) => a + b, 0), f = 0; while(f < 6 && (q -= poids[f]) > 0) f++;
     const n = placer(G, f); if(n){ n.neuf = G.t; G._nav = null; evt(G, { k:'lieu', n:n.id }); }
@@ -331,5 +333,5 @@
   // pourquoi un skieur est-il bloqué ? (pour l'aide) : aucun chemin de son niveau vers une de ces formes
   const bloques = G => { let k = 0; for(const id in G.noeuds) for(const s of G.noeuds[id].att) if(!suivant(G, s, id)) k++; return k; };
 
-  R.PISTES = { JOUR, SEMAINE, JOURS, COULEURS, FORMES, REM, PISTE_KM, VITESSES, METRES, CARTES, nouvelle, preparer, enregistrable, restaurer, zone, avancer, analyser, ouvrir, analyserRem, poser, effacerPiste, effacerRemontee, surPiste, surRemontee, surNoeud, accroche, lieux, kmUtilises, prixRem, prixPiste, placesDe, couleurDe, amelioration, ameliorer, agrandissement, agrandir, entretien, capacite, naviguer, suivant, weekend, bloques, longueur, carteDe };
+  R.PISTES = { JOUR, SEMAINE, JOURS, COULEURS, FORMES, REM, PISTE_KM, VITESSES, METRES, CARTES, nouvelle, preparer, enregistrable, restaurer, zone, etendue, avancer, analyser, ouvrir, analyserRem, poser, effacerPiste, effacerRemontee, surPiste, surRemontee, surNoeud, accroche, lieux, kmUtilises, prixRem, prixPiste, placesDe, couleurDe, amelioration, ameliorer, agrandissement, agrandir, entretien, capacite, naviguer, suivant, weekend, bloques, longueur, carteDe };
 })(typeof window !== 'undefined' ? window : globalThis);
