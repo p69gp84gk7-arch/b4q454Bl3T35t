@@ -168,7 +168,7 @@ window.FREERIDE_3D = (() => {
     if(scene) scene.traverse(o => { if(o.geometry && o.userData.propre) o.geometry.dispose(); });
     drops = []; dropsVus = new Set();
     scene = new T3.Scene();
-    scene.background = new T3.Color(0xA9D3F5);
+    scene.background = new T3.Color(0x5FA9EC);
     scene.fog = new T3.Fog(0xE1EDF8, 80, 230);
     scene.add(new T3.HemisphereLight(0xEAF4FF, 0x8FA6C4, .58));
     const soleil = new T3.DirectionalLight(0xFFF6E6, .62); soleil.position.set(...SOLEIL); scene.add(soleil);
@@ -178,17 +178,8 @@ window.FREERIDE_3D = (() => {
   }
   // ce qui suit le skieur : les montagnes au loin, son ombre, ses traces, la poudreuse, l'avalanche, le skieur
   function decorFixe(){
-    montagnes = new T3.Group();
-    const R0 = alea(7);
-    for(let k = 0; k < 13; k++){
-      const a = -1.35 + k * 2.7 / 12 + (R0() - .5) * .12, D = 430 + R0() * 120, H = 150 + R0() * 150, Rr = 110 + R0() * 90;
-      const m = new T3.Mesh(new T3.ConeGeometry(Rr, H, 7), new T3.MeshBasicMaterial({ color:k % 2 ? 0xA3C1E3 : 0xB4CDEA, fog:false }));
-      m.position.set(Math.sin(a) * D, H / 2, Math.cos(a) * D); m.rotation.y = R0() * 6;
-      const c = new T3.Mesh(new T3.ConeGeometry(Rr * .36, H * .36, 7), new T3.MeshBasicMaterial({ color:0xF5F8FC, fog:false }));
-      c.position.set(m.position.x, H * .82 + .5, m.position.z); c.rotation.y = m.rotation.y;
-      m.userData.propre = c.userData.propre = true; montagnes.add(m, c);
-    }
-    scene.add(montagnes);
+    // le ciel et les montagnes au loin : un panorama peint qui suit la caméra (commun/panorama.js)
+    montagnes = window.ALT_PANORAMA.creer(T3, { brume:'#E1EDF8', rayon:600, tour:Math.PI * .5 }); scene.add(montagnes);
     ombre = new T3.Mesh(new T3.CircleGeometry(.75, 20), new T3.MeshBasicMaterial({ color:0x2A3F66, transparent:true, opacity:.28, depthWrite:false }));
     ombre.userData.propre = true; scene.add(ombre);
     // les traces : des rubans posés sur la neige
@@ -588,7 +579,7 @@ window.FREERIDE_3D = (() => {
       }
       N.init = true; N.pts.geometry.attributes.position.needsUpdate = true;
     }
-    montagnes.position.set(P.x * .6, E.vis - 175, P.y);
+    window.ALT_PANORAMA.suivre(montagnes, cam);
     E.init = false;
     R.render(scene, cam);
   }

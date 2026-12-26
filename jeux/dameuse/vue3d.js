@@ -8,7 +8,7 @@ window.DAMEUSE_3D = (() => {
   let T3 = null, R = null, scene = null, cam = null, ok = false, cv3 = null;
   let DEGRADE = null, CONTOUR = null;
   let T = null, piste = null, ALT = null, BANC = null, HC = null, geo = null, texCv = null, texCtx = null, tex = null;
-  let garageMats = [], dam = null, phareAv = null, phareAr = null, lumGarage = null, cable = null, gyroMat = null, lampes = [], balises = [];
+  let panorama = null, garageVue = [], garageMats = [], dam = null, phareAv = null, phareAr = null, lumGarage = null, cable = null, gyroMat = null, lampes = [], balises = [];
   const NCABLE = 32;
   const camCtl = { yaw:0, pitch:.42, dist:17, cap:0, x:0, y:0, z:0, init:true };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -254,17 +254,17 @@ window.DAMEUSE_3D = (() => {
     c.fillStyle = '#1E232B'; c.fillRect(0, 0, 256, 48); c.fillStyle = '#FFD27A'; c.font = 'bold 36px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('GARAGE', 128, 38);
     const ens = new T3.Mesh(new T3.PlaneGeometry(7, 1.3), new T3.MeshBasicMaterial({ map:new T3.CanvasTexture(cvE) }));
     ens.position.set(gx, gh + 5.3, gz - ga.h / 2 - .12); ens.rotation.y = Math.PI; scene.add(ens);
+    garageVue = [fen, ens];
     lumGarage = new T3.PointLight(0xFFD8A0, 1.3, 36, 1.2); lumGarage.position.set(gx, gh + 7, gz - ga.h / 2 - 5); scene.add(lumGarage);
     // le câble du treuil : une suite de petits tronçons d'acier, qui pend un peu quand il n'est pas tendu et se pose sur la neige
     const cg = new T3.CylinderGeometry(.055, .055, 1, 5); cg.translate(0, .5, 0);
     cable = new T3.InstancedMesh(cg, toon({ color:0xB9C2CE }), NCABLE); cable.frustumCulled = false; cable.visible = false; scene.add(cable);
-    // les étoiles
-    const n = 500, st = new Float32Array(n * 3);
-    for(let k = 0; k < n; k++){ const a = Math.random() * 6.283, b = Math.random() * .9 + .08, r = 420; st[k * 3] = T.W / 2 + Math.cos(a) * Math.cos(b) * r; st[k * 3 + 1] = Math.sin(b) * r; st[k * 3 + 2] = T.H / 2 + Math.sin(a) * Math.cos(b) * r; }
+    // le ciel de nuit, la lune et les sommets : un panorama peint qui suit la caméra (commun/panorama.js) ; plus haut, des étoiles
+    panorama = window.ALT_PANORAMA.creer(T3, { nuit:true, brume:'#0A1224', rayon:480, tour:Math.PI * .5 }); scene.add(panorama);
+    const n = 260, st = new Float32Array(n * 3);
+    for(let k = 0; k < n; k++){ const a = Math.random() * 6.283, b = .7 + Math.random() * .8, r = 420; st[k * 3] = T.W / 2 + Math.cos(a) * Math.cos(b) * r; st[k * 3 + 1] = Math.sin(b) * r; st[k * 3 + 2] = T.H / 2 + Math.sin(a) * Math.cos(b) * r; }
     const sg = new T3.BufferGeometry(); sg.setAttribute('position', new T3.BufferAttribute(st, 3));
     scene.add(new T3.Points(sg, new T3.PointsMaterial({ color:0xDDE6FF, size:1.6, sizeAttenuation:false, fog:false })));
-    const lune = new T3.Mesh(new T3.CircleGeometry(14, 24), new T3.MeshBasicMaterial({ color:0xF2F0E0, fog:false }));
-    lune.position.set(T.W / 2 - 160, 230, -260); lune.lookAt(T.W / 2, 0, T.H / 2); scene.add(lune);
   }
 
   /* ---------- La dameuse en 3D ----------
@@ -565,10 +565,13 @@ window.DAMEUSE_3D = (() => {
     if(camCtl.init){ camCtl.x = cx; camCtl.y = cy; camCtl.z = cz; camCtl.init = false; }
     const sc = Math.min(1, dt * 6); camCtl.x += (cx - camCtl.x) * sc; camCtl.y += (cy - camCtl.y) * sc; camCtl.z += (cz - camCtl.z) * sc;
     camCtl.y = Math.max(camCtl.y, hauteur(camCtl.x, camCtl.z) + 1.2);
-    const dedans = toitGarage(camCtl.x, camCtl.z) > -1e8 ? .22 : 1;
-    for(const m of garageMats){ m.opacity += (dedans - m.opacity) * Math.min(1, dt * 8); m.transparent = m.opacity < .99; m.depthWrite = !m.transparent; }
+    // le garage s'efface quand la caméra est dedans, ou quand il se trouve entre elle et la dameuse
+    let cache = false; const ga = T.garage; for(let i = 0; i <= 8 && !cache; i++){ const k = i / 8 * .82, X = camCtl.x + (P.x - camCtl.x) * k, Z = camCtl.z + (P.y - camCtl.z) * k; cache = X > ga.x - 1 && X < ga.x + ga.w + 1 && Z > ga.y - 1 && Z < ga.y + ga.h + 1; }
+    for(const o of garageVue) o.visible = !cache;
+    garageMats.forEach((m, i) => { const but = !cache ? 1 : i ? .03 : .16; m.opacity += (but - m.opacity) * Math.min(1, dt * 8); const tr = m.opacity < .99; if(tr !== m.transparent){ m.transparent = tr; m.needsUpdate = true; } m.depthWrite = !tr; });   // (needsUpdate : sinon la matière reste dessinée opaque)
     cam.position.set(camCtl.x, camCtl.y, camCtl.z);
     cam.lookAt(P.x + ux * 3, dam.hauteur + 1.6, P.y + uy * 3);
+    if(panorama) window.ALT_PANORAMA.suivre(panorama, cam);
     R.render(scene, cam);
   }
   // la caméra ne rentre pas dans le garage : au-dessus de lui, elle passe par-dessus le toit

@@ -472,7 +472,7 @@ $('aMelange').onclick = () => { audio(); melangerAide(); };
 function lancer(n){
   audio(); niveauNum = n; const niv = NV.NIVEAUX[n - 1];
   G = M.creer(niv, 1 + Math.floor(Math.random() * 1e6)); aff = { chips:[] }; synchroHud();
-  const mo = NV.MONDES[niv.monde]; $('fond').style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
+  const mo = NV.MONDES[niv.monde]; paysage(niv.monde);
   $('jMonde').textContent = mo.nom; $('jNiveau').textContent = 'Niveau ' + n; construireObjs(); synchroHud(); majAides();
   $('eCarte').hidden = true; $('eJeu').hidden = false; ['vIntro', 'vFin', 'vPause'].forEach(i => $(i).hidden = true);
   mode = null; sel = null; indice = null; pausee = false; occupe = true; bandeau(null); PR.parties++; sauver();
@@ -538,25 +538,40 @@ function basculerSon(){ PR.son = !PR.son; sauver(); $('bSonCarte').textContent =
 $('bPause').onclick = () => { audio(); pause(); }; $('bSonCarte').onclick = basculerSon;
 $('bAideCarte').onclick = () => $('vRegles').hidden = false; $('bRegleOk').onclick = () => { $('vRegles').hidden = true; ecrire('chalet-regles', true); };
 document.addEventListener('visibilitychange', () => { if(document.hidden) pause(); });
-addEventListener('resize', () => { cadrer(); tailleFond(); });
+addEventListener('resize', () => { cadrer(); tailleFond(); if(mondeVu != null){ const w = mondeVu; mondeVu = null; paysage(w); } });
+
+// le paysage du monde, derrière le plateau (peint une fois dans paysages.js)
+const PAY = window.CHALET_PAYSAGES; let mondeVu = null;
+function paysage(w){
+  const f = $('fond'), mo = NV.MONDES[w]; if(mondeVu === w) return; mondeVu = w;
+  // sur un ciel sombre, les textes du haut passent en blanc
+  const [R, V2, B] = [1, 3, 5].map(i => parseInt(mo.ciel[0].slice(i, i + 2), 16)); $('eJeu').classList.toggle('sombre', R * .3 + V2 * .59 + B * .11 < 118);
+  f.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`; f.querySelector('.paysage')?.remove();
+  try{ const c = PAY.toile(innerWidth, innerHeight, w, mo.ciel, false, devicePixelRatio || 1); c.className = 'paysage'; f.prepend(c); }catch(e){}
+}
 
 /* ---------- La carte des niveaux ---------- */
 function ouvrirCarte(){
   G = null; ['vIntro', 'vFin', 'vPause'].forEach(i => $(i).hidden = true); $('eJeu').hidden = true; $('eCarte').hidden = false; pausee = false; occupe = false;
   const cur = Math.min(NV.NIVEAUX.length, PR.maxNiveau); $('sousTitre').textContent = `Niveau ${cur} · ⭐ ${totalEtoiles()} / ${NV.NIVEAUX.length * 3} · 🎁 dans ${prochainCadeau()} ⭐`; majAides();
-  const mo = NV.MONDES[Math.floor((cur - 1) / 10)]; $('fond').style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
+  paysage(Math.floor((cur - 1) / 10));
   construireCarte(cur);
 }
+let vueCarte = null;
 function construireCarte(cur){
   const box = $('defile'); box.innerHTML = ''; let courant = null;
-  const DECO = [['🌲', '⛄', '🏡', '❄️'], ['🌲', '🌲', '🦌', '❄️'], ['🏠', '🔥', '🧀', '☕'], ['⛷️', '🎿', '🚡', '🌨️'], ['🏔️', '🧗', '🦅', '❄️'], ['💎', '🔮', '🧊', '✨'], ['🧊', '🐟', '⛸️', '❄️'], ['🌌', '✨', '🦌', '🌠'], ['🎄', '🎁', '🍷', '⭐'], ['🧀', '🐭', '🥖', '🍷'], ['🌋', '🔥', '🧊', '💨'], ['👑', '🏰', '❄️', '💙'], ['🛖', '🌲', '☕', '❄️'], ['🚡', '⛷️', '🎿', '🌨️'], ['🏔️', '🧊', '💙', '❄️'], ['🌲', '❄️', '🦉', '✨'], ['🌠', '🌙', '✨', '💫'], ['🪵', '🛖', '🔥', '🦫'], ['🐿️', '🌼', '⛰️', '🦅'], ['🦌', '🌲', '🍂', '❄️'], ['🎭', '🎪', '🎈', '🎆'], ['🍲', '🧀', '🍷', '🥖'], ['🐧', '❄️', '🐻‍❄️', '🌌'], ['🏰', '👑', '💎', '❄️']];
+  // les sections sont peintes quand elles arrivent à l'écran, et oubliées quand elles sont loin (24 grandes images, ce serait trop)
+  if(vueCarte) vueCarte.disconnect();
+  vueCarte = new IntersectionObserver(L => { for(const e of L){ const sec = e.target, w = +sec.dataset.w, a = sec.querySelector('.paysage'); if(e.isIntersecting){ if(!a) try{ const c = PAY.toile(sec.clientWidth, sec.clientHeight, w, NV.MONDES[w].ciel, true, devicePixelRatio || 1); c.className = 'paysage'; sec.prepend(c); }catch(x){} } else if(a) a.remove(); } }, { root:box, rootMargin:'900px 0px' });
   for(let w = NV.MONDES.length - 1; w >= 0; w--){
-    const mo = NV.MONDES[w], sec = document.createElement('div'); sec.className = 'monde'; sec.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
+    const mo = NV.MONDES[w], sec = document.createElement('div'); sec.className = 'monde'; sec.dataset.w = w; sec.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
     const h = document.createElement('h2'); h.textContent = `${mo.ico} ${mo.nom}`; sec.appendChild(h);
     const pts = []; for(let i = 0; i < 10; i++){ const n = w * 10 + i + 1; pts.push({ n, x:50 + Math.sin(i * .95 + w * 1.3) * 28, y:960 - 70 - i * 84 }); }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'chemin'); svg.setAttribute('viewBox', '0 0 100 960'); svg.setAttribute('preserveAspectRatio', 'none');
-    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'path'); poly.setAttribute('d', pts.map((p, i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ')); poly.setAttribute('fill', 'none'); poly.setAttribute('stroke', 'rgba(255,255,255,.85)'); poly.setAttribute('stroke-width', '2.4'); poly.setAttribute('stroke-dasharray', '1.5 3'); poly.setAttribute('stroke-linecap', 'round'); poly.setAttribute('vector-effect', 'non-scaling-stroke'); poly.style.strokeWidth = '6px'; svg.appendChild(poly); sec.appendChild(svg);
-    for(let k = 0; k < 8; k++){ const d = document.createElement('div'); d.className = 'deco'; d.textContent = DECO[w][k % 4]; d.style.left = (k % 2 ? 4 + (k * 7) % 14 : 80 + (k * 5) % 14) + '%'; d.style.top = (70 + k * 105) + 'px'; d.style.fontSize = (1.6 + (k % 3) * .5) + 'rem'; sec.appendChild(d); }
+    // le chemin : une trace damée dans la neige, avec son ombre et des pointillés
+    const cour = pts.map((p, i) => { if(!i) return `M${p.x} 960 L${p.x} ${p.y}`; const a = pts[i - 1], m = (a.y + p.y) / 2; return `C${a.x} ${m} ${p.x} ${m} ${p.x} ${p.y}`; }).join(' ') + ` L${pts[9].x} 0`;
+    for(const [c, l, d, dy] of [['rgba(40,60,120,.28)', 30, '', 4], ['#FFFFFF', 28, '', 0], ['#DDE8FA', 20, '', 0], ['#FF7AA8', 4, '1 13', 0]]){ const q = document.createElementNS('http://www.w3.org/2000/svg', 'path'); q.setAttribute('d', cour); q.setAttribute('fill', 'none'); q.setAttribute('stroke', c); q.setAttribute('stroke-width', l); q.setAttribute('stroke-linecap', 'round'); q.setAttribute('vector-effect', 'non-scaling-stroke'); if(d) q.setAttribute('stroke-dasharray', d); if(dy) q.setAttribute('transform', `translate(0 ${dy})`); svg.appendChild(q); }
+    sec.appendChild(svg);
     for(const p of pts){
       const b = document.createElement('button'), st = PR.etoiles[p.n] || 0, clos = p.n > PR.maxNiveau;
       b.className = 'noeud ' + (clos ? 'clos' : p.n === cur && !(p.n in PR.etoiles) ? 'ici' : p.n in PR.etoiles ? 'fait' : 'ici'); b.style.left = p.x + '%'; b.style.top = p.y + 'px'; b.textContent = clos ? '🔒' : p.n;
@@ -564,7 +579,7 @@ function construireCarte(cur){
       if(!clos) b.onclick = () => { audio(); SON.clic(); ouvrirIntro(p.n); }; else b.onclick = () => toast('Termine les niveaux d\'avant pour débloquer celui-ci');
       if(p.n === cur) courant = b; sec.appendChild(b);
     }
-    box.appendChild(sec);
+    box.appendChild(sec); vueCarte.observe(sec);
   }
   requestAnimationFrame(() => { if(courant) box.scrollTop = Math.max(0, courant.offsetTop + courant.parentElement.offsetTop - box.clientHeight / 2); });
 }

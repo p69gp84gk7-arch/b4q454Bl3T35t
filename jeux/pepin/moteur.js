@@ -679,24 +679,8 @@ function collines(par, base, amp, f, ph, c0, c1){
   g.lineTo(VW + 6, HAUT); g.closePath();
   const d = g.createLinearGradient(0, base - amp * 1.4, 0, HAUT); d.addColorStop(0, c0); d.addColorStop(1, c1); g.fillStyle = d; g.fill();
 }
-// des montagnes lointaines aux sommets arrondis et enneigés
-function montagnes(par, base, haut, coul, neige){
-  const dec = camX * par, pas = 96;
-  for(let k = -1; k < VW / pas + 2; k++){
-    const i = k + Math.floor(dec / pas), x = k * pas - MOD(dec, pas) + ((i * 37) % 23) - 11, h = haut * (.7 + ((i * 53) % 10) / 22), hw = pas * (.62 + ((i * 29) % 7) / 30);
-    g.fillStyle = coul; g.strokeStyle = coul; g.lineWidth = 5; g.beginPath(); g.moveTo(x - hw, base + 4); g.lineTo(x, base - h); g.lineTo(x + hw, base + 4); g.closePath(); g.fill(); g.stroke();
-    if(neige){ g.fillStyle = 'rgba(255,255,255,.92)'; g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 2; g.beginPath(); const ch = h * .34; g.moveTo(x, base - h); g.lineTo(x - hw * .27, base - h + ch); g.lineTo(x - hw * .12, base - h + ch * .72); g.lineTo(x, base - h + ch * 1.05); g.lineTo(x + hw * .14, base - h + ch * .74); g.lineTo(x + hw * .28, base - h + ch); g.closePath(); g.fill(); g.stroke(); }
-  }
-}
-// des stalactites (ou des stalagmites) en arrière-plan
-function pointes(par, haut, haute, coul, pas, vers){
-  const dec = camX * par; g.fillStyle = coul;
-  for(let k = -1; k < VW / pas + 2; k++){
-    const i = k + Math.floor(dec / pas), x = k * pas - MOD(dec, pas), h = haute * (.45 + ((i * 47) % 11) / 14), w = pas * (.55 + ((i * 31) % 5) / 14);
-    g.beginPath(); if(vers > 0){ g.moveTo(x - w / 2, 0); g.quadraticCurveTo(x - w * .1, h * .55, x, h); g.quadraticCurveTo(x + w * .1, h * .55, x + w / 2, 0); } else { g.moveTo(x - w / 2, HAUT); g.quadraticCurveTo(x - w * .1, HAUT - h * .55, x, HAUT - h); g.quadraticCurveTo(x + w * .1, HAUT - h * .55, x + w / 2, HAUT); }
-    g.closePath(); g.fill();
-  }
-}
+// les plans peints dans decors.js (gardés d'un niveau à l'autre)
+function plansDuFond(th, ciel, horizon){ const D = window.PEPIN_DECORS; D.poser(g, D.plans(th, Z.eau, ciel, horizon, clamp(Math.ceil(RES), 2, 4)), camX, VW); }
 function dessinerFond(th){
   const C = SP.THEMES[th] || SP.THEMES.plaine, souterrain = ['souterrain', 'glace', 'lave', 'chateau'].includes(th), ciel = Z.eau ? '#10338A' : (Z.ciel || C.ciel);
   const horizon = Z.eau ? '#58B0F0' : Z.ciel ? SP.mel(Z.ciel, '#FFFFFF', .38) : (C.ciel2 || C.ciel);
@@ -706,24 +690,17 @@ function dessinerFond(th){
     // des rayons de lumière qui ondulent, de la lumière au loin, des bulles
     g.fillStyle = 'rgba(190,235,255,.10)';
     for(let k = 0; k < 5; k++){ const x = MOD(k * 83 - camX * .12 + Math.sin(t * .6 + k) * 14, VW + 120) - 60; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 26, 0); g.lineTo(x + 70 + Math.sin(t + k) * 10, HAUT); g.lineTo(x + 30, HAUT); g.closePath(); g.fill(); }
-    pointes(.18, 0, 70, 'rgba(8,60,130,.55)', 58, -1);
+    plansDuFond(th, ciel, horizon);
     g.fillStyle = 'rgba(255,255,255,.28)'; for(let k = 0; k < 16; k++){ const x = MOD(k * 97 + Math.sin(t + k) * 6, VW + 40) - 20, y = HAUT - ((frame * .5 + k * 53) % HAUT), r = 1.2 + (k % 3) * .7; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
     return;
   }
   if(souterrain){
-    pointes(.16, 0, 62, C.roche || '#10182E', 54, 1);
-    pointes(.30, 0, 44, SP.mel(C.roche || '#10182E', ciel, .45), 38, 1);
-    pointes(.36, 0, 54, SP.mel(C.roche || '#10182E', horizon, .25), 50, -1);
+    plansDuFond(th, ciel, horizon);
     if(th === 'lave'){ const r = g.createRadialGradient(VW / 2, HAUT, 10, VW / 2, HAUT, HAUT * .9); r.addColorStop(0, 'rgba(255,120,30,.42)'); r.addColorStop(1, 'rgba(255,60,10,0)'); g.fillStyle = r; g.fillRect(0, 0, VW, HAUT);
       g.fillStyle = 'rgba(255,190,80,.8)'; for(let k = 0; k < 22; k++){ const x = MOD(k * 71 + Math.sin(t * 1.3 + k) * 8 - camX * .3, VW + 20) - 10, y = HAUT - MOD(frame * (.4 + (k % 4) * .15) + k * 41, HAUT); g.beginPath(); g.arc(x, y, 1 + (k % 3) * .4, 0, 7); g.fill(); } }
     else if(th === 'glace' || th === 'souterrain'){ g.fillStyle = th === 'glace' ? 'rgba(190,240,255,.9)' : 'rgba(130,190,255,.75)'; for(let k = 0; k < 26; k++){ const x = MOD(k * 61 - camX * .35, VW + 20) - 10, y = (k * 47) % 190 + 14, a = .35 + .65 * Math.abs(Math.sin(t * 1.4 + k * 1.7)); g.globalAlpha = a; g.beginPath(); g.arc(x, y, 1.1, 0, 7); g.fill(); } g.globalAlpha = 1; }
-    else if(th === 'chateau'){
-      // de hautes arches de pierre, de grandes fenêtres éclairées par la lune
-      const pas = 88, dec = camX * .28;
-      for(let k = -1; k < VW / pas + 2; k++){ const x = k * pas - MOD(dec, pas);
-        g.fillStyle = 'rgba(70,80,130,.28)'; g.beginPath(); g.moveTo(x + 18, HAUT); g.lineTo(x + 18, 96); g.arc(x + 44, 96, 26, Math.PI, 0); g.lineTo(x + 70, HAUT); g.closePath(); g.fill();
-        g.fillStyle = 'rgba(14,14,30,.55)'; g.fillRect(x, 0, 14, HAUT); }
-    }
+    else if(th === 'chateau'){ // les torches qui vacillent (tous les deux piliers du mur, voir decors.js)
+      const pas = 512 / 3, dec = MOD(camX * .18, pas); g.globalCompositeOperation = 'lighter'; for(let k = -1; k < VW / pas + 2; k++){ const x = k * pas - dec, a = .16 + .07 * Math.sin(t * 9 + k * 2) + .05 * Math.sin(t * 17 + k), r = g.createRadialGradient(x, 94, 2, x, 94, 44); r.addColorStop(0, `rgba(255,170,70,${a})`); r.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = r; g.fillRect(x - 44, 50, 88, 88); } g.globalCompositeOperation = 'source-over'; }
     return;
   }
   // en plein air
@@ -739,13 +716,7 @@ function dessinerFond(th){
   }
   const nuagesCol = th === 'nuit' ? ['#4A5398', '#2C336E'] : [C.nuages || '#fff', '#CFE4FF'];
   for(let k = 0; k < 7; k++){ const x = MOD(k * 151 - camX * .12 - frame * .06, VW + 200) - 100, y = 18 + (k * 37) % 80, s = .8 + (k % 3) * .3; nuageRond(x, y, s * .9, nuagesCol[0], nuagesCol[1]); }
-  if(th === 'ciel'){
-    collines(.2, 206, 6, .03, 0, '#FFFFFF', '#BFD8F6'); collines(.35, 218, 5, .045, 2, '#F2F8FF', '#9EC2EE');
-    return;
-  }
-  montagnes(.10, 186, 86, C.loin, th !== 'nuit');
-  collines(.22, 200, 9, .017, 1, SP.mel(C.colline[0], C.loin, .55), SP.mel(C.colline[1], C.loin, .45));
-  collines(.42, 214, 7, .026, 3, SP.mel(C.colline[0], '#ffffff', .05), C.colline[1]);
+  plansDuFond(th, ciel, horizon);
   if(th === 'neige'){ g.fillStyle = 'rgba(255,255,255,.85)'; for(let k = 0; k < 46; k++){ const x = MOD(k * 37 + Math.sin(t * .8 + k) * 10 - camX * (.3 + (k % 3) * .15) + frame * .25, VW + 20) - 10, y = MOD(k * 53 + frame * (.5 + (k % 3) * .25), HAUT + 10) - 5; g.beginPath(); g.arc(x, y, .9 + (k % 3) * .45, 0, 7); g.fill(); } }
 }
 // les décors posés dans le monde (ils défilent avec le sol)

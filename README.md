@@ -190,6 +190,7 @@ Avant ce correctif, l'Australie était presque invisible et la corne de l'Afriqu
 
 Les données (`jeux/geo/monde.js`, `france.js`, `usa.js`, `drapeaux/` et `drapeaux-us/`) sont produites par `outils/construire-geo.mjs`. La liste des lieux à placer (`jeux/geo/lieux.js`) est écrite à la main ; si les cartes sont reconstruites avec un autre cadrage, il faut y recopier l'échelle et le décalage des projections, que le script affiche.
 Sources : IGN Admin Express via france-geojson (Licence ouverte), U.S. Census Bureau via us-atlas (domaine public), drapeaux des États us-state-flags (ISC), Natural Earth via world-atlas (domaine public), mledoze/countries via world-countries (licence ODbL), drapeaux flag-icons (licence MIT), noms français du CLDR.
+- **La carte (v259)** : un quadrillage et deux traits larges et clairs sous les terres (`.cote`, avec un point sur trois) font l'eau peu profonde ; le plus large est caché pendant qu'on glisse la carte, pour rester fluide.
 
 ## Draw Race
 
@@ -378,6 +379,7 @@ On trouve aussi des tribunes avec le public le long de la ligne droite et des st
 Pour plus de difficulté, sept circuits ont reçu des chicanes et des enchaînements plus serrés (environ une seconde de plus au tour) : L'Aérodrome, Le Parc royal (deux chicanes), Le Lac, Les Néons, Le Désert, L'Île (chicane finale) et La Citadelle. Leurs records repartent de zéro (version `v:2` du circuit, clé `parc~v2` dans `drawrace-records`).
 Les décors sont placés automatiquement loin de la piste, toujours au même endroit pour un circuit donné.
 Les circuits sont dans `jeux/drawrace/circuits.js` (points de passage et décor), la géométrie et la trajectoire de course dans `jeux/drawrace/piste.js`.
+- **Ombres et matières (v259)** : dans `vue3d.js`, les ombres du décor sont calculées une seule fois par circuit (`shadowMap.autoUpdate = false`), et trois textures neutres (sol, goudron, nuées) multiplient les couleurs existantes.
 
 ## Nivoculteur
 
@@ -441,6 +443,7 @@ Jeu d'adresse sur le métier de dameur : la station ferme, il faut damer une pis
 - **Obstacles** : enneigeurs (perches) en bord de piste et sapins ; hors piste, la neige profonde ralentit. Les jalons de balisage, à la couleur de la piste, brillent dans la nuit.
 - **Chrono** (plus de limite de temps) : quand on a fini, on rentre au garage et on touche 🏁 Fin (ou ⏸ puis « Terminer »). Score : surface damée × qualité (jusqu'à 1 000), moins les bosses et manques restants, plus la rapidité (si au moins 80 % est damé : jusqu'à 250 points selon le chrono et un temps de référence), le gasoil restant et le retour au garage, moins les accrochages (enneigeur −40, sapin −15) et une panne sèche (−150). Étoiles : 60 %, 80 %, et 92 % avec presque plus de bosses.
 - **Pistes** (noms et couleurs de Luchon-Superbagnères, vérifiés par l'utilisateur) : Baby (verte), Le Renard, Le Lac et Les Marmottes (bleues), Hount Estrete et Lafforgue (rouges), Le Gouron, Les Violettes et Le Bois des Coqs (noires), toujours les mêmes ; un **défi du jour** (Les Sarrats, Les Biches, Les Gentianes, Le Tétras…) différent chaque jour (même piste pour tout le monde ce jour-là). Records et étoiles dans `dameuse-records`, son du moteur dans `dameuse-son`. La mini-carte montre ce qui est damé ; la toucher (ou ⏸ puis « Carte des épaisseurs ») ouvre la **carte des épaisseurs de neige** (épaisseur = 40 cm + l'écart de la case) : manque (< 10 cm), trop mince, un peu mince, bonne épaisseur (30 à 50 cm), un peu épaisse, trop épaisse, tas (> 110 cm), avec la part de la piste dans chaque classe, l'épaisseur moyenne, la surface damée, la dameuse et les perches ; la partie est en pause pendant ce temps. Le bouton **📡 Radar** (touche R) affiche ces mêmes couleurs d'épaisseur directement sur la neige, dans le faisceau des phares, avec une ligne de balayage ; il reste allumé d'une partie à l'autre (`dameuse-radar`).
+- **Le panorama de nuit et le garage (v259)** : le même panorama en version nuit (lune, étoiles, aurore, lumières de la vallée). Le garage s'efface dès qu'il est entre la caméra et la dameuse ; il faut `needsUpdate` quand une matière devient transparente, sinon Three.js continue à la dessiner opaque (c'était l'écran noir au départ en portrait).
 
 ## Freeride
 
@@ -476,6 +479,7 @@ Jeu de glisse vu du dessus, en plongée (les sapins et les rochers ont de la hau
 - **Le personnage** : silhouette freeride, en tenue large : veste longue sur les hanches avec son col, pantalon baggy qui tombe sur les chaussures, gros bras et gants, sac à dos, casque et masque.
 - **Tenue** : 6 tenues (veste, pantalon, casque) et 6 couleurs de skis ou de planche, au choix dans le menu avec un aperçu du personnage qui tourne et fait un grab ; gardé dans `freeride-tenue`. Aux grabs, les mains attrapent vraiment les skis ou la planche (voir les six figures ci-dessus) ; l'aperçu du menu enchaîne mute, safety, japan et truck driver.
 - **Records** dans `freeride-records`, engin choisi dans `freeride-engin`, son (vent, carres, grondement de l'avalanche) dans `freeride-son`.
+- **Le panorama (v259)** : `jeux/commun/panorama.js` (`ALT_PANORAMA`) : un cylindre qui suit la caméra, avec le ciel, le soleil et deux chaînes de sommets peints une fois. Les sommets restent bas dans l'image, parce que la caméra regarde vers le bas.
 
 ## Tour de contrôle
 
@@ -550,6 +554,7 @@ Jeu de plateforme en 2D, vu de côté, dans l'esprit des grands classiques de la
 - **Construire un niveau** (`niveaux.js`) : chaque niveau appelle quelques ordres (`construireZone` dans `moteur.js`) : `sol`, `plafond`, `ligne(x, y, motif)` (b brique, ? bloc mystère, ! bloc pouvoir, * étoile, v bloc caché vie…), `rect`, `escalier`, `tuyau` (avec chardon, ou vers une autre zone), `ennemi`, `sapin`, `nuage`, `pont`, `plateforme` (qui bouge, monte, tombe, ou cabine de téléphérique), `lave`, `eau`, `barreFeu`, `canon`, `drapeau`, `boss`, `mi` (point de reprise).
 - **Tests** : `Pepin.instantane()` et `Pepin.restaurer()` photographient la partie et y reviennent, `Pepin.maj()` avance d'une image ; un robot qui essaie plusieurs gestes et revient en arrière a vérifié que chaque niveau peut se finir.
 - **Données** : `pepin-progres` (niveaux réussis, niveau débloqué, meilleur score), `pepin-son`, `pepin-musique` ; comprises dans la sauvegarde d'Altitude Arcade. L'accueil affiche les niveaux réussis et le meilleur score.
+- **Les décors du fond (v259)** : `jeux/pepin/decors.js` (`PEPIN_DECORS`) : par ambiance, deux à cinq plans de 512 unités de large, peints une fois et répétés sans couture (bruits périodiques, objets redessinés de l'autre côté), qui défilent à des vitesses différentes. Le vide en haut de chaque plan est rogné.
 
 ## Paddock
 
@@ -808,6 +813,7 @@ Un jeu d'alignements (dans l'esprit de Candy Crush Saga, avec ses propres dessin
 - **Au doigt et au clavier** : glisser une pièce, ou la toucher puis toucher sa voisine ; flèches pour le curseur, Espace pour prendre puis une flèche pour échanger, 1 2 3 pour les aides, Échap pour la pause.
 - **Données** : `chalet-progres` (étoiles et meilleur score par niveau, niveau atteint, aides, parties, victoires, gourmandises) ; le classement garde les étoiles, les niveaux gagnés et le total des meilleurs scores.
 - **Essais** : `window.CHALET_MOTEUR` (Node : `require('jeux/chalet/moteur.js')` avec `global.window = {}`) et `window.Chalet` dans la page.
+- **Les paysages (v259)** : `jeux/chalet/paysages.js` (`CHALET_PAYSAGES`) peint un paysage par monde à partir d'une boîte à outils (montagnes, collines, sapins, maisons, cristaux, palais, stands…) et d'une ligne de réglages par monde (`M`). En partie : une image derrière le plateau (`paysage` dans `jeu.js`). Sur la carte : chaque section est peinte quand elle approche de l'écran et oubliée quand elle s'éloigne. Sur un ciel sombre, les textes du haut passent en blanc (classe `sombre`).
 
 ## Blocs
 
@@ -932,7 +938,7 @@ jeux/arc.html          jeu Flèche d'or (tir à l'arc)
 jeux/arc/              la scène 3D (scene.js) et le jeu (jeu.js) de Flèche d'or
 jeux/rock.html         jeu Rock Altitude (guitare rythmique)
 jeux/rock/             le groupe (son.js), les morceaux (morceaux.js), les partitions (partition.js), le manche 3D (manche.js) et les images de la scène (scene.js)
-jeux/commun/           Three.js (three.min.js), pour les vues 3D ; sons.js, le moteur de sons des jeux (v254)
+jeux/commun/           Three.js (three.min.js), pour les vues 3D ; sons.js, le moteur de sons des jeux (v254) ; decor3d.js, les décors 3D de plein air ; panorama.js, le ciel et les sommets autour de Freeride et de la Dameuse
 jeux/nuancier.html     jeu Nuancier (retrouver les couleurs de mémoire)
 jeux/panne.html        jeu Dichotomie (recherche de panne sur le réseau de canons)
 jeux/panne/            le réseau (reseau.js), la simulation (simulation.js) et le jeu (jeu.js) de Dichotomie
@@ -942,7 +948,7 @@ jeux/toise/            les silhouettes de Quelle taille ? et leur vraie taille (
 jeux/paddock.html      jeu Paddock (gestion d'écurie de Formule 1)
 jeux/paddock/          les écrans (ecrans.js), le monde (monde.js), la piste en direct (course.js) et les 24 circuits (circuits.js) de Paddock
 jeux/quiz/             questions (junior.js, ado.js, adulte.js) et mots du petit bac (mots.js)
-jeux/pepin/            dessins (sprites.js), niveaux (niveaux.js) et moteur (moteur.js) de Pépin
+jeux/pepin/            dessins (sprites.js), décors du fond (decors.js), niveaux (niveaux.js) et moteur (moteur.js) de Pépin
 logo.svg               logo (source vectorielle)
 apple-touch-icon.png   icône de l'écran d'accueil de l'iPhone (180 px, pleine) ; elle est aussi écrite dans chaque page (lien apple-touch-icon en data:image/png;base64), recopiée par outils/icone.sh après un changement de logo
 icons/                 icônes du manifeste, fichiers altitude-*.png (192, 512, masquable, 180), toutes pleines (sans transparence)
