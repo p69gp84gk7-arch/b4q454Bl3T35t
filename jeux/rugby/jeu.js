@@ -16,30 +16,21 @@ const jour = () => { const d = new Date(); return `${d.getFullYear()}-${String(d
 const S3 = window.RUGBY_3D, ANGLE_MAX = 1.1, POUSSE = .35, G = 9.81, DUREE = 60, ELEV = 34 * Math.PI / 180, AIR = .0045, DEMI = 2.8, BARRE = 3;
 
 /* ---------- Le son ---------- */
-let AC = null, son = lire('rugby-son', true);
-function audio(){ if(AC || !son) return; try{ try{ if(navigator.audioSession) navigator.audioSession.type = 'ambient'; }catch(e){} AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ AC = null; } }
-function bruit(duree, type, f, vol, q = 1, attaque = .01){
-  if(!AC || !son) return;
-  const t = AC.currentTime, n = Math.ceil(AC.sampleRate * duree), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
-  for(let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-  const s = AC.createBufferSource(); s.buffer = b; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
-  const g = AC.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attaque); g.gain.exponentialRampToValueAtTime(.0001, t + duree);
-  s.connect(fl); fl.connect(g); g.connect(AC.destination); s.start(t);
-}
-function ton(f, duree, vol, type = 'sine', f2 = 0){
-  if(!AC || !son) return;
-  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + duree);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + duree);
-  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + duree + .02);
-}
+let son = lire('rugby-son', true);
+const S = AltSons.creer({ actif:() => son, espace:'stade', volume:.95 }), audio = () => S.reveil();
 const sons = {
-  frappe:() => { ton(95, .16, .45, 'sine', 55); bruit(.08, 'lowpass', 900, .3); },
-  poteau:() => { ton(620, .5, .18, 'triangle', 600); ton(1240, .35, .08, 'sine'); },
-  joie:() => bruit(1.8, 'bandpass', 900, .22, .6, .25),
-  oh:() => bruit(.9, 'lowpass', 300, .18, .7, .15),
-  sifflet:() => { ton(2900, .25, .12, 'square', 2700); setTimeout(() => ton(2900, .5, .12, 'square', 2800), 280); },
+  frappe:() => { const f = P ? P.force : .7; S.frappe('cuir', { vol:.85, force:.45 + .45 * f, echo:.45 }); S.frappe('sourd', { vol:.5, force:.6 }); S.souffle({ d:.7, f1:900, f2:260, q:1.2, vol:.2, bruit:'rose', a:.05 }); },
+  poteau:() => { S.frappe('poteau', { vol:.85, force:.85, echo:.7 }); S.frappe('sourd', { vol:.3 }); },
+  sol:v => { S.frappe('ballon', { vol:.15 + .4 * v, h:1.15, force:.4 }); S.frappe('terre', { vol:.15 + .3 * v, force:.4 }); },
+  joie:() => { S.foule({ joie:true, d:2.6, vol:.62, n:16 }); if(P && P.serie >= 3) S.suite([392, 523.25, 659.25, 784], { i:'cuivre', d:.28, vol:.2, pas:.13, quand:.3, echo:.7 }); },
+  oh:() => S.foule({ joie:false, d:1.5, vol:.6, n:14 }),
+  sifflet:() => { S.sifflet(.22, { vol:.32 }); S.sifflet(.55, { vol:.32, quand:.3 }); },
+  fin:() => { S.sifflet(.25, { vol:.32 }); S.sifflet(.25, { vol:.32, quand:.35 }); S.sifflet(.9, { vol:.34, quand:.7 }); S.applaudir({ d:3, vol:.3, quand:.8 }); },
+  tic:() => S.frappe('clic', { vol:.35, force:.8 }),
 };
+// le stade : les tribunes murmurent, se taisent quand on vise, montent pendant que le ballon vole ; et le vent du jour
+const tribunes = S.boucle('public'), air = S.boucle('vent'), averse = S.boucle('frottement');
+function ambiance(){ if(P.mode === 'tempete') averse.regler({ vol:.05, f:2300, t:.6 }); const v = Math.hypot(...(P.vent || [0, 0])); tribunes.regler({ vol:P.phase === 'vol' && !P.res ? .5 : P.joie > 0 ? .6 : .26, f:P.phase === 'vol' && !P.res ? 520 : 400, t:.35 }); air.regler({ vol:.05 + Math.min(.28, v * .03), f:330 + v * 22, t:.6 }); }
 
 /* ---------- Les jeux ---------- */
 // chrono : partie en secondes ; coups : nombre de coups ; sinon, le premier raté arrête la partie
@@ -51,6 +42,8 @@ const MODES = {
   pleincentre:{ nom:'Plein centre', ico:'🎯', coups:10, desc:'10 coups : plus le ballon passe près du milieu, plus il rapporte (jusqu\'à 10)' },
   tempete:{ nom:'Tempête', ico:'🌪️', chrono:60, desc:'60 secondes dans un vent très fort qui change à chaque coup' },
 };
+// le moment de la journée de chaque jeu (celui du défi change tous les jours)
+const MOMENTS = { chrono:'jour', distance:'soir', mortsubite:'nuit', pleincentre:'matin', tempete:'orage' }, jourN = () => { const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); };
 const unite = (m, v) => MODES[m].unite === 'm' ? `${v} m` : MODES[m].unite === 'réussies' ? `${v} réussie${v > 1 ? 's' : ''}` : `${v} point${v > 1 ? 's' : ''}`;
 
 /* ---------- La partie ---------- */
@@ -66,7 +59,7 @@ function lancer(mode){
   P = { mode, M, R:alea(seed * 13 + 7), temps:M.chrono || 0, score:0, reussies:0, tentees:0, serie:0, meilleureSerie:0, plusLongue:0, coups:[], phase:'axe', t:0,
     dernier:performance.now(), pause:false, fin:false, joie:0, clavier:false, record:(mode === 'chrono' || mode === 'defi' ? null : (rec[mode] || {}).meilleur) || 0 };
   $('hud').hidden = false;
-  S3.montrerCible(mode === 'pleincentre');
+  S3.moment(MOMENTS[mode] || ['jour', 'soir', 'nuit', 'matin'][jourN() % 4]); S3.montrerCible(mode === 'pleincentre');
   audio(); sons.sifflet();
   nouveauCoup();
   annoncer(M.nom, 'Glisse le doigt vers le haut, dans la direction du coup', 2);
@@ -129,6 +122,7 @@ function voler(dt){
       f.p[1] = .12;
       if(!P.res){ resultat(false, 'Trop court'); }
       // il rebondit un peu, puis s'arrête
+      if(f.v[1] < -1.2) sons.sol(clamp(-f.v[1] / 12, 0, 1));
       f.v[1] = Math.abs(f.v[1]) * .35; f.v[0] *= .6; f.v[2] *= .6;
     }
   }
@@ -171,9 +165,9 @@ function boucle(now){
   raf = requestAnimationFrame(boucle);
 }
 function maj(dt){
-  P.t += dt;
+  P.t += dt; ambiance();
   // le chrono tourne tout le temps (le coup en l'air finit quand même)
-  if(P.M.chrono && P.temps > 0){ P.temps = Math.max(0, P.temps - dt); if(P.temps <= 0){ sons.sifflet(); if(P.phase === 'axe'){ finir(); return; } } }
+  if(P.M.chrono && P.temps > 0){ const s0 = Math.ceil(P.temps); P.temps = Math.max(0, P.temps - dt); if(P.temps < 5 && Math.ceil(P.temps) !== s0 && P.temps > 0) sons.tic(); if(P.temps <= 0){ sons.sifflet(); if(P.phase === 'axe'){ finir(); return; } } }
   if(P.phase === 'axe' && (clavier.gauche || clavier.droite)){
     // au clavier : les flèches tournent l'axe (montré par les pointillés)
     P.clavier = true; P.axe = clamp(P.axe + (clavier.droite - clavier.gauche) * dt * .35, P.axeVrai - ANGLE_MAX, P.axeVrai + ANGLE_MAX);
@@ -223,7 +217,7 @@ function dessiner(dt){
   g.fillStyle = '#1D2A20'; g.textAlign = 'left'; g.font = '800 15px "Bricolage Grotesque", sans-serif'; g.fillText(`vent ${virg(P.ventF)} m/s`, cx - 36, y0 + 24);
   g.font = '600 12px "Bricolage Grotesque", sans-serif'; g.fillStyle = '#5C6E60';
   g.fillText(`${Math.round(Math.hypot(P.x0, P.z0))} m · ${P.x0 ? `${Math.abs(P.x0)} m ${P.x0 < 0 ? 'à gauche' : 'à droite'}` : 'en face'}`, cx - 36, y0 + 42);
-  if(P.phase === 'axe' && !geste && P.tentees < 2){
+  if(P.phase === 'axe' && !geste && P.tentees < 2 && annonceT <= 0){
     g.textAlign = 'center'; g.font = '800 14px "Bricolage Grotesque", sans-serif';
     texteFond('glisse vers le haut, dans la direction du coup', W / 2, Hh * .58);
     texteFond('plus ton doigt va vite, plus le coup est fort', W / 2, Hh * .58 + 34);
@@ -245,6 +239,7 @@ function majHud(){
     : m === 'mortsubite' ? [['Réussies', P.reussies], ['Distance', `${d} m`], ['Record', rec || '—']]
     : m === 'pleincentre' ? [['Points', P.score], ['Coup', `${Math.min(P.tentees + (P.phase === 'axe' ? 1 : 0), 10)}/10`], ['Réussies', `${P.reussies}/${P.tentees}`], ['Record', rec || '—']]
     : [['Score', P.score], ['Temps', Math.ceil(P.temps) + ' s', P.temps < 10], ['Réussies', `${P.reussies}/${P.tentees}`], ['Série', P.serie]];
+  if(S3 && S3.ok) S3.tableau(B[0][0], B[0][1]);
   for(let i = 0; i < 4; i++){
     const b = B[i]; $('h' + i).hidden = !b; if(!b) continue;
     $('l' + i).textContent = b[0]; $('v' + i).textContent = b[1]; $('v' + i).classList.toggle('urgent', !!b[2]);
@@ -312,7 +307,7 @@ addEventListener('keyup', e => {
 /* ---------- La fin, les records ---------- */
 function finir(){
   if(!P || P.fin) return;
-  P.fin = true; P.phase = 'fin';
+  P.fin = true; P.phase = 'fin'; setTimeout(sons.fin, 250);
   const m = P.mode, rec = lire('rugby-records', {}), r = rec.chrono = rec.chrono || { meilleur:0, parties:0, reussies:0, tentees:0, serie:0, plusLongue:0 };
   let recTxt = '';
   if(m === 'defi'){
@@ -354,7 +349,7 @@ function menu(){
   $('recTxt').textContent = r.tentees ? `${r.reussies} transformations réussies sur ${r.tentees} · meilleure série ${r.serie || 0} · plus longue ${r.plusLongue || 0} m` : '';
   $('bSon').textContent = son ? '🔊' : '🔇';
   $('eMenu').hidden = false;
-  if(S3 && S3.init($('cv3d'))){ S3.taille(W, Hh); S3.placer(-8, 30, Math.atan2(8, 30)); S3.montrerAxe(false); S3.montrerCible(false); S3.regarder([-12, 2.5, 38], [0, 3, 0]); S3.rendu(0, [3, 1]); }
+  if(S3 && S3.init($('cv3d'))){ S3.moment('jour'); S3.taille(W, Hh); S3.placer(-8, 30, Math.atan2(8, 30)); S3.montrerAxe(false); S3.montrerCible(false); S3.regarder([-12, 2.5, 38], [0, 3, 0]); S3.rendu(0, [3, 1]); }
 }
 $('eMenu').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if(b) lancer(b.dataset.mode); });
 $('bSon').onclick = () => { son = !son; ecrire('rugby-son', son); $('bSon').textContent = son ? '🔊' : '🔇'; if(son) audio(); };

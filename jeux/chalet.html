@@ -7,9 +7,9 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Altitude Arcade">
-<link rel="manifest" href="../manifest.webmanifest?v=252">
+<link rel="manifest" href="../manifest.webmanifest?v=259">
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
-<link rel="icon" type="image/png" sizes="192x192" href="../icons/altitude-192.png?v=252">
+<link rel="icon" type="image/png" sizes="192x192" href="../icons/altitude-192.png?v=259">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
@@ -69,19 +69,24 @@ button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; 
 #eCarte[hidden]{ display:none; }
 .carteHaut{ position:relative; z-index:5; display:flex; align-items:center; gap:8px; padding:calc(var(--barre-statut) + 6px) 12px 8px; background:linear-gradient(180deg, rgba(20,30,70,.55), rgba(20,30,70,0)); color:#fff; }
 .carteHaut a, .carteHaut button{ text-decoration:none; color:var(--encre); }
-.titreJeu{ flex:1; min-width:0; white-space:nowrap; font-family:"Bebas Neue", sans-serif; font-size:1.6rem; letter-spacing:.05em; text-shadow:0 2px 0 rgba(0,0,0,.3); line-height:1; }
+.sombre .niveau, .sombre .pts{ color:#fff; text-shadow:0 2px 4px rgba(0,0,0,.45); } .sombre .niveau small{ color:rgba(255,255,255,.85); }
+@media (max-width:480px){ .carteHaut{ flex-wrap:wrap; } .carteHaut .reserve{ order:9; flex-basis:100%; justify-content:center; } }
+.titreJeu{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:"Bebas Neue", sans-serif; font-size:1.6rem; letter-spacing:.05em; text-shadow:0 2px 0 rgba(0,0,0,.3); line-height:1; }
 .titreJeu small{ display:block; font-family:"Bricolage Grotesque", sans-serif; font-size:.7rem; letter-spacing:.06em; font-weight:800; opacity:.9; }
 .reserve{ display:flex; gap:6px; align-items:center; background:rgba(255,255,255,.88); color:var(--encre); border-radius:16px; padding:4px 10px; font-weight:800; font-size:.85rem; box-shadow:0 2px 0 rgba(100,120,160,.6); }
 .defile{ position:relative; flex:1; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; }
-.monde{ position:relative; min-height:960px; }
+.monde{ position:relative; min-height:960px; overflow:hidden; }
+.monde .paysage{ position:absolute; inset:0; width:100%; height:100%; }
+.monde::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:70px; background:linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.55)); pointer-events:none; }
 .monde h2{ position:absolute; left:50%; top:14px; transform:translateX(-50%); margin:0; background:rgba(255,255,255,.9); border-radius:18px; padding:6px 18px; font-family:"Bebas Neue", sans-serif; font-weight:400; font-size:1.5rem; letter-spacing:.05em; white-space:nowrap; box-shadow:0 3px 0 rgba(100,120,160,.5); z-index:2; }
 .monde svg.chemin{ position:absolute; inset:0; width:100%; height:100%; }
-.noeud{ position:absolute; width:60px; height:60px; margin:-30px 0 0 -30px; border-radius:50%; font-family:"Bebas Neue", sans-serif; font-size:1.7rem; color:#fff; text-shadow:0 2px 0 rgba(0,0,0,.25); background:linear-gradient(180deg, #FF8DB5, var(--rose2)); box-shadow:0 4px 0 #A8154A, 0 8px 14px rgba(80,0,40,.3); z-index:2; }
+.noeud{ position:absolute; width:62px; height:62px; margin:-31px 0 0 -31px; border-radius:50%; font-family:"Bebas Neue", sans-serif; font-size:1.75rem; color:#fff; text-shadow:0 2px 0 rgba(0,0,0,.25); background:radial-gradient(circle at 36% 24%, #FFD0E0 0, #FF7AA8 34%, var(--rose2) 100%); box-shadow:inset 0 0 0 4px rgba(255,255,255,.55), 0 5px 0 #A8154A, 0 10px 14px rgba(80,0,40,.35); z-index:2; }
+.noeud::before{ content:""; position:absolute; left:20%; right:20%; top:9%; height:30%; border-radius:50%; background:linear-gradient(rgba(255,255,255,.75), rgba(255,255,255,.05)); pointer-events:none; }
 .noeud:active{ transform:translateY(2px); }
-.noeud.fait{ background:linear-gradient(180deg, #7DE8AE, #1FA866); box-shadow:0 4px 0 #0F7040, 0 8px 14px rgba(0,60,30,.3); }
-.noeud.ici{ background:linear-gradient(180deg, #FFE27A, #FFA000); box-shadow:0 4px 0 #B36B00, 0 0 0 5px rgba(255,255,255,.8), 0 8px 18px rgba(80,40,0,.35); animation:saute 1.1s infinite; }
+.noeud.fait{ background:radial-gradient(circle at 36% 24%, #D2FFE4 0, #5FDF9A 34%, #1FA866 100%); box-shadow:inset 0 0 0 4px rgba(255,255,255,.55), 0 5px 0 #0F7040, 0 8px 14px rgba(0,60,30,.3); }
+.noeud.ici{ background:radial-gradient(circle at 36% 24%, #FFF6CF 0, #FFD04A 34%, #FFA000 100%); box-shadow:0 5px 0 #B36B00, 0 0 0 5px rgba(255,255,255,.8), 0 8px 18px rgba(80,40,0,.35); animation:saute 1.1s infinite; }
 @keyframes saute{ 50%{ transform:translateY(-6px); } }
-.noeud.clos{ background:linear-gradient(180deg, #C9D2E3, #9AA7C0); box-shadow:0 4px 0 #6E7B96; font-size:1.2rem; }
+.noeud.clos{ background:radial-gradient(circle at 36% 24%, #F2F5FB 0, #C0CADD 40%, #94A2BD 100%); box-shadow:inset 0 0 0 4px rgba(255,255,255,.4), 0 5px 0 #6E7B96; font-size:1.2rem; }
 .noeud .etoiles{ position:absolute; left:50%; bottom:-14px; transform:translateX(-50%); font-size:.8rem; letter-spacing:-1px; white-space:nowrap; text-shadow:0 1px 0 rgba(0,0,0,.25); font-family:system-ui; }
 .deco{ position:absolute; font-size:2.2rem; opacity:.9; z-index:1; pointer-events:none; filter:drop-shadow(0 2px 2px rgba(0,0,0,.2)); }
 /* ---------- fenêtres ---------- */
@@ -169,14 +174,16 @@ button{ font:inherit; color:inherit; cursor:pointer; touch-action:manipulation; 
   <button class="gros" id="bRegleOk">J'ai compris</button>
 </div></div>
 
-<script src="chalet/moteur.js?v=252"></script>
-<script src="chalet/niveaux.js?v=252"></script>
-<script src="chalet/dessin.js?v=252"></script>
-<script src="chalet/jeu.js?v=252"></script>
-<script src="clavier.js?v=252"></script>
+<script src="commun/sons.js?v=259"></script>
+<script src="chalet/moteur.js?v=259"></script>
+<script src="chalet/niveaux.js?v=259"></script>
+<script src="chalet/dessin.js?v=259"></script>
+<script src="chalet/paysages.js?v=259"></script>
+<script src="chalet/jeu.js?v=259"></script>
+<script src="clavier.js?v=259"></script>
 <script>AltClavier.init({"largeur": 300, "titre": "Chalet Crush : les touches", "touches": [["← → ↑ ↓", "Choisir une pièce"], ["Espace", "Prendre, puis une flèche pour échanger"], ["1", "Marteau"], ["2", "Éclair"], ["3", "Mélange"], ["Échap", "Pause"]], "pause":() => { try{ window.Chalet && window.Chalet.pause(); }catch(e){} }});</script>
-<script src="sauvegarde.js?v=252"></script>
-<script src="compte.js?v=252"></script>
-<script src="classement-jeu.js?v=252"></script>
+<script src="sauvegarde.js?v=259"></script>
+<script src="compte.js?v=259"></script>
+<script src="classement-jeu.js?v=259"></script>
 </body>
 </html>

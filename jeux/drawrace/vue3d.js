@@ -160,6 +160,8 @@ window.DRAWRACE_3D = (() => {
       const d = new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]);
       DEGRADE = new T3.DataTexture(d, 3, 1, T3.RGBAFormat); DEGRADE.minFilter = DEGRADE.magFilter = T3.NearestFilter; DEGRADE.needsUpdate = true;
       CONTOUR = new T3.MeshBasicMaterial({ color:0x15121F, side:T3.BackSide });
+      // les ombres du décor : calculées une seule fois par circuit (rien ne bouge, sauf les voitures, qui ont leur ombre à elles)
+      R.shadowMap.enabled = true; R.shadowMap.type = T3.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
       cam = new T3.PerspectiveCamera(30, 1, .3, 900);
       ok = true;
     }catch(e){ ok = false; }
@@ -168,6 +170,19 @@ window.DRAWRACE_3D = (() => {
   function taille(w, h){ if(!ok) return; cw = Math.max(2, w); ch = Math.max(2, h); R.setSize(cw, ch, false); cam.aspect = cw / ch; cam.updateProjectionMatrix(); }
 
   /* ---------- Le monde : le sol, la piste, le décor ---------- */
+  // deux textures neutres (elles multiplient les couleurs) : des touffes et des brins pour le sol, du grain, des fissures et des reprises pour le goudron
+  let TEXTURES = null;
+  function textures(){
+    if(TEXTURES) return TEXTURES; const rn = alea('texture'), faire = f => { const c = document.createElement('canvas'); c.width = c.height = 512; f(c.getContext('2d')); const t = new T3.CanvasTexture(c); t.wrapS = t.wrapT = T3.RepeatWrapping; t.anisotropy = Math.min(4, R.capabilities.getMaxAnisotropy()); return t; };
+    const tour = (g, x, y, f) => { for(const dx of [-512, 0, 512]) for(const dy of [-512, 0, 512]) if(x + dx > -90 && x + dx < 602 && y + dy > -90 && y + dy < 602){ g.save(); g.translate(x + dx, y + dy); f(); g.restore(); } };
+    TEXTURES = { sol:faire(g => { g.fillStyle = '#EDEDED'; g.fillRect(0, 0, 512, 512); for(let k = 0; k < 60; k++){ const q = 24 + rn() * 60, d = rn() < .5; tour(g, rn() * 512, rn() * 512, () => { const h = g.createRadialGradient(0, 0, 0, 0, 0, q); h.addColorStop(0, d ? 'rgba(255,255,255,.5)' : 'rgba(150,150,150,.2)'); h.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = h; g.fillRect(-q, -q, q * 2, q * 2); }); } g.lineCap = 'round'; for(let k = 0; k < 1500; k++){ const c = rn() < .55, a = -1.57 + (rn() - .5) * 1.1, l = 5 + rn() * 9; tour(g, rn() * 512, rn() * 512, () => { g.strokeStyle = c ? 'rgba(70,80,60,.2)' : 'rgba(255,255,255,.75)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(Math.cos(a) * l * .3, Math.sin(a) * l * .7, Math.cos(a) * l, Math.sin(a) * l); g.stroke(); }); } }),
+      bitume:faire(g => { g.fillStyle = '#F4F4F4'; g.fillRect(0, 0, 512, 512); const I = g.getImageData(0, 0, 512, 512), D = I.data; for(let k = 0; k < D.length; k += 4){ const v = (rn() - .5) * 52 + (rn() > .985 ? 26 : 0); D[k] += v; D[k + 1] += v; D[k + 2] += v; } g.putImageData(I, 0, 0); for(let k = 0; k < 16; k++){ const q = 30 + rn() * 60; tour(g, rn() * 512, rn() * 512, () => { const h = g.createRadialGradient(0, 0, 0, 0, 0, q); h.addColorStop(0, 'rgba(60,60,70,.16)'); h.addColorStop(1, 'rgba(60,60,70,0)'); g.fillStyle = h; g.fillRect(-q, -q, q * 2, q * 2); }); } g.strokeStyle = 'rgba(40,40,48,.4)'; g.lineWidth = 1.4; for(let k = 0; k < 9; k++){ const P = [[0, 0]]; let a = rn() * 6.28; for(let i = 0; i < 7; i++){ a += (rn() - .5) * 1.1; const [x, y] = P[P.length - 1]; P.push([x + Math.cos(a) * 11, y + Math.sin(a) * 11]); } tour(g, rn() * 512, rn() * 512, () => { g.beginPath(); P.forEach(([x, y]) => g.lineTo(x, y)); g.stroke(); }); } }) };
+    // sous le diorama : une mer de nuages
+    TEXTURES.nuees = faire(g => { g.fillStyle = '#8FB8DE'; g.fillRect(0, 0, 512, 512); for(let k = 0; k < 190; k++){ const q = 12 + rn() * 34, y = rn() * 512; tour(g, rn() * 512, y, () => { const h = g.createRadialGradient(-q * .2, -q * .25, 0, 0, 0, q); h.addColorStop(0, 'rgba(255,255,255,.75)'); h.addColorStop(.6, 'rgba(236,244,253,.4)'); h.addColorStop(1, 'rgba(220,234,250,0)'); g.fillStyle = h; g.fillRect(-q, -q, q * 2, q * 2); }); } }); TEXTURES.nuees.repeat.set(3, 3);
+    TEXTURES.sol.repeat.set(9, 5.4); return TEXTURES;
+  }
+  // donne à une bande de piste ses coordonnées de texture (d'après sa place sur le sol)
+  const plaquer = (g, k) => { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for(let i = 0; i < p.count; i++){ uv[i * 2] = p.getX(i) * k; uv[i * 2 + 1] = p.getZ(i) * k; } g.setAttribute('uv', new T3.BufferAttribute(uv, 2)); return g; };
   const SOL3D = { parc:0x8CCB5A, campagne:0xA2CE5C, collines:0xBDB45E, foret:0x6DB35A, sapins:0x66A862, desert:0xD9B66A, dunes:0xD8BB78, ville:0x8E947F, nuit:0x2C3758, japon:0x92D26C, fleuve:0x88C95F, lac:0x8ECC63, mer:0xD6C792, montagne:0x7DAF6E, prairie:0xC9B85C, neige:0xDCE6F5, savane:0xCBA55A };
   function ruban(pts, nor, o0, o1, y, couleur, n){          // une bande le long de la piste (de o0 à o1 de chaque côté de la ligne centrale)
     const pos = [], col = [], idx = [], c = new T3.Color();
@@ -190,10 +205,10 @@ window.DRAWRACE_3D = (() => {
     const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T3.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
     return g;
   }
-  const meshV = (g, o = {}) => new T3.Mesh(g, toon(Object.assign({ vertexColors:true, side:T3.DoubleSide }, o)));
+  const meshV = (g, o = {}) => { const b = o === 'bitume'; if(b) plaquer(g, .055); const m = new T3.Mesh(g, toon(Object.assign({ vertexColors:true, side:T3.DoubleSide }, b ? { map:textures().bitume } : o))); m.receiveShadow = true; return m; };
   function charger(D){
     if(!ok) return;
-    if(scene){ scene.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }
+    if(scene){ scene.traverse(o => { if(o.geometry) o.geometry.dispose(); }); if(anim && anim.soleil) anim.soleil.dispose(); }      // (la carte des ombres aussi)
     scene = new T3.Scene(); monde = D; { let sx = 0, sz = 0; for(const q of D.pts){ sx += q[0]; sz += q[1]; } D.cx = W / 2; D.cz = H + 9; }       // la caméra fixe : sur le bord du diorama (au milieu du côté sud), pas au milieu du circuit voitures = new Map(); tags.forEach(t => t.remove()); tags = new Map(); cam0.init = true;
     anim = { drapeaux:[], nuages:[], roues:[], bateaux:[], foule:null, eau:null, lampes:[], feux:[], pluie:null, particules:null, vibre:[] };
     const nuit = !!D.nuit, n = D.pts.length;
@@ -203,21 +218,22 @@ window.DRAWRACE_3D = (() => {
       for(let i = 0; i < p.count; i++){ tmp.copy(bas).lerp(haut, clamp(p.getY(i) / 260, 0, 1)); c.push(tmp.r, tmp.g, tmp.b); } dome.geometry.setAttribute('color', new T3.Float32BufferAttribute(c, 3)); }
     scene.add(dome); anim.dome = dome;
     scene.fog = new T3.Fog(nuit ? 0x1B2448 : 0xCBE6FF, 140, 420); anim.fog = scene.fog;
-    anim.hemi = new T3.HemisphereLight(nuit ? 0x8FA2E0 : 0xFFFFFF, nuit ? 0x1C2240 : 0xA89C70, nuit ? .55 : .8); scene.add(anim.hemi);
-    anim.soleil = new T3.DirectionalLight(nuit ? 0x9FB4FF : 0xFFF2D6, nuit ? .35 : .85); anim.soleil.position.set(-60, 120, 40); scene.add(anim.soleil);
+    anim.hemi = new T3.HemisphereLight(nuit ? 0x8FA2E0 : 0xFFFFFF, nuit ? 0x1C2240 : 0xA89C70, nuit ? .55 : .52); scene.add(anim.hemi);
+    anim.soleil = new T3.DirectionalLight(nuit ? 0x9FB4FF : 0xFFF2D6, nuit ? .35 : .68); anim.soleil.position.set(W / 2 - 70, 120, H / 2 + 46); anim.soleil.target.position.set(W / 2, 0, H / 2); scene.add(anim.soleil, anim.soleil.target);
+    anim.soleil.castShadow = true; { const o = anim.soleil.shadow; o.mapSize.set(2048, 2048); const c = o.camera; c.left = -W * .56; c.right = W * .56; c.top = H * .62; c.bottom = -H * .62; c.near = 20; c.far = 260; o.bias = -.0012; o.normalBias = .12; o.radius = 2; }
     // le diorama : un bloc de terrain posé sur un socle
     const sol = SOL3D[D.decor] || 0x8CCB5A, plan = new T3.PlaneGeometry(W, H, 50, 30); plan.rotateX(-Math.PI / 2); plan.translate(W / 2, 0, H / 2);
     { const p = plan.attributes.position, c = [], base = new T3.Color(sol), t = new T3.Color(), hs = {}; base.getHSL(hs); base.setHSL(hs.h, hs.s * .66, hs.l * .97); for(let i = 0; i < p.count; i++){ const x = p.getX(i), z = p.getZ(i), v = Math.sin(x * .21) * Math.sin(z * .17) + Math.sin(x * .07 + z * .09) * .8; t.copy(base).offsetHSL(0, 0, v * .018); c.push(t.r, t.g, t.b); } plan.setAttribute('color', new T3.Float32BufferAttribute(c, 3)); }
-    anim.sol = new T3.Mesh(plan, toon({ vertexColors:true })); scene.add(anim.sol);
+    anim.sol = new T3.Mesh(plan, toon({ vertexColors:true, map:textures().sol })); scene.add(anim.sol);
     const cote = new T3.Mesh(new T3.BoxGeometry(W + 1.6, 7, H + 1.6), toon({ color:nu(sol, -.45) })); cote.position.set(W / 2, -3.58, H / 2); scene.add(cote);
     const strate = new T3.Mesh(new T3.BoxGeometry(W + 2.2, 2.2, H + 2.2), toon({ color:0x6B4A2E })); strate.position.set(W / 2, -2.1, H / 2); scene.add(strate);
-    const socle = new T3.Mesh(new T3.CylinderGeometry(300, 300, 4, 40), new T3.MeshBasicMaterial({ color:nuit ? 0x1A2344 : 0x9DB9D4 })); socle.position.set(W / 2, -10, H / 2); scene.add(socle);
+    const socle = new T3.Mesh(new T3.CylinderGeometry(300, 300, 4, 40), new T3.MeshBasicMaterial({ color:nuit ? 0x2C3A6E : 0xFFFFFF, map:textures().nuees })); socle.position.set(W / 2, -10, H / 2); scene.add(socle);
     // la piste : bord foncé, revêtement (par sol au rallye), marquages
     const nor = D.nor, pts = D.pts;
     scene.add(meshV(ruban(pts, nor, -(80 + 12) / 2, (80 + 12) / 2, .03, D.rallye ? (i => D.solBord[i]) : 0x232328, n)));
     const bit = new T3.Color(D.bitume || 0x77757A);
-    scene.add(meshV(ruban(pts, nor, -40, 40, .045, D.rallye ? (i => D.solCoul[i]) : (i => { const t = bit.clone(); t.offsetHSL(0, 0, Math.sin(i * .45) * .006); return t; }), n)));
-    if(D.rallye){ for(const d of [-15, 15]) scene.add(meshV(ruban(pts, nor, d - 4.5, d + 4.5, .05, i => D.solOrn[i], n))); }
+    scene.add(meshV(ruban(pts, nor, -40, 40, .045, D.rallye ? (i => D.solCoul[i]) : (i => { const t = bit.clone(); t.offsetHSL(0, 0, Math.sin(i * .45) * .006); return t; }), n), 'bitume'));
+    if(D.rallye){ for(const d of [-15, 15]) scene.add(meshV(ruban(pts, nor, d - 4.5, d + 4.5, .05, i => D.solOrn[i], n), 'bitume')); }
     else { for(const d of [-37, 37]) scene.add(meshV(ruban(pts, nor, d - .7, d + .7, .055, 0xF2F2F2, n))); }
     if(!D.rallye){ const dash = []; for(let i = 0; i < n; i += 5) dash.push(bandeSeg(pts, nor, i, Math.min(i + 2, n), -1, 1, .056, 0xF2F2F2, n)); const gg = new T3.BufferGeometry(); const parts = dash; // fusion simple
       const pos = [], col = [], idx = []; let off = 0; for(const g of parts){ const p = g.attributes.position.array, c = g.attributes.color.array, ix = g.index.array; for(let i = 0; i < p.length; i++){ pos.push(p[i]); col.push(c[i]); } for(const k of ix) idx.push(k + off); off += p.length / 3; }
@@ -258,7 +274,8 @@ window.DRAWRACE_3D = (() => {
     for(const ch of D.champs){ pieces.push({ f:'boite', d:[ch.w * S, .12, ch.h * S], p:[ch.x * S, .06, ch.y * S], r:[0, -ch.rot, 0], c:ch.col }); for(let l = -ch.w / 2 + 5; l < ch.w / 2 - 2; l += 7) pieces.push({ f:'boite', d:[.25, .16, (ch.h - 4) * S], p:[ch.x * S + Math.cos(ch.rot) * l * S, .08, ch.y * S + Math.sin(ch.rot) * l * S], r:[0, -ch.rot, 0], c:nu(ch.col, -.18) }); }
     // les tribunes, les stands, les lampadaires, l'arche de départ, les barrières
     construireTribunes(D, pieces, rnd); construireLampes(D, pieces); construireDepart(D, pieces);
-    if(pieces.length){ const g1 = fusion(pieces, 0, .62), g2 = fusion(pieces, .09); scene.add(new T3.Mesh(g1, toon({ vertexColors:true })), new T3.Mesh(g2, CONTOUR)); }
+    if(pieces.length){ const g1 = fusion(pieces, 0, .62), g2 = fusion(pieces, .09), corps = new T3.Mesh(g1, toon({ vertexColors:true })); corps.castShadow = corps.receiveShadow = true; scene.add(corps, new T3.Mesh(g2, CONTOUR)); }
+    anim.sol.receiveShadow = true; if(anim.eau) anim.eau.receiveShadow = true; R.shadowMap.needsUpdate = true;
     // les nuages
     for(let k = 0; k < 9 && !nuit; k++){ const nug = objet([0, 1, 2].map(j => ({ f:'boule', d:[5 + rnd() * 4, 1], p:[(j - 1) * 6, rnd() * 2, rnd() * 3], s:[1.3, .7, 1], c:0xFFFFFF })), .1, toon({ vertexColors:true, fog:false })); nug.position.set(rnd() * W, 48 + rnd() * 25, rnd() * H); scene.add(nug); anim.nuages.push({ g:nug, v:1.2 + rnd() * 1.5 }); }
     // les particules (fumée, poussière) et la pluie
@@ -384,8 +401,8 @@ window.DRAWRACE_3D = (() => {
     const w = E.w || 0, nuit = monde && monde.nuit;
     if(anim.dome) anim.dome.material.color.setRGB(1 - w * .35, 1 - w * .33, 1 - w * .25);
     if(anim.fog){ anim.fog.color.setHex(nuit ? 0x1B2448 : 0xCBE6FF).lerp(new T3.Color(0x8794A8), w * .8); anim.fog.near = lerp(140, 25, w); anim.fog.far = lerp(420, 190, w); if(!nuit) scene.background = null; }
-    if(anim.hemi) anim.hemi.intensity = (nuit ? .55 : .8) * (1 - w * .25);
-    if(anim.soleil) anim.soleil.intensity = (nuit ? .35 : .85) * (1 - w * .5);
+    if(anim.hemi) anim.hemi.intensity = (nuit ? .55 : .52) * (1 - w * .25);
+    if(anim.soleil) anim.soleil.intensity = (nuit ? .35 : .68) * (1 - w * .5);
     if(anim.sol) anim.sol.material.color.setRGB(1 - w * .18, 1 - w * .16, 1 - w * .1);
   }
   function majPluie(dt, cx, cz){

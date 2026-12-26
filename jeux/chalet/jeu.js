@@ -21,31 +21,24 @@ function cadeauxDus(){ const out = []; while(PR.cadeaux < Math.floor(totalEtoile
 const prochainCadeau = () => 5 - totalEtoiles() % 5;
 
 /* ---------- Les sons (fabriqués à la volée) ---------- */
-let AC = null;
-function audio(){ if(!AC){ try{ AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} } if(AC && AC.state === 'suspended') AC.resume(); }
-let nBip = 0, tBip = 0;      // pas trop de sons à la fois (la fin de partie et les chaînes en lancent beaucoup)
-function bip(f, d, type = 'sine', vol = .12, glisse = 0, delai = 0){
-  if(!PR.son || !AC) return; const now = performance.now(); if(now - tBip > 200){ tBip = now; nBip = 0; } if(++nBip > 40) return; const t = AC.currentTime + delai, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
-  if(glisse) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + glisse), t + d);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .03);
-}
-let nBruit = 0, tBruit = 0;
-function bruit(d = .35, vol = .16){
-  if(!PR.son || !AC) return; const now = performance.now(); if(now - tBruit > 250){ tBruit = now; nBruit = 0; } if(++nBruit > 4) return; const n = Math.floor(AC.sampleRate * d), b = AC.createBuffer(1, n, AC.sampleRate), c = b.getChannelData(0); for(let i = 0; i < n; i++) c[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
-  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = vol; s.buffer = b; s.connect(f); f.connect(g); g.connect(AC.destination); s.start();
-}
+const S = AltSons.creer({ actif:() => PR.son, espace:'salle', volume:.9 }), audio = () => S.reveil();
 const GAMME = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 const SON = {
-  pop:k => { const n = GAMME[Math.min(k, GAMME.length - 1)]; bip(440 * Math.pow(2, n / 12), .16, 'triangle', .14, 80); bip(660 * Math.pow(2, n / 12), .1, 'sine', .05, 0, .03); },
-  swap:() => bip(330, .08, 'sine', .08, 140), refus:() => bip(180, .2, 'square', .05, -70),
-  special:() => [0, 1, 2, 3].forEach(i => bip(520 * Math.pow(2, [0, 4, 7, 12][i] / 12), .22, 'sine', .1, 0, i * .05)),
-  boom:() => { bruit(.4, .2); bip(110, .35, 'sawtooth', .09, -60); },
-  rayon:() => { bruit(.25, .1); bip(260, .32, 'sawtooth', .07, 1100); bip(520, .25, 'triangle', .06, 700, .04); },
-  explosion:() => { bruit(.55, .26); bip(90, .5, 'sawtooth', .12, -50); bip(180, .3, 'square', .05, -120, .02); },
-  creation:() => [0, 7, 12, 19].forEach((n, i) => bip(660 * Math.pow(2, n / 12), .25, 'triangle', .09, 0, i * .035)), eclair:() => { bruit(.3, .12); bip(1200, .25, 'sawtooth', .06, -900); },
-  gagne:() => [0, 4, 7, 12, 16, 19].forEach((n, i) => bip(523 * Math.pow(2, n / 12), .35, 'triangle', .13, 0, i * .11)),
-  perdu:() => [7, 5, 2, 0].forEach((n, i) => bip(330 * Math.pow(2, n / 12), .3, 'triangle', .1, 0, i * .16)),
-  etoile:i => bip(700 * Math.pow(2, i * 4 / 12), .4, 'sine', .14), clic:() => bip(600, .06, 'sine', .08),
+  // les bonbons éclatent : une goutte de marimba par bonbon, plus aiguë à chaque réaction en chaîne
+  pop:k => { const n = GAMME[Math.min(k, GAMME.length - 1)], f = S.demi(523.25, n); for(let i = 0; i < 3; i++) S.note(f * [1, 1.26, 1.5][i], { i:'marimba', d:.3, vol:.32 - i * .05, quand:i * .042, pan:(i - 1) * .35, glisse:40 }); S.frappe('plastique', { vol:.16, h:1.5 + k * .05, force:.7 }); S.souffle({ d:.07, f1:1300, f2:3000, vol:.1, a:.01, echo:.1 }); if(k > 2) S.scintille({ f:f * 2, n:3 + Math.min(k, 6), vol:.05, quand:.1 }); },
+  swap:() => { S.souffle({ d:.14, f1:900, f2:2100, vol:.1, a:.04 }); S.frappe('bois', { vol:.2, h:1.7, force:.5, quand:.09 }); },
+  refus:() => { S.frappe('bois', { vol:.32, h:.75, force:.4 }); S.frappe('bois', { vol:.24, h:.66, force:.4, quand:.1 }); },
+  special:() => { S.suite([523.25, 659.25, 784, 1046.5], { i:'vibra', d:.6, vol:.26, pas:.05, large:.6 }); S.souffle({ d:.4, f1:700, f2:4200, vol:.12, a:.15 }); },
+  boom:() => { S.frappe('planche', { vol:.6, force:.8 }); S.frappe('sourd', { vol:.6 }); S.frappe('ceramique', { vol:.35, h:.8, quand:.02 }); },
+  // la fusée d'une ligne : elle file de gauche à droite
+  rayon:() => { if(S.trop('rayon', 45)) return; S.souffle({ d:.34, f1:700, f2:5200, q:1.5, vol:.26, a:.03 }); S.note(330, { i:'puce', creneau:.12, d:.26, glisse:1250, vol:.09 }); S.frappe('verre', { vol:.16, h:S.alea(.9, 1.3), quand:.06 }); },
+  explosion:() => { if(!S.trop('explosion', 70)) S.explosion({ vol:.6, taille:.75 }); },
+  creation:() => { S.suite([659.25, 987.77, 1318.5, 1975.5], { i:'cloche', d:.55, vol:.2, pas:.038, large:.5 }); S.frappe('verre', { vol:.12, h:1.3 }); },
+  eclair:() => { if(S.trop('eclair', 60)) return; for(let i = 0; i < 6; i++) S.souffle({ d:.045, f1:S.alea(2500, 7000), q:2, a:.002, vol:.24, quand:i * S.alea(.03, .055), pan:S.alea(-.7, .7) }); S.note(1760, { i:'puce', creneau:.1, d:.3, glisse:-1300, vol:.08 }); S.note(110, { i:'basse', d:.4, vol:.3 }); },
+  gagne:() => { S.suite([523.25, 659.25, 784, 1046.5, 1318.5, 1568], { i:'cloche', d:1, vol:.26, pas:.1, large:.7, echo:.5 }); S.accord([261.63, 329.63, 392], { i:'cuivre', d:.7, vol:.13, quand:.6 }); S.applaudir({ d:2.4, vol:.2, quand:.5 }); },
+  perdu:() => S.suite([493.88, 440, 392, 329.63], { i:'vibra', d:.6, vol:.26, pas:.18 }),
+  etoile:i => { S.note(S.demi(783.99, i * 4), { i:'cloche', d:1.2, vol:.36, echo:.6 }); S.scintille({ f:S.demi(1568, i * 4), n:7, vol:.09, quand:.05 }); S.frappe('verre', { vol:.2, h:1 + i * .12 }); },
+  clic:() => S.frappe('bois', { vol:.24, h:1.6, force:.6 }),
 };
 
 /* ---------- Le fond : de la neige qui tombe ---------- */
@@ -479,7 +472,7 @@ $('aMelange').onclick = () => { audio(); melangerAide(); };
 function lancer(n){
   audio(); niveauNum = n; const niv = NV.NIVEAUX[n - 1];
   G = M.creer(niv, 1 + Math.floor(Math.random() * 1e6)); aff = { chips:[] }; synchroHud();
-  const mo = NV.MONDES[niv.monde]; $('fond').style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
+  const mo = NV.MONDES[niv.monde]; paysage(niv.monde);
   $('jMonde').textContent = mo.nom; $('jNiveau').textContent = 'Niveau ' + n; construireObjs(); synchroHud(); majAides();
   $('eCarte').hidden = true; $('eJeu').hidden = false; ['vIntro', 'vFin', 'vPause'].forEach(i => $(i).hidden = true);
   mode = null; sel = null; indice = null; pausee = false; occupe = true; bandeau(null); PR.parties++; sauver();
@@ -545,25 +538,40 @@ function basculerSon(){ PR.son = !PR.son; sauver(); $('bSonCarte').textContent =
 $('bPause').onclick = () => { audio(); pause(); }; $('bSonCarte').onclick = basculerSon;
 $('bAideCarte').onclick = () => $('vRegles').hidden = false; $('bRegleOk').onclick = () => { $('vRegles').hidden = true; ecrire('chalet-regles', true); };
 document.addEventListener('visibilitychange', () => { if(document.hidden) pause(); });
-addEventListener('resize', () => { cadrer(); tailleFond(); });
+addEventListener('resize', () => { cadrer(); tailleFond(); if(mondeVu != null){ const w = mondeVu; mondeVu = null; paysage(w); } });
+
+// le paysage du monde, derrière le plateau (peint une fois dans paysages.js)
+const PAY = window.CHALET_PAYSAGES; let mondeVu = null;
+function paysage(w){
+  const f = $('fond'), mo = NV.MONDES[w]; if(mondeVu === w) return; mondeVu = w;
+  // sur un ciel sombre, les textes du haut passent en blanc
+  const [R, V2, B] = [1, 3, 5].map(i => parseInt(mo.ciel[0].slice(i, i + 2), 16)); $('eJeu').classList.toggle('sombre', R * .3 + V2 * .59 + B * .11 < 118);
+  f.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`; f.querySelector('.paysage')?.remove();
+  try{ const c = PAY.toile(innerWidth, innerHeight, w, mo.ciel, false, devicePixelRatio || 1); c.className = 'paysage'; f.prepend(c); }catch(e){}
+}
 
 /* ---------- La carte des niveaux ---------- */
 function ouvrirCarte(){
   G = null; ['vIntro', 'vFin', 'vPause'].forEach(i => $(i).hidden = true); $('eJeu').hidden = true; $('eCarte').hidden = false; pausee = false; occupe = false;
   const cur = Math.min(NV.NIVEAUX.length, PR.maxNiveau); $('sousTitre').textContent = `Niveau ${cur} · ⭐ ${totalEtoiles()} / ${NV.NIVEAUX.length * 3} · 🎁 dans ${prochainCadeau()} ⭐`; majAides();
-  const mo = NV.MONDES[Math.floor((cur - 1) / 10)]; $('fond').style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
+  paysage(Math.floor((cur - 1) / 10));
   construireCarte(cur);
 }
+let vueCarte = null;
 function construireCarte(cur){
   const box = $('defile'); box.innerHTML = ''; let courant = null;
-  const DECO = [['🌲', '⛄', '🏡', '❄️'], ['🌲', '🌲', '🦌', '❄️'], ['🏠', '🔥', '🧀', '☕'], ['⛷️', '🎿', '🚡', '🌨️'], ['🏔️', '🧗', '🦅', '❄️'], ['💎', '🔮', '🧊', '✨'], ['🧊', '🐟', '⛸️', '❄️'], ['🌌', '✨', '🦌', '🌠'], ['🎄', '🎁', '🍷', '⭐'], ['🧀', '🐭', '🥖', '🍷'], ['🌋', '🔥', '🧊', '💨'], ['👑', '🏰', '❄️', '💙'], ['🛖', '🌲', '☕', '❄️'], ['🚡', '⛷️', '🎿', '🌨️'], ['🏔️', '🧊', '💙', '❄️'], ['🌲', '❄️', '🦉', '✨'], ['🌠', '🌙', '✨', '💫'], ['🪵', '🛖', '🔥', '🦫'], ['🐿️', '🌼', '⛰️', '🦅'], ['🦌', '🌲', '🍂', '❄️'], ['🎭', '🎪', '🎈', '🎆'], ['🍲', '🧀', '🍷', '🥖'], ['🐧', '❄️', '🐻‍❄️', '🌌'], ['🏰', '👑', '💎', '❄️']];
+  // les sections sont peintes quand elles arrivent à l'écran, et oubliées quand elles sont loin (24 grandes images, ce serait trop)
+  if(vueCarte) vueCarte.disconnect();
+  vueCarte = new IntersectionObserver(L => { for(const e of L){ const sec = e.target, w = +sec.dataset.w, a = sec.querySelector('.paysage'); if(e.isIntersecting){ if(!a) try{ const c = PAY.toile(sec.clientWidth, sec.clientHeight, w, NV.MONDES[w].ciel, true, devicePixelRatio || 1); c.className = 'paysage'; sec.prepend(c); }catch(x){} } else if(a) a.remove(); } }, { root:box, rootMargin:'900px 0px' });
   for(let w = NV.MONDES.length - 1; w >= 0; w--){
-    const mo = NV.MONDES[w], sec = document.createElement('div'); sec.className = 'monde'; sec.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
+    const mo = NV.MONDES[w], sec = document.createElement('div'); sec.className = 'monde'; sec.dataset.w = w; sec.style.background = `linear-gradient(180deg, ${mo.ciel[0]}, ${mo.ciel[1]})`;
     const h = document.createElement('h2'); h.textContent = `${mo.ico} ${mo.nom}`; sec.appendChild(h);
     const pts = []; for(let i = 0; i < 10; i++){ const n = w * 10 + i + 1; pts.push({ n, x:50 + Math.sin(i * .95 + w * 1.3) * 28, y:960 - 70 - i * 84 }); }
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'chemin'); svg.setAttribute('viewBox', '0 0 100 960'); svg.setAttribute('preserveAspectRatio', 'none');
-    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'path'); poly.setAttribute('d', pts.map((p, i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ')); poly.setAttribute('fill', 'none'); poly.setAttribute('stroke', 'rgba(255,255,255,.85)'); poly.setAttribute('stroke-width', '2.4'); poly.setAttribute('stroke-dasharray', '1.5 3'); poly.setAttribute('stroke-linecap', 'round'); poly.setAttribute('vector-effect', 'non-scaling-stroke'); poly.style.strokeWidth = '6px'; svg.appendChild(poly); sec.appendChild(svg);
-    for(let k = 0; k < 8; k++){ const d = document.createElement('div'); d.className = 'deco'; d.textContent = DECO[w][k % 4]; d.style.left = (k % 2 ? 4 + (k * 7) % 14 : 80 + (k * 5) % 14) + '%'; d.style.top = (70 + k * 105) + 'px'; d.style.fontSize = (1.6 + (k % 3) * .5) + 'rem'; sec.appendChild(d); }
+    // le chemin : une trace damée dans la neige, avec son ombre et des pointillés
+    const cour = pts.map((p, i) => { if(!i) return `M${p.x} 960 L${p.x} ${p.y}`; const a = pts[i - 1], m = (a.y + p.y) / 2; return `C${a.x} ${m} ${p.x} ${m} ${p.x} ${p.y}`; }).join(' ') + ` L${pts[9].x} 0`;
+    for(const [c, l, d, dy] of [['rgba(40,60,120,.28)', 30, '', 4], ['#FFFFFF', 28, '', 0], ['#DDE8FA', 20, '', 0], ['#FF7AA8', 4, '1 13', 0]]){ const q = document.createElementNS('http://www.w3.org/2000/svg', 'path'); q.setAttribute('d', cour); q.setAttribute('fill', 'none'); q.setAttribute('stroke', c); q.setAttribute('stroke-width', l); q.setAttribute('stroke-linecap', 'round'); q.setAttribute('vector-effect', 'non-scaling-stroke'); if(d) q.setAttribute('stroke-dasharray', d); if(dy) q.setAttribute('transform', `translate(0 ${dy})`); svg.appendChild(q); }
+    sec.appendChild(svg);
     for(const p of pts){
       const b = document.createElement('button'), st = PR.etoiles[p.n] || 0, clos = p.n > PR.maxNiveau;
       b.className = 'noeud ' + (clos ? 'clos' : p.n === cur && !(p.n in PR.etoiles) ? 'ici' : p.n in PR.etoiles ? 'fait' : 'ici'); b.style.left = p.x + '%'; b.style.top = p.y + 'px'; b.textContent = clos ? '🔒' : p.n;
@@ -571,7 +579,7 @@ function construireCarte(cur){
       if(!clos) b.onclick = () => { audio(); SON.clic(); ouvrirIntro(p.n); }; else b.onclick = () => toast('Termine les niveaux d\'avant pour débloquer celui-ci');
       if(p.n === cur) courant = b; sec.appendChild(b);
     }
-    box.appendChild(sec);
+    box.appendChild(sec); vueCarte.observe(sec);
   }
   requestAnimationFrame(() => { if(courant) box.scrollTop = Math.max(0, courant.offsetTop + courant.parentElement.offsetTop - box.clientHeight / 2); });
 }

@@ -183,39 +183,29 @@ manette.addEventListener('pointerup', lacher); manette.addEventListener('pointer
 manette.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- Le son : petits bruits façon console 8 bits, et des musiques originales ---------- */
-let son = lire('pepin-son', true), musOn = lire('pepin-musique', true), AC = null, MAITRE = null;
-function audio(){
-  if(!son && !musOn) return null;
-  try{ if(!AC){ AC = new (window.AudioContext || window.webkitAudioContext)(); MAITRE = AC.createGain(); MAITRE.gain.value = .5; MAITRE.connect(AC.destination); }
-    if(AC.state === 'suspended') AC.resume(); return AC; }catch(e){ return null; }
-}
-function note(f, d, { type = 'square', vol = .06, glisse = 0, delai = 0, dest = null } = {}){
-  const ac = audio(); if(!ac) return;
-  const t = ac.currentTime + delai, o = ac.createOscillator(), g = ac.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); if(glisse) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + glisse), t + d);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
-  o.connect(g); g.connect(dest || MAITRE); o.start(t); o.stop(t + d + .02);
-}
-function bruit(d, vol = .1){
-  const ac = audio(); if(!ac) return;
-  const n = Math.floor(ac.sampleRate * d), buf = ac.createBuffer(1, n, ac.sampleRate), x = buf.getChannelData(0);
-  for(let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / n);
-  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; g.gain.value = vol; s.connect(g); g.connect(MAITRE); s.start();
-}
+let son = lire('pepin-son', true), musOn = lire('pepin-musique', true);
+const Au = AltSons.creer({ actif:() => son || musOn, espace:'foret', volume:.9 }), audio = () => Au.reveil();
+// « bip » : une note de console (créneau) ; les chocs, eux, ont de la matière
+const bip = (f, d, o = {}) => Au.note(f, { i:'puce', creneau:.25, d, vol:.16, echo:.15, ...o }), suiteP = (l, d, pas, o = {}) => l.forEach((f, i) => bip(f, d, { ...o, quand:(o.quand || 0) + i * pas }));
 const SON = {
-  saut:() => son && note(320, .18, { glisse:420, vol:.05 }), petitSaut:() => son && note(400, .14, { glisse:300, vol:.045 }),
-  piece:() => son && (note(988, .07, { vol:.05 }), note(1319, .25, { vol:.05, delai:.07 })),
-  bump:() => son && note(110, .1, { type:'triangle', vol:.15, glisse:-40 }), casse:() => son && (bruit(.18, .14), note(150, .12, { type:'triangle', vol:.1, glisse:-90 })),
-  ecrase:() => son && note(260, .1, { glisse:-180, vol:.06 }), coup:() => son && (note(180, .08, { vol:.06 }), note(120, .1, { vol:.06, delai:.06 })),
-  pouvoir:() => son && [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => note(f, .07, { vol:.045, delai:i * .045 })),
-  apparait:() => son && [392, 494, 587, 784].forEach((f, i) => note(f, .06, { vol:.04, delai:i * .05, type:'triangle' })),
-  retrecit:() => son && [784, 587, 494, 392, 294].forEach((f, i) => note(f, .07, { vol:.045, delai:i * .06 })),
-  vie:() => son && [659, 784, 1319, 1047, 1175, 1568].forEach((f, i) => note(f, .09, { vol:.05, delai:i * .08 })),
-  feu:() => son && note(700, .06, { glisse:-400, vol:.04 }), tuyau:() => son && [0, 1, 2].forEach(i => note(220, .1, { glisse:-120, vol:.06, delai:i * .12 })),
-  mort:() => son && [494, 698, 698, 698, 659, 587, 523, 330, 262].forEach((f, i) => note(f, .12, { vol:.05, delai:.35 + i * .13 })),
-  drapeau:() => son && note(1200, .9, { glisse:-900, vol:.04 }), nage:() => son && note(500, .08, { glisse:200, vol:.03, type:'triangle' }),
-  fin:() => son && [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => note(f, .14, { vol:.05, delai:i * .13 })),
-  tic:() => son && note(1500, .04, { vol:.03 }), boss:() => son && (note(90, .3, { type:'sawtooth', vol:.08, glisse:-40 })),
+  saut:() => { if(!son) return; bip(294, .2, { glisse:430, vol:.15, creneau:.5 }); Au.souffle({ d:.13, f1:700, f2:1700, vol:.07, a:.03 }); }, petitSaut:() => { if(!son) return; bip(392, .15, { glisse:360, vol:.14, creneau:.5 }); Au.souffle({ d:.1, f1:900, f2:2100, vol:.05, a:.03 }); },
+  piece:() => { if(!son) return; bip(987.77, .07, { vol:.13, creneau:.5 }); bip(1318.5, .26, { vol:.13, creneau:.5, quand:.065 }); Au.note(2637, { i:'cloche', d:.5, vol:.09, quand:.07, echo:.4 }); },
+  bump:() => { if(!son) return; Au.frappe('bois', { vol:.45, h:.55, force:.5 }); Au.frappe('sourd', { vol:.4 }); },
+  casse:() => { if(!son) return; Au.frappe('caisse', { vol:.45, h:.7 }); Au.frappe('terre', { vol:.5 }); for(let i = 0; i < 5; i++) Au.frappe('ceramique', { vol:.2, h:Au.alea(.35, .7), quand:Au.alea(.03, .32), pan:Au.alea(-.5, .5) }); },
+  ecrase:() => { if(!son) return; Au.frappe('ballon', { vol:.45, h:1.7, force:.5 }); bip(330, .11, { glisse:-220, vol:.13, creneau:.5 }); },
+  coup:() => { if(!son) return; Au.frappe('plastique', { vol:.5, h:.7, force:.8 }); bip(196, .08, { vol:.13 }); bip(131, .1, { vol:.13, quand:.05 }); },
+  pouvoir:() => { if(!son) return; suiteP([523.25, 659.25, 784, 1046.5, 784, 1046.5, 1318.5], .08, .048, { vol:.14 }); Au.scintille({ n:8, vol:.07, quand:.12 }); },
+  apparait:() => { if(!son) return; suiteP([392, 493.88, 587.33, 784], .07, .05, { vol:.12, creneau:.5 }); },
+  retrecit:() => { if(!son) return; suiteP([784, 587.33, 493.88, 392, 293.66], .08, .06, { vol:.14 }); },
+  vie:() => { if(!son) return; suiteP([659.25, 784, 1318.5, 1046.5, 1174.7, 1568], .1, .08, { vol:.15, creneau:.5 }); Au.scintille({ n:6, vol:.07, quand:.35 }); },
+  feu:() => { if(!son) return; Au.souffle({ d:.2, f1:2600, f2:500, vol:.24, a:.01 }); bip(740, .08, { glisse:-430, vol:.08 }); },
+  tuyau:() => { if(!son) return; for(let i = 0; i < 3; i++){ bip(233, .11, { glisse:-130, vol:.15, quand:i * .13 }); Au.frappe('machine', { vol:.16, h:.8, quand:i * .13 }); } },
+  mort:() => { if(!son) return; Au.frappe('sourd', { vol:.6 }); suiteP([493.88, 698.46, 698.46, 698.46, 659.25, 587.33, 523.25, 329.63, 261.63], .13, .13, { vol:.15, quand:.35 }); suiteP([196, 98, 196, 98, 220, 246.94, 261.63, 196, 130.81], .12, .13, { vol:.09, creneau:.5, quand:.35 }); },
+  drapeau:() => { if(!son) return; bip(1318.5, .95, { glisse:-980, vol:.11, creneau:.5 }); Au.souffle({ d:.9, f1:2600, f2:700, vol:.08, a:.1 }); },
+  nage:() => { if(!son) return; Au.note(440, { i:'sinus', d:.12, glisse:280, vol:.18 }); Au.note(700, { i:'sinus', d:.08, glisse:420, vol:.1, quand:.07 }); Au.souffle({ d:.2, f1:500, f2:1100, vol:.08, a:.06, bruit:'rose' }); },
+  fin:() => { if(!son) return; const l = [523.25, 659.25, 784, 1046.5, 784, 1046.5, 1318.5, 1568]; suiteP(l, .15, .13, { vol:.15 }); suiteP(l.map(f => f * .75), .15, .13, { vol:.07, creneau:.5 }); for(const q of [0, .26, .52, .78, .91]) Au.frappe('caisse', { vol:.22, quand:q }); Au.scintille({ n:10, vol:.08, quand:.95 }); },
+  tic:() => { if(son) Au.frappe('clic', { vol:.22, h:1.1, echo:.05 }); },
+  boss:() => { if(!son) return; Au.frappe('sourd', { vol:.8, h:.8 }); Au.note(82, { i:'basse', d:.5, vol:.45, glisse:-30 }); Au.souffle({ d:.5, f1:320, f2:120, q:2, vol:.4, bruit:'brun', a:.05 }); },
 };
 // La musique : quelques mesures originales par décor, jouées en boucle (mélodie et basse)
 const MUSIQUES = {
@@ -228,22 +218,34 @@ const MUSIQUES = {
   etoile:{ tempo:200, m:[72, 72, 72, 0, 72, 0, 74, 72, 74, 74, 74, 0, 74, 0, 76, 74], b:[48, 0, 55, 0, 48, 0, 55, 0, 50, 0, 57, 0, 50, 0, 57, 0] },
 };
 const hz = n => 440 * Math.pow(2, (n - 69) / 12);
-let musCourante = null, musPas = 0, musT = 0, musMinuteur = 0, musGain = null;
+// L'orchestre de chaque décor : l'instrument de la mélodie, son volume, l'accompagnement et la batterie (1 = grosse caisse, 2 = caisse claire, 3 = cymbale, 0 = rien ; une case par croche)
+const puce = (vol, creneau = .25, echo = .12) => (f, d, quand) => Au.note(f, { i:'puce', creneau, d:d * .9, vol, quand, echo });
+const inst = (i, vol, d2 = 1, echo = .4) => (f, d, quand) => Au.note(f, { i, d:d * d2, vol, quand, echo });
+const ORCHESTRE = {
+  plaine:{ mel:puce(.105), dessus:puce(.03, .5), basse:inst('triangle', .28, .9, .05), bat:[1, 3, 2, 3, 1, 1, 2, 3] },
+  souterrain:{ mel:puce(.1, .125, .6), basse:inst('basse', .22, 1.6, .3), bat:[1, 0, 0, 0, 0, 0, 3, 0] },
+  chateau:{ mel:puce(.1, .5, .5), dessus:inst('nappe', .1, 2.4, .5), basse:inst('basse', .3, 1.1, .3), bat:[1, 0, 1, 2, 1, 0, 1, 1] },
+  eau:{ mel:inst('vibra', .2, 2.4, .6), basse:inst('sinus', .26, 1.8, .4), bat:[3, 0, 0, 0, 3, 0] },
+  neige:{ mel:inst('cloche', .13, 2.2, .5), dessus:inst('marimba', .09, 1.4, .3), basse:inst('triangle', .26, .9, .1), bat:[1, 3, 3, 3, 2, 3, 3, 3] },
+  nuit:{ mel:inst('corde', .24, 2.6, .5), basse:inst('triangle', .26, 1.4, .3), bat:[1, 0, 3, 0, 2, 0, 3, 0] },
+  etoile:{ mel:puce(.11), dessus:puce(.045, .5), basse:inst('triangle', .28, .9, .05), bat:[1, 3, 2, 3] },
+};
+let musCourante = null, musPas = 0, musT = 0, musMinuteur = 0;
 function musique(nom){
   musCourante = nom; musPas = 0;
   if(!nom || !musOn) return;
   const ac = audio(); if(!ac) return;
-  if(!musGain){ musGain = ac.createGain(); musGain.gain.value = .5; musGain.connect(MAITRE); }
   musT = ac.currentTime + .05;
   clearInterval(musMinuteur); musMinuteur = setInterval(planifier, 90);
 }
 function planifier(){
-  if(!musCourante || !musOn || !AC || etat.mode === 'pause') return;
-  const M = MUSIQUES[musCourante], croche = 60 / M.tempo / 2;
-  while(musT < AC.currentTime + .3){
-    const m = M.m[musPas % M.m.length], b = M.b[musPas % M.b.length], d = musT - AC.currentTime;
-    if(m) note(hz(m), croche * .9, { vol:.035, delai:d, dest:musGain });
-    if(b) note(hz(b), croche * .9, { vol:.05, delai:d, type:'triangle', dest:musGain });
+  const C = Au.C; if(!musCourante || !musOn || !C || etat.mode === 'pause') return;
+  const M = MUSIQUES[musCourante], O = ORCHESTRE[musCourante], croche = 60 / M.tempo / 2; if(musT < C.currentTime - .5) musT = C.currentTime + .05;
+  while(musT < C.currentTime + .3){
+    const m = M.m[musPas % M.m.length], b = M.b[musPas % M.b.length], q = musT - C.currentTime, t = O.bat[musPas % O.bat.length];
+    if(m){ O.mel(hz(m), croche, q); if(O.dessus) O.dessus(hz(m + (O.dessus.octave || 12)), croche, q); }
+    if(b) O.basse(hz(b), croche, q);
+    if(t) Au.frappe([0, 'tambour', 'caisse', 'cymbale'][t], { vol:[0, .26, .1, .06][t], quand:q, echo:.08 });
     musPas++; musT += croche;
   }
 }
@@ -677,24 +679,8 @@ function collines(par, base, amp, f, ph, c0, c1){
   g.lineTo(VW + 6, HAUT); g.closePath();
   const d = g.createLinearGradient(0, base - amp * 1.4, 0, HAUT); d.addColorStop(0, c0); d.addColorStop(1, c1); g.fillStyle = d; g.fill();
 }
-// des montagnes lointaines aux sommets arrondis et enneigés
-function montagnes(par, base, haut, coul, neige){
-  const dec = camX * par, pas = 96;
-  for(let k = -1; k < VW / pas + 2; k++){
-    const i = k + Math.floor(dec / pas), x = k * pas - MOD(dec, pas) + ((i * 37) % 23) - 11, h = haut * (.7 + ((i * 53) % 10) / 22), hw = pas * (.62 + ((i * 29) % 7) / 30);
-    g.fillStyle = coul; g.strokeStyle = coul; g.lineWidth = 5; g.beginPath(); g.moveTo(x - hw, base + 4); g.lineTo(x, base - h); g.lineTo(x + hw, base + 4); g.closePath(); g.fill(); g.stroke();
-    if(neige){ g.fillStyle = 'rgba(255,255,255,.92)'; g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 2; g.beginPath(); const ch = h * .34; g.moveTo(x, base - h); g.lineTo(x - hw * .27, base - h + ch); g.lineTo(x - hw * .12, base - h + ch * .72); g.lineTo(x, base - h + ch * 1.05); g.lineTo(x + hw * .14, base - h + ch * .74); g.lineTo(x + hw * .28, base - h + ch); g.closePath(); g.fill(); g.stroke(); }
-  }
-}
-// des stalactites (ou des stalagmites) en arrière-plan
-function pointes(par, haut, haute, coul, pas, vers){
-  const dec = camX * par; g.fillStyle = coul;
-  for(let k = -1; k < VW / pas + 2; k++){
-    const i = k + Math.floor(dec / pas), x = k * pas - MOD(dec, pas), h = haute * (.45 + ((i * 47) % 11) / 14), w = pas * (.55 + ((i * 31) % 5) / 14);
-    g.beginPath(); if(vers > 0){ g.moveTo(x - w / 2, 0); g.quadraticCurveTo(x - w * .1, h * .55, x, h); g.quadraticCurveTo(x + w * .1, h * .55, x + w / 2, 0); } else { g.moveTo(x - w / 2, HAUT); g.quadraticCurveTo(x - w * .1, HAUT - h * .55, x, HAUT - h); g.quadraticCurveTo(x + w * .1, HAUT - h * .55, x + w / 2, HAUT); }
-    g.closePath(); g.fill();
-  }
-}
+// les plans peints dans decors.js (gardés d'un niveau à l'autre)
+function plansDuFond(th, ciel, horizon){ const D = window.PEPIN_DECORS; D.poser(g, D.plans(th, Z.eau, ciel, horizon, clamp(Math.ceil(RES), 2, 4)), camX, VW); }
 function dessinerFond(th){
   const C = SP.THEMES[th] || SP.THEMES.plaine, souterrain = ['souterrain', 'glace', 'lave', 'chateau'].includes(th), ciel = Z.eau ? '#10338A' : (Z.ciel || C.ciel);
   const horizon = Z.eau ? '#58B0F0' : Z.ciel ? SP.mel(Z.ciel, '#FFFFFF', .38) : (C.ciel2 || C.ciel);
@@ -704,24 +690,17 @@ function dessinerFond(th){
     // des rayons de lumière qui ondulent, de la lumière au loin, des bulles
     g.fillStyle = 'rgba(190,235,255,.10)';
     for(let k = 0; k < 5; k++){ const x = MOD(k * 83 - camX * .12 + Math.sin(t * .6 + k) * 14, VW + 120) - 60; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 26, 0); g.lineTo(x + 70 + Math.sin(t + k) * 10, HAUT); g.lineTo(x + 30, HAUT); g.closePath(); g.fill(); }
-    pointes(.18, 0, 70, 'rgba(8,60,130,.55)', 58, -1);
+    plansDuFond(th, ciel, horizon);
     g.fillStyle = 'rgba(255,255,255,.28)'; for(let k = 0; k < 16; k++){ const x = MOD(k * 97 + Math.sin(t + k) * 6, VW + 40) - 20, y = HAUT - ((frame * .5 + k * 53) % HAUT), r = 1.2 + (k % 3) * .7; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
     return;
   }
   if(souterrain){
-    pointes(.16, 0, 62, C.roche || '#10182E', 54, 1);
-    pointes(.30, 0, 44, SP.mel(C.roche || '#10182E', ciel, .45), 38, 1);
-    pointes(.36, 0, 54, SP.mel(C.roche || '#10182E', horizon, .25), 50, -1);
+    plansDuFond(th, ciel, horizon);
     if(th === 'lave'){ const r = g.createRadialGradient(VW / 2, HAUT, 10, VW / 2, HAUT, HAUT * .9); r.addColorStop(0, 'rgba(255,120,30,.42)'); r.addColorStop(1, 'rgba(255,60,10,0)'); g.fillStyle = r; g.fillRect(0, 0, VW, HAUT);
       g.fillStyle = 'rgba(255,190,80,.8)'; for(let k = 0; k < 22; k++){ const x = MOD(k * 71 + Math.sin(t * 1.3 + k) * 8 - camX * .3, VW + 20) - 10, y = HAUT - MOD(frame * (.4 + (k % 4) * .15) + k * 41, HAUT); g.beginPath(); g.arc(x, y, 1 + (k % 3) * .4, 0, 7); g.fill(); } }
     else if(th === 'glace' || th === 'souterrain'){ g.fillStyle = th === 'glace' ? 'rgba(190,240,255,.9)' : 'rgba(130,190,255,.75)'; for(let k = 0; k < 26; k++){ const x = MOD(k * 61 - camX * .35, VW + 20) - 10, y = (k * 47) % 190 + 14, a = .35 + .65 * Math.abs(Math.sin(t * 1.4 + k * 1.7)); g.globalAlpha = a; g.beginPath(); g.arc(x, y, 1.1, 0, 7); g.fill(); } g.globalAlpha = 1; }
-    else if(th === 'chateau'){
-      // de hautes arches de pierre, de grandes fenêtres éclairées par la lune
-      const pas = 88, dec = camX * .28;
-      for(let k = -1; k < VW / pas + 2; k++){ const x = k * pas - MOD(dec, pas);
-        g.fillStyle = 'rgba(70,80,130,.28)'; g.beginPath(); g.moveTo(x + 18, HAUT); g.lineTo(x + 18, 96); g.arc(x + 44, 96, 26, Math.PI, 0); g.lineTo(x + 70, HAUT); g.closePath(); g.fill();
-        g.fillStyle = 'rgba(14,14,30,.55)'; g.fillRect(x, 0, 14, HAUT); }
-    }
+    else if(th === 'chateau'){ // les torches qui vacillent (tous les deux piliers du mur, voir decors.js)
+      const pas = 512 / 3, dec = MOD(camX * .18, pas); g.globalCompositeOperation = 'lighter'; for(let k = -1; k < VW / pas + 2; k++){ const x = k * pas - dec, a = .16 + .07 * Math.sin(t * 9 + k * 2) + .05 * Math.sin(t * 17 + k), r = g.createRadialGradient(x, 94, 2, x, 94, 44); r.addColorStop(0, `rgba(255,170,70,${a})`); r.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = r; g.fillRect(x - 44, 50, 88, 88); } g.globalCompositeOperation = 'source-over'; }
     return;
   }
   // en plein air
@@ -737,13 +716,7 @@ function dessinerFond(th){
   }
   const nuagesCol = th === 'nuit' ? ['#4A5398', '#2C336E'] : [C.nuages || '#fff', '#CFE4FF'];
   for(let k = 0; k < 7; k++){ const x = MOD(k * 151 - camX * .12 - frame * .06, VW + 200) - 100, y = 18 + (k * 37) % 80, s = .8 + (k % 3) * .3; nuageRond(x, y, s * .9, nuagesCol[0], nuagesCol[1]); }
-  if(th === 'ciel'){
-    collines(.2, 206, 6, .03, 0, '#FFFFFF', '#BFD8F6'); collines(.35, 218, 5, .045, 2, '#F2F8FF', '#9EC2EE');
-    return;
-  }
-  montagnes(.10, 186, 86, C.loin, th !== 'nuit');
-  collines(.22, 200, 9, .017, 1, SP.mel(C.colline[0], C.loin, .55), SP.mel(C.colline[1], C.loin, .45));
-  collines(.42, 214, 7, .026, 3, SP.mel(C.colline[0], '#ffffff', .05), C.colline[1]);
+  plansDuFond(th, ciel, horizon);
   if(th === 'neige'){ g.fillStyle = 'rgba(255,255,255,.85)'; for(let k = 0; k < 46; k++){ const x = MOD(k * 37 + Math.sin(t * .8 + k) * 10 - camX * (.3 + (k % 3) * .15) + frame * .25, VW + 20) - 10, y = MOD(k * 53 + frame * (.5 + (k % 3) * .25), HAUT + 10) - 5; g.beginPath(); g.arc(x, y, .9 + (k % 3) * .45, 0, 7); g.fill(); } }
 }
 // les décors posés dans le monde (ils défilent avec le sol)
@@ -941,7 +914,7 @@ const NOMS_MONDES = ['Les Alpages', 'Le Lac', 'Les Neiges', 'Le Volcan'];
 function commencer(i){ etat.vies = 5; etat.pieces = 0; etat.score = 0; etat.mi = false; J = null; ecran(null); audio(); lancerNiveau(i); }
 function finEcran(t, txt, bouton, action){ etat.mode = 'fin'; musique(null); $('fTitre').textContent = t; $('fTexte').textContent = txt; $('fBouton').textContent = bouton; $('fBouton').onclick = () => { ecran(null); action(); }; ecran('eFin'); }
 function pause(){ if(etat.mode !== 'jeu') return; etat.avantPause = etat.mode; etat.mode = 'pause'; ecran('ePause'); }
-function reprendre(){ if(etat.mode !== 'pause') return; etat.mode = etat.avantPause || 'jeu'; ecran(null); if(AC) musT = AC.currentTime + .05; }
+function reprendre(){ if(etat.mode !== 'pause') return; etat.mode = etat.avantPause || 'jeu'; ecran(null); if(Au.C) musT = Au.C.currentTime + .05; }
 $('bJouer').onclick = () => commencer(PROG.debloque);
 $('lMondes').onclick = e => { const b = e.target.closest('[data-i]'); if(b && !b.disabled) commencer(+b.dataset.i); };
 $('bPause').onclick = pause; $('bReprendre').onclick = reprendre;

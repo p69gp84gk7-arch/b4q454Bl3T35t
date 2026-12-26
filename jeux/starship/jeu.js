@@ -27,11 +27,7 @@ const voile = (id, on) => { $(id).hidden = !on; };
 const rondRect = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 // Les véhicules, la tour, les plateformes et les paysages sont dans dessin.js
 const D = window.STARSHIP_DESSIN, { vehicule, tour, table, barge, bateau, LARGEUR, HAUTEUR_REELLE } = D;
-function etoiles(g, W, H, t, decalage = 0, n = 70){
-  g.fillStyle = '#fff';
-  for(let k = 0; k < n; k++){ const x = (k * 137.3) % W, y = (((k * 71.7) % H) + decalage * (.15 + (k % 4) * .12) + H * 4) % H, r = .6 + (k % 3) * .45; g.globalAlpha = (.35 + .65 * Math.abs(Math.sin(t * .8 + k))) * t; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  g.globalAlpha = 1;
-}
+const PAY = window.STARSHIP_PAYSAGE, etoiles = PAY.etoiles;
 
 /* ---------- La base : le dessin et les écrans de gestion ---------- */
 function dessinerBase(c, p){
@@ -86,13 +82,29 @@ function tailleVol(){ dpr = Math.min(2.5, window.devicePixelRatio || 1); const r
 addEventListener('resize', () => { if(!$('eVol').hidden) tailleVol(); });
 
 // le son : un grondement de moteur, quelques bips, l'explosion
-let AC = null, moteur = null;
-function audio(){ if(!son) return null; try{ if(!AC){ AC = new (window.AudioContext || window.webkitAudioContext)(); } if(AC.state === 'suspended') AC.resume(); return AC; }catch(e){ return null; } }
-function bruit(ac, dur){ const b = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0); for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
-function demarrerMoteur(){ const ac = audio(); if(!ac || moteur) return; const src = ac.createBufferSource(); src.buffer = bruit(ac, 2); src.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260; const gn = ac.createGain(); gn.gain.value = 0; src.connect(f); f.connect(gn); gn.connect(ac.destination); src.start(); moteur = { src, f, gn }; }
-function arreterMoteur(){ if(moteur){ try{ moteur.gn.gain.value = 0; moteur.src.stop(); }catch(e){} moteur = null; } }
-function bip(freq, dur = .12, vol = .08){ const ac = audio(); if(!ac) return; const o = ac.createOscillator(), gn = ac.createGain(); o.type = 'sine'; o.frequency.value = freq; gn.gain.setValueAtTime(vol, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + dur); o.connect(gn); gn.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur); }
-function boum(){ const ac = audio(); if(!ac) return; const src = ac.createBufferSource(); src.buffer = bruit(ac, 1.6); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, ac.currentTime); f.frequency.exponentialRampToValueAtTime(80, ac.currentTime + 1.4); const gn = ac.createGain(); gn.gain.setValueAtTime(.5, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.001, ac.currentTime + 1.5); src.connect(f); f.connect(gn); gn.connect(ac.destination); src.start(); }
+const Au = AltSons.creer({ actif:() => son, espace:'montagne', volume:.95 }), audio = () => Au.reveil();
+const sonMoteur = Au.boucle('fusee'), sonAir = Au.boucle('vent'), sonFeu = Au.boucle('grondement');
+// à chaque image : les moteurs (étouffés quand l'air devient rare), l'air qui siffle sur la coque, la rentrée qui gronde
+function majSon(X, coupe){
+  if(!X || coupe) return; const y = Math.max(0, X.y || 0), air = Math.exp(-y / 8500), v = Math.hypot(X.vx || 0, X.vy || 0), q = Math.min(1, v * v * air / 160000), gaz = X.gaz || 0;
+  sonMoteur.regler({ vol:gaz > .02 ? (.025 + gaz * .1) * (.35 + .65 * air) : 0, f:60 + gaz * 110 + air * 90, t:.07 });
+  sonAir.regler({ vol:q * .4 + (y < 400 ? .04 : 0), f:300 + q * 1100, t:.2 });
+  sonFeu.regler({ vol:X.phase === 'rentree' && y < 95000 ? .03 + .09 * Math.min(1, v / 6000) : 0, f:130, t:.4 });
+}
+const arreterMoteur = () => { sonMoteur.couper(); };
+const boum = () => Au.explosion({ vol:.95, taille:1.6 });
+const sons = {
+  bon:() => Au.suite([587.33, 880], { i:'vibra', d:.5, vol:.2, pas:.09 }),
+  mal:() => { for(let i = 0; i < 3; i++) Au.note(466, { i:'puce', creneau:.5, d:.11, vol:.15, quand:i * .17, echo:.1 }); },
+  info:() => { Au.note(2525, { i:'sinus', d:.1, vol:.13, echo:.05 }); Au.souffle({ d:.05, f1:1900, f2:1700, q:2, vol:.14, quand:.1, echo:0 }); },        // le « bip » de la radio de la NASA
+  prise:() => { Au.frappe('poteau', { vol:.6, h:.5, force:.7, echo:.7 }); Au.frappe('machine', { vol:.6, h:.7, quand:.08 }); Au.suite([523.25, 659.25, 784, 1046.5], { i:'cuivre', d:.4, vol:.2, pas:.13, quand:.35, echo:.5 }); Au.foule({ joie:true, d:2.6, vol:.4, quand:.3 }); },
+  sep:() => { Au.frappe('machine', { vol:.6, h:.6, force:.8 }); Au.souffle({ d:.5, f1:1900, f2:320, vol:.35, bruit:'rose', a:.01 }); Au.frappe('metal', { vol:.25, h:.5, quand:.06 }); },
+  succes:() => { Au.suite([392, 523.25, 659.25, 784], { i:'cuivre', d:.45, vol:.22, pas:.14, echo:.5 }); Au.foule({ joie:true, d:3, vol:.45, n:16, quand:.2 }); },
+  compte:k => Au.note([784, 659.25, 523.25][k - 1] || 523.25, { i:'marimba', d:.25, vol:.34 }),
+  zero:() => Au.note(1046.5, { i:'marimba', d:.6, vol:.38 }),
+  chutes:() => { Au.souffle({ d:.6, f1:500, f2:1700, vol:.35, bruit:'rose', a:.12 }); Au.frappe('cuir', { vol:.7, quand:.4, h:.6 }); },
+  bouton:() => Au.frappe('clic', { vol:.35, force:.7 }),
+};
 
 function lancer(i){
   B = null; $('bacBts').hidden = true; niveauEnCours = i; const J = S.NIVEAUX[i];
@@ -115,10 +127,9 @@ function tick(now){
       if(V.fini && !fin) terminaison();
     }
     particules(dt * vitesse);
-    for(; msgVus < V.msgs.length; msgVus++){ bandeauMsg = { t:V.msgs[msgVus].t, at:V.t, cls:V.msgs[msgVus].cls }; if(V.msgs[msgVus].cls === 'bon') bip(740, .14); else if(V.msgs[msgVus].cls === 'mal') bip(180, .3, .1); else bip(520, .08, .05); }
-    for(; fxVus < (V.fx || []).length; fxVus++){ const f = V.fx[fxVus]; if(f.k === 'boum'){ boum(); explosion({ x:f.x, y:f.y }); } else if(f.k === 'prise'){ bip(660, .2, .08); setTimeout(() => bip(880, .3, .08), 160); } else if(f.k === 'sep'){ bip(300, .25, .08); } }
-    if(moteur){ moteur.gn.gain.value = V.gaz * .22 * (fin ? 0 : 1); moteur.f.frequency.value = 160 + V.gaz * 480; }
-    if(V.gaz > .02 && !moteur) demarrerMoteur();
+    for(; msgVus < V.msgs.length; msgVus++){ bandeauMsg = { t:V.msgs[msgVus].t, at:V.t, cls:V.msgs[msgVus].cls }; (sons[V.msgs[msgVus].cls] || sons.info)(); }
+    for(; fxVus < (V.fx || []).length; fxVus++){ const f = V.fx[fxVus]; if(f.k === 'boum'){ boum(); explosion({ x:f.x, y:f.y }); } else if(f.k === 'prise') sons.prise(); else if(f.k === 'sep') sons.sep(); }
+    majSon(V, fin);
     if(fin && now - fin.t0 > 1900 && !fin.montre){ fin.montre = true; resultat(); }
   }
   dessinerVol();
@@ -127,11 +138,11 @@ function terminaison(){
   fin = { t0:performance.now(), issue:V.fini }; arreterMoteur();
   const w = (V.phase === 'programme' ? { x:0, y:0 } : { x:V.x, y:V.y });
   if(V.fini === 'echec'){ boum(); explosion(w); }
-  else { bip(660, .2, .08); setTimeout(() => bip(880, .3, .08), 160); }
+  else sons.succes();
 }
 function explosion(w){ for(let i = 0; i < 90; i++){ const a = Math.random() * 6.28, v = 10 + Math.random() * 60; parts.push({ x:w.x, y:Math.max(2, w.y + 4), vx:Math.cos(a) * v, vy:Math.sin(a) * v * .8 + 10, vie:1 + Math.random() * 1.6, t:0, r:2 + Math.random() * 5, c:Math.random() < .3 ? '#FFF1B8' : Math.random() < .6 ? '#FF9A3C' : '#C8CFDA', g:true }); } }
 function particules(dt){
-  if(V && V.gaz > .15 && !fin && (V.phase !== 'programme' || V.y < 3000) && V.phase !== 'capsule' && Math.random() < .8){ const a = V.th * Math.PI / 180; parts.push({ x:V.x - Math.sin(a) * 0, y:Math.max(0, V.y), vx:(Math.random() - .5) * 8 - Math.sin(a) * 15, vy:-(5 + Math.random() * 12) * V.gaz, vie:1.2, t:0, r:2 + Math.random() * 3 + V.gaz * 3, c:'rgba(220,226,236,.5)', g:false }); }
+  if(V && V.gaz > .15 && !fin && (V.phase !== 'programme' || V.y < 3000) && V.phase !== 'capsule' && Math.random() < .8){ const a = V.th * Math.PI / 180; parts.push({ x:V.x - Math.sin(a) * 0, y:Math.max(0, V.y), vx:(Math.random() - .5) * 8 - Math.sin(a) * 15, vy:-(5 + Math.random() * 12) * V.gaz, vie:1.2, t:0, r:2 + Math.random() * 3 + V.gaz * 3, c:'rgba(220,226,236,.5)', g:false }); if(V.gaz > .3 && V.y < 80 && parts.length < 130) for(const d of [Math.random() < .5 ? -1 : 1]) parts.push({ x:V.x + d * Math.random() * 6, y:Math.random() * 3, vx:d * (16 + Math.random() * 30) * V.gaz, vy:Math.random() * 5, vie:1.1 + Math.random() * .8, t:0, r:5 + Math.random() * 6, c:'rgba(220,226,236,.5)', g:false }); }
   for(const p of parts){ p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if(p.g) p.vy -= 9.8 * dt * 2.2; if(p.y < 0){ p.y = 0; p.vy *= -.3; p.vx *= .7; } }
   parts = parts.filter(p => p.t < p.vie);
 }
@@ -201,15 +212,16 @@ function dessinerVol(){
   const haut = mars ? mix([36, 18, 22], [3, 3, 8], k) : mix([40, 120, 226], [2, 4, 14], k), bas = mars ? mix([210, 130, 90], [20, 10, 14], k) : mix([170, 216, 255], [10, 20, 50], k);
   const ciel = g.createLinearGradient(0, 0, 0, H); ciel.addColorStop(0, `rgb(${haut})`); ciel.addColorStop(1, `rgb(${bas})`); g.fillStyle = ciel; g.fillRect(0, 0, W, H);
   if(k > .15) etoiles(g, W, H, clamp((k - .15) * 2, 0, 1), V.y * .002);
-  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
-  if(vide){ const tx = W * .82, ty = H * .2, t = g.createRadialGradient(tx - 4, ty - 4, 2, tx, ty, 22); t.addColorStop(0, '#9CD0FF'); t.addColorStop(.6, '#2B6FD0'); t.addColorStop(1, '#173A7A'); g.fillStyle = t; g.beginPath(); g.arc(tx, ty, 22, 0, 7); g.fill(); }
+  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; PAY.cirrus(g, W, H, .8 - k * .6, V.x * .02); D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
+  D.reglages.air = vide ? 0 : Math.exp(-V.y / 9000);
+  if(vide){ const tx = W * .82, ty = H * .2, t = g.createRadialGradient(tx - 4, ty - 4, 2, tx, ty, 22); t.addColorStop(0, '#9CD0FF'); t.addColorStop(.6, '#2B6FD0'); t.addColorStop(1, '#0C2250'); const ha = g.createRadialGradient(tx, ty, 18, tx, ty, 40); ha.addColorStop(0, 'rgba(120,190,255,.55)'); ha.addColorStop(1, 'rgba(120,190,255,0)'); g.fillStyle = ha; g.fillRect(tx - 40, ty - 40, 80, 80); g.fillStyle = t; g.beginPath(); g.arc(tx, ty, 22, 0, 7); g.fill(); g.save(); g.beginPath(); g.arc(tx, ty, 22, 0, 7); g.clip(); for(let i = 0; i < 9; i++){ g.fillStyle = i % 3 ? 'rgba(255,255,255,.62)' : 'rgba(96,150,84,.7)'; g.beginPath(); g.ellipse(tx - 16 + (i * 13) % 34, ty - 15 + (i * 19) % 31, 7 + i % 4 * 2, 2 + i % 3, i * .7, 0, 7); g.fill(); } g.restore(); }
   const s = haute ? 2.2 : echelleDe(V.y), gy0 = H * .84;
   const kind = kindVisuel(sp, V), tv = TAILLE_VEH[kind] || [56, 134], hv = clamp(HAUTEUR_REELLE[kind] * (haute ? 2.2 : s), Math.max(tv[0], tv[1] * .55), tv[1]);
   const vyScr = haute ? H * .62 : clamp(gy0 - V.y * s, V.chute ? H * .68 : Math.min(H * .6, Math.max(H * .32, hv + 36)), H * .76), solY = haute ? H + 400 : vyScr + V.y * s;
   const camX = haute ? 0 : V.x, X = x => W / 2 + (x - camX) * s;
   if(haute){ // la courbure de la Terre qui s'éloigne (ou, en rentrée, qui se rapproche)
-    const R = W * 3, cy = rent ? H * (.72 + .24 * clamp(V.y / 100000, 0, 1)) + R : H + R * (1.05 - clamp(V.jauge * 1.1, 0, 1) * .12) - H * (.12 + V.jauge * .22), terre = g.createRadialGradient(W / 2, cy, R * .94, W / 2, cy, R); terre.addColorStop(0, '#2B6FD0'); terre.addColorStop(.97, '#58A8F0'); terre.addColorStop(1, 'rgba(160,220,255,.9)');
-    g.fillStyle = terre; g.beginPath(); g.arc(W / 2, cy, R, 0, 7); g.fill();
+    const R = W * 3, cy = rent ? H * (.72 + .24 * clamp(V.y / 100000, 0, 1)) + R : H + R * (1.05 - clamp(V.jauge * 1.1, 0, 1) * .12) - H * (.12 + V.jauge * .22), dz = V.t * (rent ? 26 : 3 + clamp(V.jauge, 0, 1) * 16);
+    PAY.globe(g, W, H, cy, R, dz, mars ? 'mars' : 'terre', 1);
     if(rent){   // les traînées de vitesse et la lueur de l'atmosphère qui s'épaissit
       const fl = clamp(V.plasma || 0, 0, 1), vit = Math.hypot(V.vx, V.vy); g.lineWidth = 2;
       for(let i = 0; i < 22; i++){ const sx = ((i * 211 - V.t * (260 + vit * .06)) % (W + 160) + W + 160) % (W + 160) - 80, sy = H * (.12 + ((i * 53) % 61) / 100), l = 30 + (i % 5) * 18 + vit * .005; g.strokeStyle = `rgba(${fl > .3 ? '255,170,110' : '200,225,255'},${.1 + fl * .25})`; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + l, sy - l * .12); g.stroke(); }
@@ -245,7 +257,7 @@ function dessinerVol(){
   // le véhicule (ou son fantôme de trajectoire)
   const bx = W / 2, by = vyScr;
   // la fumée et les débris
-  for(const p of parts){ const a = 1 - p.t / p.vie, px = haute ? bx + p.x * s : X(p.x), py = haute ? by - p.y * s : solY - p.y * s; g.globalAlpha = clamp(a, 0, 1) * .9; g.fillStyle = p.c; g.beginPath(); g.arc(px, py, p.r * (p.g ? 1 : 1 + p.t * 1.6), 0, 7); g.fill(); }
+  for(let i = 0; i < parts.length; i++){ const p = parts[i], px = haute ? bx + p.x * s : X(p.x), py = haute ? by - p.y * s : solY - p.y * s; PAY.particule(g, p, px, py, i); }
   g.globalAlpha = 1;
   const bPerdu = V.segment === 'retourFin' && !V.boosterOk, bPris = V.segment === 'retourFin' && V.boosterOk;
   if(!(fin && fin.issue === 'echec') && !bPerdu){
@@ -300,7 +312,7 @@ function alerte(cle, titres, t, tmax, y0, cn){
   if(t > tmax) return;
   const now = t <= 0.05, urgent = t <= 3, c = now ? (cn || '#38E08A') : urgent ? '#FF8A3D' : '#FFD23A';
   pilule(now ? titres[1] : `${titres[0]} dans ${Math.max(0, t).toFixed(t < 10 ? 1 : 0).replace('.', ',')} s`, c, y0 ?? 70, 1 - t / tmax, urgent || now);
-  const k = Math.ceil(t); if(t > 0 && t <= 3.2 && alerteDern[cle] !== k){ alerteDern[cle] = k; bip(520 + (4 - k) * 140, .1, .09); } else if(t <= 0 && alerteDern[cle] !== 0){ alerteDern[cle] = 0; bip(990, .25, .1); }
+  const k = Math.ceil(t); if(t > 0 && t <= 3.2 && alerteDern[cle] !== k){ alerteDern[cle] = k; sons.compte(k); } else if(t <= 0 && alerteDern[cle] !== 0){ alerteDern[cle] = 0; sons.zero(); }
 }
 // les moments à venir dans un niveau : l'allumage (ligne verte, bien avant le dernier moment), le retournement, la pression max, la séparation
 function evenements(){
@@ -540,9 +552,8 @@ function tickBac(now){
     if(B.gaz > .12 && B.y < 20000 && Math.random() < .6){ const a = B.th * Math.PI / 180; bacParts.push({ x:B.x + Math.sin(a) * -2, y:Math.max(0, B.y), vx:(Math.random() - .5) * 10, vy:-5 - Math.random() * 6, vie:.8 + Math.random(), t:0, r:3 + Math.random() * 3, c:'rgba(230,230,235,.6)' }); }
     for(const p of bacParts){ p.t += tot; p.x += p.vx * tot; p.y += p.vy * tot; if(p.y < 0){ p.y = 0; p.vy *= -.3; p.vx *= .7; } } bacParts = bacParts.filter(p => p.t < p.vie);
     if(BAC.etage(B) && B.chutes && chK < 1) chK = Math.min(1, chK + dt / 2.5);
-    for(; bacMsgVus < B.msgs.length; bacMsgVus++){ bacMsg = { t:B.msgs[bacMsgVus].t, at:B.t, cls:B.msgs[bacMsgVus].cls }; if(B.msgs[bacMsgVus].cls === 'bon') bip(740, .14); else if(B.msgs[bacMsgVus].cls === 'mal') bip(180, .3, .1); else bip(520, .08, .05); }
-    if(moteur){ moteur.gn.gain.value = B.gaz * .22; moteur.f.frequency.value = 160 + B.gaz * 480; }
-    if(B.gaz > .02 && !moteur) demarrerMoteur(); if(B.gaz <= .02 && moteur) arreterMoteur();
+    for(; bacMsgVus < B.msgs.length; bacMsgVus++){ bacMsg = { t:B.msgs[bacMsgVus].t, at:B.t, cls:B.msgs[bacMsgVus].cls }; if(/^Séparation/.test(B.msgs[bacMsgVus].t)) sons.sep(); else (sons[B.msgs[bacMsgVus].cls] || sons.info)(); }
+    majSon(B, bacFin);
     if(B.etat === 'detruit' && !bacFin){ bacFin = { t0:now }; arreterMoteur(); boum(); for(let k = 0; k < 90; k++){ const a = Math.random() * 6.28, v = 8 + Math.random() * 50; bacParts.push({ x:B.x, y:Math.max(2, B.y + 4), vx:Math.cos(a) * v, vy:Math.sin(a) * v * .8 + 8, vie:1 + Math.random() * 1.6, t:0, r:2 + Math.random() * 5, c:['#FF6A2B', '#FFB347', '#7A7F8A', '#2B2F38'][k % 4], g:k % 3 === 0 }); } }
     if(bacFin && now - bacFin.t0 > 1800 && !bacFin.montre){ bacFin.montre = true; finBac(); }
   }
@@ -564,7 +575,7 @@ $('bBacRetour').onclick = () => { accueil(); ecran('eAccueil'); };
 $('bBacGo').onclick = lancerBac;
 $('bbEtage').onclick = () => { if(!B) return; const E = BAC.etage(B), old = { ...E }; if(BAC.etageSuivant(B)) debris.push({ kind:E.kindSeul || E.kind, x:B.x, y:B.y, vx:B.vx, vy:B.vy, th:B.th, om:B.om * 6 + (Math.random() - .5) * 8, t:0, h:E.hauteur }); };
 $('bbJambes').onclick = () => { if(B) BAC.jambes(B); };
-$('bbChutes').onclick = () => { if(B) BAC.parachutes(B); };
+$('bbChutes').onclick = () => { if(B && BAC.parachutes(B)) sons.chutes(); };
 $('bbSas').onclick = () => { if(!B) return; const i = BAC.SAS.indexOf(B.sas); B.sas = BAC.SAS[(i + 1) % BAC.SAS.length]; if(B.sas === 'tenir') B.cap = B.th; };
 $('bbWarp').onclick = () => { if(!B) return; const E = B.y > Math.max(2000, B.M.atmo * .8) && B.gaz < .01; if(!E){ bacMsg = { t:'Accélération du temps : seulement dans le vide, moteur coupé', at:B.t, cls:'mal' }; return; } warp = WARPS[(WARPS.indexOf(warp) + 1) % WARPS.length]; $('bbWarp').textContent = `⏩ ×${warp}`; };
 addEventListener('keydown', e => { if(!B || $('eVol').hidden) return; const k = e.key.toLowerCase(); if(k === 'e') $('bbEtage').click(); else if(k === 'g') $('bbJambes').click(); else if(k === 'p') $('bbChutes').click(); else if(k === 'c') $('bbSas').click(); else if(k === 't') $('bbWarp').click(); });
@@ -589,17 +600,14 @@ function dessinerBac(){
   const c1 = mars ? mix([36, 18, 22], [3, 3, 8], k) : mix([40, 120, 226], [2, 4, 14], k), c2 = mars ? mix([210, 130, 90], [20, 10, 14], k) : mix([170, 216, 255], [10, 20, 50], k);
   const ciel = g.createLinearGradient(0, 0, 0, H); ciel.addColorStop(0, `rgb(${c1})`); ciel.addColorStop(1, `rgb(${c2})`); g.fillStyle = ciel; g.fillRect(0, 0, W, H);
   if(k > .15) etoiles(g, W, H, clamp((k - .15) * 2, 0, 1), B.x * .00002 + B.y * .00001);
-  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
+  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; PAY.cirrus(g, W, H, .8 - k * .6, B.x * .002); D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
+  D.reglages.air = vide ? 0 : Math.exp(-B.y / 9000);
   const kind = E ? E.kind : 'starship', tv = TAILLE_VEH[kind] || [56, 134], real = (E && E.hauteur) || HAUTEUR_REELLE[kind] || 40;
   const s = haut ? 1 : echelleDe(B.y), hv = haut ? tv[1] * .8 : clamp(real * s, Math.max(tv[0], tv[1] * .55), tv[1]);
   const gy0 = H * .84, vyScr = haut ? H * .5 : clamp(gy0 - B.y * s, chK > 0 ? H * .66 : Math.min(H * .6, Math.max(H * .32, hv + 36)), H * .76), solY = haut ? H + 400 : vyScr + B.y * s, camX = B.x, X = x => W / 2 + (x - camX) * s;
   if(haut){
     const Rp = W * 4, mpp = M.R / Rp, drop = H * .12 + H * .5 / (1 + B.y / 40e3), cy = vyScr + drop + Rp, phi0 = B.x / mpp;
-    if(M.rho0 > 0){ const gl = g.createRadialGradient(W / 2, cy, Rp, W / 2, cy, Rp + 26 * (1 - k * .6)); gl.addColorStop(0, mars ? 'rgba(255,170,110,.75)' : 'rgba(130,190,255,.8)'); gl.addColorStop(1, 'rgba(100,160,255,0)'); g.fillStyle = gl; g.beginPath(); g.arc(W / 2, cy, Rp + 26, 0, 7); g.fill(); }
-    g.fillStyle = decor === 'lune' ? '#8A8A92' : mars ? '#B5603A' : '#2A68C8'; g.beginPath(); g.arc(W / 2, cy, Rp, 0, 7); g.fill();
-    g.save(); g.beginPath(); g.arc(W / 2, cy, Rp, 0, 7); g.clip();
-    for(let i = -40; i <= 40; i++){ const arc = (i * 140 - (phi0 % 140)) , ang = arc / Rp, px = W / 2 + Math.sin(ang) * (Rp - 4), py = cy - Math.cos(ang) * (Rp - 4); if(px < -80 || px > W + 80) continue; const j = (Math.round((phi0 - (phi0 % 140)) / 140) + i); const hsh = Math.abs(Math.sin(j * 12.9898) * 43758.5453) % 1; g.fillStyle = decor === 'terre' ? (hsh < .55 ? 'rgba(255,255,255,.55)' : 'rgba(80,150,70,.55)') : 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(px, py + 6 + hsh * 20, 30 + hsh * 50, 5 + hsh * 6, 0, 0, 7); g.fill(); }
-    g.restore();
+    PAY.globe(g, W, H, cy, Rp, phi0, decor, M.rho0 > 0 ? 1 : 0);
     if(B.y < 60e3 && !vide){ g.fillStyle = 'rgba(255,255,255,.25)'; }
   } else {
     if(!vide && !mars){ g.fillStyle = 'rgba(255,255,255,.55)'; for(let i = 0; i < 9; i++){ const wy = 600 + i * 900, sy = vyScr + (B.y - wy) * s; if(sy < -60 || sy > H + 60) continue; const wx = ((i * 377) % 900) - 450; D.nuage(g, X(wx), sy, 60 * s * .8 + 40, i); } }
@@ -612,7 +620,7 @@ function dessinerBac(){
     for(const x of debris){ const dh = clamp((x.h || 40) * s, 20, 150); vehicule(g, x.kind, X(x.x), solY - x.y * s, dh, x.th, { gaz:0 }); }
   }
   // les débris et la fumée
-  for(const p of bacParts){ const a = 1 - p.t / p.vie; g.globalAlpha = clamp(a, 0, 1) * .9; g.fillStyle = p.c; g.beginPath(); g.arc(haut ? W / 2 + (p.x - B.x) * .05 : X(p.x), haut ? vyScr + (B.y - p.y) * .05 : solY - p.y * s, p.r * (p.g ? 1 : 1 + p.t * 1.6), 0, 7); g.fill(); } g.globalAlpha = 1;
+  bacParts.forEach((p, i) => PAY.particule(g, p, haut ? W / 2 + (p.x - B.x) * .05 : X(p.x), haut ? vyScr + (B.y - p.y) * .05 : solY - p.y * s, i));
   if(!(bacFin)){
     const chaleur = B.chaleur, kd = kind;
     vehicule(g, kd, W / 2, vyScr, hv, B.th, { gaz:B.gaz, chaleur:Math.min(1, chaleur), jambes:B.jambes, chutes:chK });

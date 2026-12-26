@@ -81,33 +81,26 @@ async function activerGyro(){
 if(gyro) addEventListener('devicemotion', surMouvement);       // (sur iPhone, il faudra redemander l'accès d'un toucher sur le bouton)
 
 /* ---------- Le son ---------- */
-let AC = null, son = lire('arc-son', true);
-function audio(){ if(AC || !son) return; try{ try{ if(navigator.audioSession) navigator.audioSession.type = 'ambient'; }catch(e){} AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ AC = null; } }
-function bruit(duree, type, f, vol, q = 1, glisse = 0){
-  if(!AC || !son) return;
-  const t = AC.currentTime, n = Math.ceil(AC.sampleRate * duree), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
-  for(let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
-  const s = AC.createBufferSource(); s.buffer = b; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
-  if(glisse) fl.frequency.exponentialRampToValueAtTime(f * glisse, t + duree);
-  const g = AC.createGain(); g.gain.value = vol; s.connect(fl); fl.connect(g); g.connect(AC.destination); s.start(t);
-}
-function ton(f, duree, vol, type = 'sine', f2 = 0, debut = 0){
-  if(!AC || !son) return;
-  const t = AC.currentTime + debut, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + duree);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + duree);
-  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + duree + .05);
-}
+let son = lire('arc-son', true);
+const S = AltSons.creer({ actif:() => son, espace:'foret', volume:.9 }), audio = () => S.reveil();
 const sons = {
-  corde:() => { ton(118, .32, .3, 'triangle', 70); ton(236, .12, .08, 'sawtooth', 120); bruit(.08, 'bandpass', 1800, .25, 2); },
-  sifflet:() => bruit(.5, 'bandpass', 900, .1, 3, 2.2),
-  cible:() => { ton(95, .18, .5, 'sine', 55); bruit(.12, 'lowpass', 700, .45); },
-  sol:() => { ton(70, .15, .3, 'sine', 45); bruit(.15, 'lowpass', 400, .3); },
-  ballon:() => bruit(.12, 'highpass', 1500, .5),
-  plateau:() => { bruit(.25, 'bandpass', 3200, .4, 1.5); ton(1700, .08, .05, 'square'); },
-  dix:() => { ton(880, .25, .12, 'sine', 0); ton(1320, .35, .1, 'sine', 0, .08); },
-  pret:() => ton(640, .06, .05, 'sine'),
+  // la corde claque, les branches vibrent, l'air est chassé
+  corde:() => { S.note(98, { i:'corde', d:.5, vol:.5, brillance:.9, echo:.5 }); S.note(147, { i:'corde', d:.28, vol:.2, brillance:1 }); S.frappe('bois', { vol:.45, h:.62, force:.7 }); S.souffle({ d:.1, f1:2600, f2:600, vol:.4, q:.8, a:.004 }); },
+  sifflet:() => S.souffle({ d:.55, f1:2700, f2:850, q:5, vol:.6, a:.05, echo:.4 }),
+  cible:() => { S.frappe('paille', { vol:.75, force:.75, echo:.45 }); S.frappe('bois', { vol:.2, h:1.5, quand:.012, force:.6 }); for(let i = 0; i < 4; i++) S.note(190 - i * 9, { i:'sinus', d:.05, vol:.1 - i * .02, quand:.03 + i * .035 }); },     // le tube tremble dans la paille
+  bete:() => { S.frappe('cuir', { vol:.6, force:.6, h:1.2, echo:.4 }); S.frappe('paille', { vol:.35, force:.4 }); },
+  sol:() => { S.frappe('terre', { vol:.6, force:.5, echo:.35 }); S.souffle({ d:.3, f1:3200, f2:1500, vol:.12, bruit:'rose', a:.01 }); },
+  ballon:() => { S.souffle({ d:.07, f1:5200, f2:700, type:'lowpass', q:.7, vol:.95, a:.001, echo:.7 }); S.note(320, { i:'sinus', d:.06, glisse:-200, vol:.4 }); S.souffle({ d:.24, f1:1400, f2:2600, vol:.1, a:.02 }); },
+  plateau:() => { S.frappe('ceramique', { vol:.75, force:.95, echo:.55 }); for(let i = 0; i < 7; i++) S.frappe('ceramique', { vol:.22, quand:S.alea(.05, .5), h:S.alea(1.1, 1.9), force:S.alea(.3, .8), pan:S.alea(-.6, .6) }); },
+  dix:() => S.suite([1046.5, 1318.5, 1568], { i:'cloche', d:.9, vol:.26, pas:.07, large:.5, echo:.5 }),
+  pret:() => { S.frappe('clic', { vol:.35, force:.7 }); S.note(330, { i:'corde', d:.12, vol:.12 }); },
+  tendre:() => { for(let i = 0; i < 5; i++) S.frappe('bois', { vol:.09, h:S.alea(.5, .8), force:.25, quand:i * .09 + S.alea(0, .03), echo:.1 }); S.souffle({ d:.45, f1:240, f2:520, q:5, vol:.4, bruit:'rose', a:.1 }); },
+  annonce:() => S.suite([392, 523.25, 659.25], { i:'marimba', d:.5, vol:.3, pas:.09 }),
+  fin:n => { S.suite([523.25, 659.25, 784, 1046.5].slice(0, 2 + n), { i:'cloche', d:1.2, vol:.28, pas:.13, large:.6, echo:.6 }); if(n > 1) S.applaudir({ d:2.4, vol:.22, quand:.4 }); },
 };
+// l'air du dehors : le vent de la partie, et un oiseau de temps en temps
+const airVent = S.boucle('vent'), airFeuilles = S.boucle('frottement'); let prochainOiseau = 3;
+function ambiance(dt){ const v = Math.abs(P.vent || 0); airVent.regler({ vol:.16 + Math.min(.4, v * .06), f:330 + v * 45, t:.6 }); airFeuilles.regler({ vol:.012 + Math.min(.05, v * .008), f:3600, t:.8 }); if((prochainOiseau -= dt) < 0){ prochainOiseau = 2.5 + Math.random() * 7; S.oiseau({ vol:.05 }); } }
 function dire(txt){ if(!son || !window.speechSynthesis) return; try{ const u = new SpeechSynthesisUtterance(txt); u.lang = 'fr-FR'; u.rate = 1.1; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
 
 /* ---------- La partie ---------- */
@@ -124,7 +117,7 @@ function lancer(mode, cfg){
     fin:false, pause:false, dernier:performance.now(), tirs:0, dix:0, nx:0, serie:0, combo:1, ph:[0, 1, 2, 3, 4].map(() => Math.random() * 6.28), aide:true };
   ['eMenu', 'eAide', 'eFin', 'ePause', 'eVolee'].forEach(id => $(id).hidden = true);
   $('hud').hidden = false;
-  audio(); if(AC && AC.state === 'suspended') AC.resume();
+  audio(); sons.annonce();
   if(!S3 || !S3.init($('cv3d'))){ alert('La 3D ne marche pas sur cet appareil : le tir à l\'arc ne peut pas s\'afficher.'); quitter(); return; }
   S3.taille(W, Hh);
   if(mode === 'concours'){ P.nV = 3; P.nF = 3; nouvelleVolee(); annoncer(`Concours ${cfg.d} m`, '3 volées de 3 flèches', 1.8); }
@@ -190,7 +183,7 @@ function bouger(x, y){
 function lacher(){
   if(!P || P.phase !== 'bande'){ doigt = null; return; }
   doigt = null;
-  if(P.tension < .2){ P.phase = 'pret'; P.tension = 0; return; }       // pas assez bandé : on rabaisse l'arc
+  if(P.tension < .2){ P.phase = 'pret'; P.tension = 0; P.tendu = false; return; }       // pas assez bandé : on rabaisse l'arc
   tirer();
 }
 // le tremblement : de petites oscillations, la respiration, et la fatigue au-delà de 4 s bandé
@@ -207,7 +200,7 @@ function tirer(){
   const vol = { p:[dir[0] * .3, P.oeil - .05 + dir[1] * .3, dir[2] * .3], v:dir.map(c => c * v), t:0, mesh:S3.fleche(P.mode === 'parcours' ? 0x2E8B57 : 0xFF6A2B) };
   S3.placer(vol.mesh, vol.p, dir);
   P.vols.push(vol); P.tirs++;
-  P.tension = 0; P.plein = false;
+  P.tension = 0; P.plein = false; P.tendu = false;
   sons.corde(); setTimeout(sons.sifflet, 60);
   if(P.mode === 'mobiles') P.phase = 'pret';                 // on peut déjà bander la suivante
   else { P.phase = 'vol'; P.ralenti = false; }
@@ -292,7 +285,7 @@ function arrivee(f, r){
     if(r.pts === 10){ P.dix++; if(r.x) P.nx++; setTimeout(sons.dix, 120); dire(r.x ? 'Dix, en plein centre !' : 'Dix !'); }
     texte(nom, r.pts >= 9 ? '#B9780A' : r.pts ? '#1D2A20' : '#E23B3B', true);
   } else if(r.type === 'animal'){
-    sons.cible();
+    sons.bete();
     const pts = P.fleche === 0 ? r.zone : { 10:7, 8:5, 5:3 }[r.zone];
     P.posteScore = pts; P.score += pts; P.touche = true;
     if(r.zone === 10){ P.dix++; setTimeout(sons.dix, 120); dire('Dix !'); }
@@ -407,8 +400,9 @@ function boucle(now){
 }
 const cam = { fov:50 };
 function maj(dt){
-  P.t += dt;
+  P.t += dt; ambiance(dt);
   if(P.phase === 'bande'){
+    if(!P.tendu){ P.tendu = true; sons.tendre(); }
     if(clavier.espace && !P.plein){ P.tension = Math.min(1, P.tension + dt / .7); if(P.tension >= 1){ P.plein = true; P.tPlein = 0; sons.pret(); } }
     if(P.plein){
       P.tPlein += dt;
@@ -524,14 +518,11 @@ function dessinerArc(){
   g.translate(-sortie * W * .75, sortie * Hh * .55);
   const bx = cx - W * .2, hb = Hh * .62, tir = t * W * .32;
   const haut = [bx - W * .07 + t * W * .02, cy - hb], bas = [bx - W * .07 + t * W * .02, cy + hb];
-  g.lineWidth = 15; g.strokeStyle = A.c2; g.beginPath(); g.moveTo(...haut); g.quadraticCurveTo(bx + W * .06 - t * W * .03, cy - hb * .45, bx, cy - 40); g.moveTo(...bas); g.quadraticCurveTo(bx + W * .06 - t * W * .03, cy + hb * .45, bx, cy + 40); g.stroke();
-  g.lineWidth = 10; g.strokeStyle = A.c; g.stroke();
-  if(arcId === 'poulies') for(const p of [haut, bas]){ g.fillStyle = '#1B1E24'; g.beginPath(); g.arc(p[0] + 8, p[1] + (p === haut ? 30 : -30), 14, 0, 7); g.fill(); g.fillStyle = '#9AA2AE'; g.beginPath(); g.arc(p[0] + 8, p[1] + (p === haut ? 30 : -30), 6, 0, 7); g.fill(); }
-  g.fillStyle = A.c2; g.beginPath(); g.roundRect(bx - 11, cy - 48, 22, 96, 9); g.fill();
-  if(arcId !== 'droit'){ g.strokeStyle = A.c2; g.lineWidth = 6; g.beginPath(); g.moveTo(bx, cy + 30); g.lineTo(bx + W * .05, cy + Hh * .2); g.stroke(); }
+  dessinerBranches(A, bx, cy, haut, bas, t, hb);
   // la corde et la flèche
   const n = [bx + 6 + tir, cy + t * Hh * .04];
-  g.strokeStyle = 'rgba(245,240,225,.95)'; g.lineWidth = 2; g.beginPath(); g.moveTo(...haut); g.lineTo(...n); g.lineTo(...bas); g.stroke();
+  for(const [c, l, dx] of [['rgba(20,24,30,.35)', 2.6, 1.6], ['rgba(247,242,228,.97)', 1.9, 0]]){ g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.moveTo(haut[0] + dx, haut[1]); g.lineTo(n[0] + dx, n[1]); g.lineTo(bas[0] + dx, bas[1]); g.stroke(); }
+  g.strokeStyle = A.c2; g.lineWidth = 3.4; g.beginPath(); g.moveTo(n[0] - tir * .02, n[1] - 13); g.lineTo(...n); g.lineTo(n[0] - tir * .02, n[1] + 13); g.stroke();       // le tranche-fil
   if(t > .02){
     const pointe = [bx - 10, cy - 2];
     g.strokeStyle = '#2A2E36'; g.lineWidth = 5; g.beginPath(); g.moveTo(...n); g.lineTo(...pointe); g.stroke();
@@ -549,6 +540,28 @@ function dessinerArc(){
   g.textAlign = 'center'; g.font = '800 15px "Bricolage Grotesque", sans-serif';
   const msg = P.phase === 'pret' ? (P.aide ? 'Pose le doigt et tire vers le bas pour bander l\'arc' : '') : P.plein ? (P.tPlein > 4 ? 'Tu fatigues… lâche !' : P.tPlein < 2.5 ? 'Glisse le doigt pour viser, lève-le pour tirer' : '') : '';
   if(msg){ const w = g.measureText(msg).width + 24; g.fillStyle = P.tPlein > 4 && P.plein ? 'rgba(226,59,59,.92)' : 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(W / 2 - w / 2, Hh - 92, w, 32, 16); g.fill(); g.fillStyle = P.tPlein > 4 && P.plein ? '#fff' : '#1D2A20'; g.fillText(msg, W / 2, Hh - 71); }
+}
+// l'arc : deux branches qui s'affinent vers le bout, avec leur tranche sombre et un reflet ; puis la poignée et la main
+const teinter = (h, k) => { const v = parseInt(h.slice(1), 16), f = c => Math.round(k > 0 ? c + (255 - c) * k : c * (1 + k)); return `rgb(${f(v >> 16)},${f(v >> 8 & 255)},${f(v & 255)})`; };
+function dessinerBranches(A, bx, cy, haut, bas, t, hb){
+  const N = 26, passe = (dl, coul, dx) => { g.strokeStyle = coul; g.lineCap = 'round'; for(const [p, s] of [[haut, -1], [bas, 1]]){ const c = [bx + W * .06 - t * W * .03, cy + s * hb * .45], d = [bx, cy + s * 40]; let av = null; for(let k = 0; k <= N; k++){ const u = k / N, q = [(1 - u) * (1 - u) * d[0] + 2 * u * (1 - u) * c[0] + u * u * p[0] + dx, (1 - u) * (1 - u) * d[1] + 2 * u * (1 - u) * c[1] + u * u * p[1]]; if(av){ g.lineWidth = Math.max(1, (17 - 8.5 * u) * dl); g.beginPath(); g.moveTo(...av); g.lineTo(...q); g.stroke(); } av = q; } } };
+  g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 9; g.shadowOffsetX = 5; g.shadowOffsetY = 4; passe(1, teinter(A.c2, -.25), 0); g.restore();
+  passe(.78, A.c, 0); passe(.42, teinter(A.c, .16), -1.5); passe(.12, teinter(A.c, .55), -3.4);
+  if(arcId === 'droit'){ // les veines du bois
+    g.globalAlpha = .35; passe(.05, teinter(A.c2, -.1), 1.8); passe(.05, teinter(A.c2, -.1), 4); g.globalAlpha = 1; }
+  // les embouts, ou les poulies
+  for(const [p, s] of [[haut, 1], [bas, -1]]) if(arcId === 'poulies'){ const x = p[0] + 8, y = p[1] + s * 30; for(const [r, c] of [[17, '#0E1014'], [15, '#2A2F38'], [11, '#8E97A5'], [9, '#3A414D'], [3.4, '#D7DCE4']]){ g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.strokeStyle = '#C6CCD6'; g.lineWidth = 1.6; g.beginPath(); for(let k = 0; k < 5; k++){ const a = k * 1.257 + t * 3; g.moveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); g.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 10); } g.stroke(); }
+  else { g.fillStyle = '#EDE3CB'; g.beginPath(); g.arc(p[0], p[1], 5, 0, 7); g.fill(); }
+  // la poignée : du cuir lacé (arc droit) ou du métal évidé, avec un reflet
+  const met = arcId !== 'droit', h = met ? 78 : 50, d = g.createLinearGradient(bx - 15, 0, bx + 15, 0); d.addColorStop(0, teinter(met ? A.c : '#5B3520', -.45)); d.addColorStop(.35, teinter(met ? A.c : '#7A4A2C', .2)); d.addColorStop(.6, met ? A.c : '#6A3F25'); d.addColorStop(1, teinter(met ? A.c2 : '#3E2314', -.35));
+  g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 9; g.shadowOffsetX = 5; g.shadowOffsetY = 4; g.fillStyle = d; g.beginPath(); g.moveTo(bx - 9, cy - h); g.quadraticCurveTo(bx - 17, cy - h * .45, bx - 11, cy - 8); g.quadraticCurveTo(bx - 17, cy + h * .4, bx - 9, cy + h); g.lineTo(bx + 9, cy + h); g.quadraticCurveTo(bx + 19, cy + h * .4, bx + 11, cy + 8); g.quadraticCurveTo(bx + 14, cy - h * .45, bx + 9, cy - h); g.closePath(); g.fill(); g.restore();
+  if(met){ g.fillStyle = 'rgba(10,14,20,.55)'; for(const y of [-62, -44, 44, 62]){ g.beginPath(); g.ellipse(bx, cy + y, 4.4, 6.6, 0, 0, 7); g.fill(); } }
+  else { g.strokeStyle = 'rgba(30,14,6,.55)'; g.lineWidth = 1.6; for(let y = -44; y < 48; y += 8){ g.beginPath(); g.moveTo(bx - 13, cy + y); g.quadraticCurveTo(bx, cy + y + 7, bx + 13, cy + y + 2); g.stroke(); } }
+  // le stabilisateur
+  if(met){ const x2 = bx + W * .05, y2 = cy + Hh * .22, l = g.createLinearGradient(bx, 0, bx + 12, 0); l.addColorStop(0, '#5A626F'); l.addColorStop(1, '#14171C'); g.strokeStyle = l; g.lineWidth = 6; g.beginPath(); g.moveTo(bx + 2, cy + 40); g.lineTo(x2, y2); g.stroke(); g.fillStyle = '#1B1E24'; g.beginPath(); g.roundRect(x2 - 7, y2 - 4, 14, 30, 5); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x2 - 4, y2, 2.4, 22); }
+  // la main gantée qui tient l'arc : quatre doigts repliés et le pouce
+  const gant = '#3C4654'; g.lineCap = 'round'; for(let k = 0; k < 4; k++){ const y = cy + 9 + k * 12.5; for(const [c, w, dy] of [[teinter(gant, -.55), 14.5, 1.2], [gant, 12, 0], [teinter(gant, .28), 3.2, -3.4]]){ g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(bx - 19 + k, y + dy); g.quadraticCurveTo(bx + 2, y - 2 + dy, bx + 13 - k * 1.4, y + 2 + dy); g.stroke(); } }
+  for(const [c, w, dy] of [[teinter(gant, -.55), 17, 1.4], [gant, 14.5, 0], [teinter(gant, .28), 3.4, -4]]){ g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(bx - 22, cy + 14 + dy); g.quadraticCurveTo(bx - 14, cy - 5 + dy, bx + 8, cy - 9 + dy); g.stroke(); }
 }
 // le vent, en haut : sa force et son sens (et la distance quand elle est connue)
 function dessinerVent(){
@@ -573,7 +586,7 @@ function majHud(){
 /* ---------- La fin, les records ---------- */
 function finir(){
   if(!P || P.fin) return;
-  P.fin = true; P.phase = 'fin'; doigt = null;
+  P.fin = true; P.phase = 'fin'; doigt = null; setTimeout(() => sons.fin(P && P.dix ? 2 : 1), 500);
   const avant = etoilesTot();
   let titre = '', etoiles = -1, recTxt = '', lignes = [];
   const commun = [['Flèches tirées', P.tirs], ['Dans le 10', P.dix]];

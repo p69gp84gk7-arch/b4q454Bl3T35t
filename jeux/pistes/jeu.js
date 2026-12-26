@@ -25,44 +25,64 @@
   const picForme = (f, plein) => { const c = document.createElement('canvas'), k = 3; c.width = c.height = 34 * k; const x = c.getContext('2d'); x.scale(k, k); D.forme(x, f, 17, f === 1 ? 18.5 : 17, plein ? 9 : 10); if(plein){ x.fillStyle = plein; x.fill(); } else { x.fillStyle = V.T === D.THEMES.nuit ? '#0F1826' : '#fff'; x.fill(); x.lineWidth = 4.2; x.lineJoin = 'round'; x.strokeStyle = V.T.encre; x.stroke(); } return `<img alt="" width="34" height="34" src="${c.toDataURL()}">`; };
 
   /* ---------- Les sons ---------- */
-  let AC = null, sortie = null, tNote = 0;
-  function audio(){ if(!son) return; if(!AC){ try{ AC = new (window.AudioContext || window.webkitAudioContext)(); sortie = AC.createGain(); sortie.gain.value = .5; const r = AC.createDelay(1), f = AC.createGain(); r.delayTime.value = .27; f.gain.value = .26; sortie.connect(AC.destination); sortie.connect(r); r.connect(f); f.connect(r); f.connect(AC.destination); }catch(e){ AC = null; } } if(AC && AC.state === 'suspended') AC.resume(); }
-  function note(f, d = .35, vol = .12, type = 'sine', quand = 0){ if(!son || !AC || AC.state !== 'running') return; const t = AC.currentTime + quand, o = AC.createOscillator(), a = AC.createGain(); o.type = type; o.frequency.value = f; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + .012); a.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(a); a.connect(sortie); o.start(t); o.stop(t + d + .05); }
+  const Au = AltSons.creer({ actif:() => son, espace:'montagne', volume:.9 }), audio = () => Au.reveil(); let tNote = 0;
   const GAMME = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99];
   const sons = {
-    arrive(f){ if(horloge - tNote < .11) return; tNote = horloge; note(GAMME[(f * 2 + Math.floor(Math.random() * 2)) % GAMME.length] * (Math.random() < .25 ? 2 : 1), .5, .075, 'triangle'); },
-    pose(){ note(196, .2, .16, 'triangle'); note(293.66, .3, .12, 'triangle', .07); note(392, .4, .1, 'triangle', .14); }, piste(c){ [523.25, 440, 392, 329.63].slice(0, 2 + c % 3).forEach((f, i) => note(f, .25, .1, 'triangle', i * .06)); },
-    non(){ note(155, .22, .12, 'triangle'); }, efface(){ note(392, .15, .08, 'triangle'); note(261.63, .22, .08, 'triangle', .07); }, lieu(){ note(659.25, .5, .08); note(880, .6, .06, 'sine', .1); },
-    semaine(){ [392, 493.88, 587.33, 783.99].forEach((f, i) => note(f, .7, .1, 'triangle', i * .11)); }, achat(){ note(587.33, .16, .09, 'triangle'); note(880, .3, .08, 'triangle', .07); }, deborde(){ note(220, .3, .12, 'square', 0); note(207.65, .4, .1, 'square', .18); }, fin(){ [392, 329.63, 261.63, 196].forEach((f, i) => note(f, .8, .13, 'triangle', i * .2)); },
+    arrive(f){ if(horloge - tNote < .11) return; tNote = horloge; Au.note(GAMME[(f * 2 + Math.floor(Math.random() * 2)) % GAMME.length] * (Math.random() < .25 ? 2 : 1), { i:f % 2 ? 'marimba' : 'vibra', d:.7, vol:.13, pan:Au.alea(-.5, .5), echo:.5 }); },
+    // un pylône planté : le métal, la terre, puis trois notes
+    pose(){ Au.frappe('metal', { vol:.22, h:.62, force:.6 }); Au.frappe('terre', { vol:.4 }); Au.suite([196, 293.66, 392], { i:'marimba', d:.5, vol:.32, pas:.075, quand:.08 }); },
+    // une piste : la neige qu'on dame, et une petite descente de notes, plus longue quand elle est difficile
+    piste(c){ Au.souffle({ d:.45, f1:3600, f2:1500, vol:.13, bruit:'rose', a:.05, pan:.2 }); Au.suite([659.25, 523.25, 440, 392, 329.63].slice(0, 2 + c), { i:'marimba', d:.35, vol:.28, pas:.065, large:.4 }); },
+    non(){ Au.frappe('bois', { vol:.35, h:.6, force:.4 }); Au.frappe('bois', { vol:.28, h:.52, force:.4, quand:.09 }); }, efface(){ Au.suite([392, 261.63], { i:'marimba', d:.25, vol:.24, pas:.07 }); Au.souffle({ d:.22, f1:2600, f2:700, vol:.1 }); },
+    lieu(){ Au.suite([659.25, 880], { i:'cloche', d:.9, vol:.2, pas:.1, echo:.6 }); },
+    semaine(){ Au.suite([392, 493.88, 587.33, 783.99], { i:'vibra', d:1, vol:.24, pas:.11, large:.6 }); Au.note(196, { i:'nappe', d:1.8, vol:.2 }); },
+    achat(){ Au.frappe('metal', { vol:.13, h:2, force:.8 }); Au.suite([1174.7, 1568], { i:'cloche', d:.4, vol:.2, pas:.07 }); },
+    deborde(){ for(let i = 0; i < 2; i++) Au.note(i ? 415.3 : 440, { i:'cloche', d:.7, vol:.26, quand:i * .22, echo:.4 }); Au.note(110, { i:'basse', d:.5, vol:.3 }); },
+    fin(){ Au.suite([392, 329.63, 261.63, 196], { i:'piano', d:1.3, vol:.32, pas:.22, echo:.6 }); },
   };
+  // la montagne derrière : un souffle de vent très doux pendant la partie
+  const air = Au.boucle('vent');
 
   /* ---------- La vue ---------- */
-  function taille(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); V.w = W; V.h = H; V.dpr = DPR; image = null; if(G) cadrer(true); }
+  function taille(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); V.w = W; V.h = H; V.dpr = DPR; image = prepare = null; marges = null; if(G) cadrer(true); }
   const hautBarre = () => { const b = document.querySelector('.barre-statut'); return b ? b.offsetHeight : 0; };
-  // toute la zone de jeu entre le haut et les outils
-  function cadrage(){ const Z = P.zone(G), h0 = hautBarre() + (W > H ? 58 : 84), c = $('coach'), h1 = 92 + (c.hidden ? 0 : c.offsetHeight + 8), m = 26, w = Z.x1 - Z.x0 + 2 * m, h = Z.y1 - Z.y0 + 2 * m, z = Math.min(W / w, Math.max(120, H - h0 - h1) / h); return { x:(Z.x0 + Z.x1) / 2, y:(Z.y0 + Z.y1) / 2 + (h1 - h0) / 2 / z, z }; }
-  function cadrer(vite){ libreCam = false; const c = cadrage(); if(vite){ Object.assign(cam, c); but = null; image = null; } else { but = { de:{ ...cam }, a:c, t:0 }; if(c.z < cam.z) faireImage(c); } $('bCadre').hidden = true; }
+  // toute la zone de jeu entre le haut et les outils (les marges ne sont mesurées que de temps en temps)
+  let marges = null, tMarges = -9;
+  function cadrage(){ if(!marges || horloge - tMarges > .3){ const c = $('coach'); marges = [hautBarre() + (W > H ? 58 : 84), 92 + (c.hidden ? 0 : c.offsetHeight + 8)]; tMarges = horloge; }
+    const Z = P.zone(G), [h0, h1] = marges, m = 26, w = Z.x1 - Z.x0 + 2 * m, h = Z.y1 - Z.y0 + 2 * m, z = Math.min(W / w, Math.max(120, H - h0 - h1) / h); return { x:(Z.x0 + Z.x1) / 2, y:(Z.y0 + Z.y1) / 2 + (h1 - h0) / 2 / z, z }; }
+  function cadrer(vite){ libreCam = false; marges = null; const c = cadrage(); if(vite){ Object.assign(cam, c); but = null; image = prepare = null; } else { but = { de:{ ...cam }, a:c, t:0 }; preparer(c); } $('bCadre').hidden = true; }
+  // comme dans Mini Metro, la vue recule tout doucement à mesure que la station grandit (sauf pendant un tracé, ou si on l'a déplacée)
+  function suivre(dt){ if(but || libreCam || trace || pince || glisser || G.fin) return; const c = cadrage(), k = 1 - Math.exp(-dt * 2.4); if(Math.abs(c.z / cam.z - 1) < 2e-5 && Math.hypot(c.x - cam.x, c.y - cam.y) < .02){ Object.assign(cam, c); return; } cam.x += (c.x - cam.x) * k; cam.y += (c.y - cam.y) * k; cam.z += (c.z - cam.z) * k; }
   const mondeDe = (x, y) => [(x - W / 2) / cam.z + cam.x, (y - H / 2) / cam.z + cam.y];
-  // l'image du fond, avec son cadrage ; redessinée quand la vue ne bouge plus
-  let image = null, vueImg = null, tImage = 0;
-  function faireImage(c){ const i = document.createElement('canvas'); i.width = cv.width; i.height = cv.height; const x = i.getContext('2d'); x.setTransform(DPR, 0, 0, DPR, 0, 0); D.fond(x, G._M, c, W, H, V.T, W * H > 700000 ? 6 : 4); image = i; vueImg = { ...c }; tImage = horloge; }
-  function dessinerFond(){
-    const meme = image && Math.abs(vueImg.x - cam.x) < .01 && Math.abs(vueImg.y - cam.y) < .01 && Math.abs(vueImg.z - cam.z) < 1e-5;
-    if(!image || (!meme && !but && horloge - tImage > .12)) faireImage(cam);
-    const k = cam.z / vueImg.z, x = W / 2 + ((vueImg.x - W / 2 / vueImg.z) - cam.x) * cam.z, y = H / 2 + ((vueImg.y - H / 2 / vueImg.z) - cam.y) * cam.z;
-    if(k !== 1 || x || y){ g.fillStyle = `rgb(${V.T.mi.join(',')})`; g.fillRect(0, 0, W, H); } g.drawImage(image, x, y, W * k, H * k);
+  // L'image du fond est plus grande que l'écran : pendant que la vue recule, on la réduit un peu, et la suivante se prépare par petits morceaux
+  const SUR = 1.14;
+  let image = null, prepare = null, vueAv = [0, 0, 0], tFixe = 0;
+  function commencerImage(c){ const t = document.createElement('canvas'), w = Math.ceil(W * SUR), h = Math.ceil(H * SUR); t.width = Math.round(w * DPR); t.height = Math.round(h * DPR); const x = t.getContext('2d'); x.setTransform(DPR, 0, 0, DPR, 0, 0); const r = { x:c.x, y:c.y, z:c.z, w, h, t }; r.suite = D.fondParMorceaux(x, G._M, r, w, h, V.T, w * h > 620000 ? 4 : 3); return r; }
+  const preparer = c => { prepare = commencerImage(c); };
+  function avancerImage(ms){ const t0 = performance.now(); while(prepare){ if(prepare.suite.next().done){ image = prepare; image.suite = null; prepare = null; break; } if(performance.now() - t0 > ms) break; } }
+  const couvre = (i, c, marge = 1) => Math.abs(c.x - i.x) + W / 2 / c.z * marge <= i.w / 2 / i.z + .01 && Math.abs(c.y - i.y) + H / 2 / c.z * marge <= i.h / 2 / i.z + .01;
+  function dessinerFond(dt){
+    if(!image){ if(!prepare) preparer(cam); avancerImage(1e9); }
+    // la vue bouge-t-elle ? arrêtée, on redessine l'image exactement à sa taille, pour des courbes bien nettes
+    const bouge = Math.abs(cam.x - vueAv[0]) > .01 || Math.abs(cam.y - vueAv[1]) > .01 || Math.abs(cam.z - vueAv[2]) > 1e-6; vueAv = [cam.x, cam.y, cam.z]; tFixe = bouge ? 0 : tFixe + dt;
+    const k = cam.z / image.z, ok = couvre(image, cam) && k < 1.03 && k > .8, nette = Math.abs(k - 1) < 1e-4 && Math.abs(cam.x - image.x) < .02 && Math.abs(cam.y - image.y) < .02;
+    if(!prepare && !but && (!ok || !couvre(image, cam, 1.045) || (tFixe > .35 && !nette))) preparer(cam);
+    if(prepare) avancerImage(ok ? 3.5 : 12);
+    const i = image, q = cam.z / i.z, x = W / 2 + (i.x - i.w / 2 / i.z - cam.x) * cam.z, y = H / 2 + (i.y - i.h / 2 / i.z - cam.y) * cam.z;
+    if(x > 0 || y > 0 || x + i.w * q < W || y + i.h * q < H){ g.fillStyle = `rgb(${V.T.mi.join(',')})`; g.fillRect(0, 0, W, H); } g.drawImage(i.t, x, y, i.w * q, i.h * q);
   }
 
   /* ---------- Chaque image ---------- */
   function boucle(now){
     raf = requestAnimationFrame(boucle); const dt = Math.min(.1, (now - avant) / 1000 || 0); avant = now; horloge += dt; if(!G) return;
     try{
+      if(!G.fin) air.regler({ vol:.09, f:330, t:1 });
       if(vitesse && !G.fin && !document.hidden) P.avancer(G, dt * vitesse);
       evenements(); if(!G) return;
       if(but){ but.t += dt / .9; const k = clamp(but.t, 0, 1), e = k * k * (3 - 2 * k); cam.z = 1 / (1 / but.de.z + (1 / but.a.z - 1 / but.de.z) * e); cam.x = but.de.x + (but.a.x - but.de.x) * e; cam.y = but.de.y + (but.a.y - but.de.y) * e; if(k >= 1){ Object.assign(cam, but.a); but = null; } }
       effets = effets.filter(e => (e.t += dt) < .9);
       if(!G._nav && horloge - dernierNav > .1){ P.naviguer(G); dernierNav = horloge; }
-      g.setTransform(DPR, 0, 0, DPR, 0, 0); dessinerFond();
+      suivre(dt); g.setTransform(DPR, 0, 0, DPR, 0, 0); dessinerFond(dt);
       D.partie(V, G, { t:horloge, sel, effets, vuNeuf, bloque:(s, n) => G._nav && !P.suivant(G, s, n) });
       if(trace && trace.A) D.apercu(V, G, trace.A, trace.type, horloge);
       D.echelle(V, G._M, hautBarre() + 112, H - 100);
@@ -124,7 +144,7 @@
     { t:'Ta station est prête : lance le temps avec <b>▶</b>. Chaque client arrivé <b>paie</b>. De nouveaux lieux vont apparaître : relie-les avec cet argent.', ok:() => vitesse > 0 && G.t > 6 },
     { t:'Quand il y a trop de monde à une remontée, touche-la pour l\'<b>améliorer</b> : plus de places ou plus de vitesse. Ta <b>caisse</b> est en haut à gauche.', ok:() => G.t > 32 || G.rem.some(q => q.np || q.nv) },
   ];
-  function coachDire(t){ const e = $('coach'), av = e.offsetHeight; e.hidden = !t; if(t) e.innerHTML = t + '<button data-passer="1">Passer les explications</button>'; if(av !== e.offsetHeight && G && !libreCam && !G.fin) cadrer(); }
+  function coachDire(t){ const e = $('coach'), av = e.offsetHeight; e.hidden = !t; if(t) e.innerHTML = t + '<button data-passer="1">Passer les explications</button>'; if(av !== e.offsetHeight) marges = null; }
   function coachSuivre(){ if(!coach || !G) return; const i = coach - 1; if(!ETAPES[i]){ coach = 0; ecrire('pistes-tuto', 2); coachDire(''); return; } if(ETAPES[i].ok()){ coach++; coachSuivre(); return; } if($('coach').dataset.i !== String(coach) || $('coach').hidden){ $('coach').dataset.i = coach; coachDire(ETAPES[i].t); } }
   setInterval(() => { if(G && coach && !trace) coachSuivre(); }, 300);
   $('coach').onclick = e => { if(e.target.dataset.passer){ coach = 0; ecrire('pistes-tuto', 2); coachDire(''); } };
@@ -200,7 +220,7 @@
   $('bCaisse').onclick = () => { if(!G || G.fin) return; fiche(sel && sel.caisse ? null : { caisse:1 }); };
 
   /* ---------- Le lundi : l'entretien et les comptes ---------- */
-  function semaine(b){ sons.semaine(); if(!libreCam && !trace) cadrer(); if(!trace) info('Semaine ' + G.semaine, '#1B8E50', 4.5, `clients +${eur(b.rec)} · entretien −${eur(b.ent)}`); sauver(); }
+  function semaine(b){ sons.semaine(); if(!trace) info('Semaine ' + G.semaine, '#1B8E50', 4.5, `clients +${eur(b.rec)} · entretien −${eur(b.ent)}`); sauver(); }
 
   /* ---------- Lancer, reprendre, finir ---------- */
   // les records : ceux d'avant la version 252 (montagnes vues du dessus, sans budget) ne se comparent plus, mais ils gardent les montagnes ouvertes
@@ -209,7 +229,7 @@
   const ouverte = c => !c.besoin || meilleur() >= c.besoin;
   function commencer(partie){
     G = partie; V.cle = ''; window.scrollTo(0, 0); for(const id of ['eMenu', 'eAide', 'ePause', 'eFin', 'profil']) $(id).hidden = true;
-    $('hud').hidden = $('outils').hidden = false; document.documentElement.style.setProperty('--kb-bas', '96px'); document.documentElement.classList.add('enjeu'); vitesse = 0; vitAvant = 1; outil = 'piste'; sel = trace = null; effets = []; vuNeuf = {}; dernier = {}; image = null; but = null; doigts.clear(); pince = glisser = null; info(''); fiche(null); $('coach').hidden = true; $('coach').dataset.i = '';
+    $('hud').hidden = $('outils').hidden = false; document.documentElement.style.setProperty('--kb-bas', '96px'); document.documentElement.classList.add('enjeu'); vitesse = 0; vitAvant = 1; outil = 'piste'; sel = trace = null; effets = []; vuNeuf = {}; dernier = {}; image = prepare = null; but = null; doigts.clear(); pince = glisser = null; info(''); fiche(null); $('coach').hidden = true; $('coach').dataset.i = '';
     coach = lire('pistes-tuto', 0) !== 2 && G.t < 1 ? 1 : 0; taille(); if(coach) coachSuivre(); cadrer(true);
     if(!coach) info(G.t > 1 ? 'Partie reprise : appuie sur ▶' : 'Construis, puis appuie sur ▶', null, 3);
   }
@@ -237,12 +257,12 @@
   let aideDe = 'eMenu'; const aide = de => { aideDe = de; remplirAide(); $(de).hidden = true; $('eAide').hidden = false; $('eAide').scrollTop = 0; }; $('bAide').onclick = () => aide('eMenu'); $('bAide2').onclick = () => aide('ePause'); $('bAideRetour').onclick = () => { $('eAide').hidden = true; $(aideDe).hidden = false; };
   $('bSon').onclick = () => { son = !son; ecrire('pistes-son', son); $('bSon').textContent = son ? '🔊' : '🔇'; if(son) audio(); };
   $('bTheme').onclick = () => { theme = theme === 'jour' ? 'nuit' : 'jour'; ecrire('pistes-theme', JSON.stringify(theme)); habiller(); menu(); };
-  function habiller(){ document.documentElement.dataset.theme = theme; V.T = D.THEMES[theme]; image = null; $('bTheme').textContent = theme === 'jour' ? '☀️' : '🌙'; }
+  function habiller(){ document.documentElement.dataset.theme = theme; V.T = D.THEMES[theme]; image = prepare = null; $('bTheme').textContent = theme === 'jour' ? '☀️' : '🌙'; }
 
   /* ---------- Le menu ---------- */
   function vignette(c, toile){ const M = C.monde(c, true), w = 240, h = 160, x = toile.getContext('2d'); toile.width = w * 2; toile.height = h * 2; x.setTransform(2, 0, 0, 2, 0, 0); D.fond(x, M, { x:M.W / 2, y:M.H / 2, z:Math.max(w / M.W, h / M.H) }, w, h, V.T, 3, false); }
   // la partie en cours ; une partie d'avant la version 252 n'a plus la même montagne : on l'oublie
-  function sauvee(){ const S = lire('pistes-partie', null); if(S && S.v === 2 && S.noeuds) return S; if(S) try{ localStorage.removeItem('pistes-partie'); }catch(e){} return null; }
+  function sauvee(){ const S = lire('pistes-partie', null); if(S && S.v >= 2 && S.noeuds) return S; if(S) try{ localStorage.removeItem('pistes-partie'); }catch(e){} return null; }
   function menu(){
     sauver(); G = null; for(const id of ['eAide', 'ePause', 'eFin', 'fiche', 'coach', 'info', 'profil', 'bCadre', 'hud', 'outils']) $(id).hidden = true; $('eMenu').hidden = false; document.documentElement.style.removeProperty('--kb-bas'); document.documentElement.classList.remove('enjeu'); $('bSon').textContent = son ? '🔊' : '🔇';
     const r = records(), S = sauvee(); let rep = '';
@@ -265,7 +285,7 @@
   async function photo(){
     if(!G) return; const pay = G.paysage, w = pay ? 960 : 720, h = pay ? 760 : 1080, c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const x = c.getContext('2d'); x.setTransform(2, 0, 0, 2, 0, 0);
     const Z = P.zone(G), z = Math.min(w / (Z.x1 - Z.x0 + 50), (h - 90) / (Z.y1 - Z.y0 + 50)), cm = { x:(Z.x0 + Z.x1) / 2, y:(Z.y0 + Z.y1) / 2 - 45 / z, z }, U = { g:x, w, h, cam:cm, T:V.T };
-    D.fond(x, G._M, cm, w, h, V.T, 4); D.partie(U, G, { t:1e6, effets:[], vuNeuf:{} });
+    D.fond(x, G._M, cm, w, h, V.T, 2.5); D.partie(U, G, { t:1e6, effets:[], vuNeuf:{} });
     x.fillStyle = V.T.encre; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = '800 40px "Bricolage Grotesque", system-ui, sans-serif'; x.fillText(P.carteDe(G).n, 28, 54); x.font = '600 19px "Bricolage Grotesque", system-ui, sans-serif'; x.fillText(`${plur(G.score, 'client')} · ${plur(G.semaine, 'semaine')} · ${km(P.kmUtilises(G))} de pistes · ${plur(G.rem.filter(q => !q.fan).length, 'remontée')}`, 28, 82);
     const b = await new Promise(o => c.toBlob(o, 'image/png')), f = new File([b], 'plan-des-pistes.png', { type:'image/png' });
     if(navigator.canShare && navigator.canShare({ files:[f] }) && matchMedia('(pointer:coarse)').matches){ try{ await navigator.share({ files:[f] }); }catch(e){} return; }
@@ -283,7 +303,7 @@
   });
   document.addEventListener('visibilitychange', () => { if(document.hidden && G && !G.fin){ sauver(); if(vitesse) pause(); } });
   addEventListener('pagehide', () => { if(G) sauver(); });
-  addEventListener('resize', () => { if(G) taille(); else image = null; });
+  addEventListener('resize', () => { if(G) taille(); else image = prepare = null; });
 
   habiller(); taille(); menu(); raf = requestAnimationFrame(boucle);
   window.PlanPistes = { get partie(){ return G; }, get cam(){ return cam; }, lancer, commencer, vit, pause, menu, sauver, choisirOutil, ecran:(x, y) => [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2], get vitesse(){ return vitesse; } };
