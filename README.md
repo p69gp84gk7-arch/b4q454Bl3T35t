@@ -645,6 +645,7 @@ Le billard vu de dessus : `jeux/billard.html` (la page), `jeux/billard/physique.
 - **Le robot** : au pool, il cherche les coups directs (boule, poche) dont les chemins sont libres et note leur facilité (angle de coupe, distances) ; facile : un des 3 meilleurs, avec une grosse erreur ; moyen : le meilleur, erreur moyenne ; expert : il simule ses 6 meilleurs coups à 3 forces et garde celui qui rentre en laissant un coup suivant ; boule en main : il cherche la meilleure place. Au billard français, il simule des directions (tous les 4°, 2,5° ou 1,5°) à 3 forces et garde le point le plus sûr (celui dont les directions voisines marchent aussi).
 - **Données** : `billard-records` (par jeu : victoires et défaites contre chaque niveau, parties, meilleure série au billard français ; parties à deux ; dernière partie), `billard-jeu`, `billard-mode`, `billard-niveau`, `billard-son`. Le classement a une épreuve par jeu et par niveau de robot (victoires) et la meilleure série.
 - **Essais** : `window.Billard` (lancer, partie, tirer, jouerRobot, finPartie…) et `window.BILLARD_PHYS`.
+- **Le dessin (refait en v257)** : `jeux/billard/table.js` (`BILLARD_DESSIN`) : la table (feutre, bois verni, poches) est peinte une fois ; chaque boule est une vraie sphère calculée point par point, avec son numéro ou sa bande qui tourne selon le chemin parcouru (`rouler`).
 
 ## Flèche d'or
 
@@ -688,6 +689,7 @@ Un jeu de mémoire des couleurs : `jeux/nuancier.html` (le jeu) et `jeux/nuancie
 - **Le choix de la couleur** : un spectre (la teinte de gauche à droite, des couleurs vives en haut aux couleurs grises en bas) et une barre de luminosité (du noir au blanc, en passant par la couleur choisie), à toucher ou à glisser ; trois paires de flèches affinent la teinte, la couleur et la lumière. Les couleurs sont en TSL (teinte, saturation, luminosité). Le fond de l'écran est gris neutre pour bien juger les couleurs.
 - **La note** : l'écart entre la couleur choisie et la vraie est mesuré comme l'œil voit les couleurs (CIE ΔE 2000, dans l'espace Lab). Barème 3 (version 186) : la note sur 10 vaut 10 jusqu'à un écart de 1 (invisible à l'œil), puis baisse doucement : 10 × e^(−(écart − 1) / 10), soit 9 pour un écart de 2 (à peine visible côte à côte), 7,4 pour 4, 6,1 pour 6, 4,1 pour 10, 2,5 pour 15. C'est un compromis : le premier barème (10 × e^(−(écart − 1) / 12)) était trop généreux, le deuxième (version 183 : 10 × e^(−(écart − 0,5) / 8), 6,5 pour un écart de 4, 3 pour 10) trop strict. Une couleur est « parfaite » à partir de 9,4 (écart de 1,6 au plus, comme toujours). Verdicts : Parfait (9,4), Excellent (8), Très proche (6), Pas mal (4), Un peu loin (2), Raté. Au passage au barème 2, les records sont repartis de zéro (`bareme:2`, les anciens dans `ancien`) ; pas au barème 3, plus généreux : les records du barème 2 restent valables et se battent plus facilement. Après chaque couleur : la note, un mot (parfait, excellent, très proche…), ta couleur et la vraie côte à côte, et l'image retrouve ses vraies couleurs. À la fin : le score sur 100 et le récapitulatif des 10 couleurs.
 - **Données** : `nuancier-records` (meilleur score, parties, total des notes, couleurs jouées, couleurs parfaites à 9,5 ou plus, 5 meilleures parties), `nuancier-reglages` (catégorie), `nuancier-vues`, `nuancier-dernier`. Le classement a deux épreuves (meilleure partie, couleurs parfaites), sous les clés `score2` et `parfaits2` depuis le barème 2 : les scores de l'ancien barème ne sont plus envoyés.
+- **Le relief et les cadres (v257)** : `jeux/nuancier/relief.js` (`NUANCIER_RELIEF.calque`) pose sur l'image un calque transparent qui bombe les bords et ajoute une ombre. Il est presque vide dans la zone à trouver, pour ne pas fausser sa couleur (écart moyen de 5 % au plus, sur les bords), et calculé avec cette zone en gris, pour ne pas la trahir.
 
 ## Quelle taille ?
 
@@ -708,6 +710,7 @@ Un jeu de coup d'œil : deviner la vraie taille d'une silhouette. `jeux/toise.ht
 - **La note** (`noteDe`) : l'écart compte en proportion (logarithme du rapport entre la taille donnée et la vraie : deux fois trop grand ou deux fois trop petit, c'est pareil) : 10 à 3 % près, puis 10 × e^(−(écart − 0,03) / 0,6), soit 9 pour 10 % d'erreur, 7,2 pour 25 %, 5,3 pour 50 %, 3,3 pour le double ou la moitié. Une taille est « parfaite » à partir de 9,5. 100 points au maximum par partie.
 - **Le défi du jour** : 5 devinettes (deux « de près », deux « de loin », un « grand écart » : `PLAN_DEFI`), tirées avec un hasard à graine (la date du jour : `hasardDe`, `graineDe`), donc les mêmes pour tout le monde. Une seule tentative par jour (`toise-defi` : jour, score, réponses) ; un défi abandonné compte avec les points déjà marqués. Score sur 50.
 - **Données** : `toise-records` (meilleure partie, parties, total des notes, devinettes jouées, tailles parfaites, 5 meilleures parties, défis joués, meilleur défi, `mode:2`), `toise-defi`, `toise-vus`, `toise-dernier`. Au passage à la version 184, les records du premier mode repartent de zéro. Le classement a trois épreuves : meilleure partie (`partie`), meilleur défi du jour (`defi`), tailles parfaites (`tailles`).
+- **Le relief et les décors (v257)** : `jeux/toise/volume.js` (`TOISE_VOLUME`) peint chaque silhouette une fois en grand, puis calcule un éclairage point par point à partir de son contour (`preparer`) ; en attendant, l'aplat SVG reste affiché. Décor et objets sont dans une toile (`peindre`) sous les traits SVG. Le lieu (table, pièce, parc, ville) dépend de la **référence** seule : il ne donne aucun indice sur l'objet mystère.
 
 ## Dichotomie
 
@@ -756,6 +759,7 @@ Un jeu de pilotage par niveaux, inspiré de l'histoire publique du programme Sta
 - **La mire** (v199, `mire(cx, cy, r, th, cible, tol, o)` dans `jeu.js`) : un anneau gradué centré sur le vaisseau, inspiré du guidage de Space Agency. Repère blanc = l'axe du vaisseau ; losange bleu = l'angle à suivre (`STARSHIP_SIM.angleCible(v)`, le même calcul que le pilote automatique : montée, translation du saut, atterrissage, programme orbital ; `null` quand l'angle ne se pilote pas, par exemple en chute à plat) ; arc = la marge ; il passe au vert avec « ✔ angle bon », sinon « ◀ 12° » ou « 12° ▶ » dit de quel côté pencher. Ronds verts : direction du vol (prograde, avec ailes) et opposée (rétrograde, avec croix). Dans le bac, le losange est le cap demandé (`B.cap`) et une flèche jaune le cap conseillé (`STARSHIP_BAC.guide` : virage de montée de 0,42°/s après 12 s, ventre au vent à 60° de la trajectoire pour le Starship, fond de la capsule au vent, poussée vers l'avant en descente). Réglage `starship-mire` (menu pause).
 - **Les vaisseaux et les décors** (`vehicule(g, kind, …)`) : hop, starship (ailerons, tuiles noires du côté du ventre), superheavy (ergots d'accroche, ailettes de guidage), falcon9 et falcon2 (coiffe), falconPile, shPile, dragon, dragonSeul (bouclier, parachutes), tous à l'échelle réelle (`HAUTEUR_REELLE`) et dessinés depuis leur base. Le niveau orbital a maintenant un décor au décollage : sol, plateforme, tour de lancement ; le ciel passe au noir avec l'altitude et la courbure de la Terre apparaît. Colonne de messages à gauche en paysage.
 - **Le bac à sable** (`bac.js`, écran `eBacReg` puis le vol sur le même canevas) : trois mondes (`MONDES` : rayon, pesanteur, densité et hauteur d'échelle de l'air), sept véhicules (`VEHICULES` : étages avec masse à vide, carburant, poussée au sol et dans le vide, impulsion spécifique, surface de traînée de face et de côté, bouclier, jambes, parachutes), trois départs (sol, orbite, descente). La physique est celle des fusées : équation de Tsiolkovsky (la masse diminue en brûlant : `masse`, `deltaV`), gravité en 1/r², terme centrifuge `vx²/r` (donc de vraies orbites : `orbite` donne apogée et périgée par l'énergie et le moment cinétique), air exponentiel avec traînée, échauffement de rentrée (flux ∝ √ρ·v³, supporté ou non selon l'orientation du bouclier ; le Starship a un peu de portance), vent, bras de la tour (rattrapage), jambes, parachutes. Contrôle d'attitude : `libre`, `tenir`, `prograde`, `retro`, `vertical`. Accélération du temps ×4, ×16, ×64 seulement dans le vide moteur coupé (pas de calcul ≤ 0,05 s). Une carte d'orbite dessine l'ellipse (verte si elle ne touche pas le sol). Réglages mémorisés (`starship-bac`). Les essais (`STARSHIP_BAC.tests()`) vérifient entre autres une orbite circulaire stable, le Δv de Falcon 9 et de Super Heavy + Starship, une montée de Falcon 9 en orbite, la rentrée du Starship (ventre au vent : réussie ; mal orienté : brûlé) et le Dragon sous parachutes.
+- **Le dessin (refait en v257)** : `jeux/starship/paysage.js` (`STARSHIP_PAYSAGE`) peint une seule fois dans des toiles à part, point par point, le ciel, les nuages en volume, les étoiles, le sol et la Terre vue de l'espace ; `dessin.js` dessine les flammes en couches, plus larges quand l'air se fait rare (`reglages.air`), et la dalle de béton.
 
 ## Plan des pistes
 
@@ -829,6 +833,7 @@ Le jeu de remontée mécanique, tout dans `jeux/telesiege.html` : on est chef de
 - **La caisse et l'atelier** : 6 € par skieur monté ; on paye les salaires (selon la taille de l'appareil), l'électricité (selon la vitesse), 100 € par panne et l'assurance des accidents ; prime de 300 € pour 3 étoiles. Le bénéfice s'ajoute à la caisse (1 500 € au départ). L'atelier vend des améliorations valables sur tous les télésièges : tapis d'embarquement, portillons automatiques, agent de quai, hôtesse de la file solo, maintenance préventive (3 niveaux), anémomètre au sommet (le vent prévu dans 20 secondes), musique et vin chaud, écran du temps d'attente.
 - **Données** : `telesiege-caisse` (argent, achats), `telesiege-records` (par télésiège : meilleur score, étoiles, skieurs montés ; journées, skieurs montés au total, journées à 3 étoiles), `telesiege-reglages`, `telesiege-dernier`, `telesiege-tuto` (le tutoriel de la première journée), `telesiege-son`. Le classement a une épreuve par télésiège.
 - **Essais** : `window.Telesiege` (journée, pas de simulation, commandes) sert aux essais automatiques ; un « joueur robot » a joué des journées entières sur chaque appareil pour régler l'affluence, les chutes et la caisse.
+- **Le dessin (refait en v257)** : `jeux/telesiege/dessin.js` (`TELESIEGE_DESSIN` : neige, sapins, skieurs, matières). Tout ce qui est lourd est peint une seule fois puis gardé en image (`timbre` et `dessinerFond` dans la page), sinon le jeu tombait à 10 images par seconde.
 
 ## Les décors 3D de plein air (v255)
 
@@ -903,6 +908,7 @@ jeux/pistes.html       jeu Plan des pistes (page et menus)
 jeux/pistes/           montagnes (cartes.js), règles (moteur.js), dessin (dessin.js) et commandes (jeu.js) de Plan des pistes
 jeux/quiz.html         jeu Le Grand Quiz (échelle, série rapide, petit bac)
 jeux/telesiege.html    jeu Chef de quai (le départ d'un télésiège vu du dessus)
+jeux/telesiege/         ses dessins (dessin.js)
 jeux/blocs.html        jeu Blocs (les blocs qui tombent, marathon sans fin)
 jeux/arpenteur.html    jeu Arpenteur (sorties avec le GPS, carte, AR, Wikipédia)
 jeux/starship.html      jeu Starship : le programme (page, fenêtres)
@@ -914,7 +920,7 @@ jeux/escale/           la simulation (monde.js), la 3D (scene.js), les mini-jeux
 jeux/rugby.html        jeu Le Buteur (transformations de rugby)
 jeux/rugby/            la scène 3D (scene.js) et le jeu (jeu.js) du Buteur
 jeux/billard.html      jeu Billard (pool 8 boules et billard français)
-jeux/billard/          la physique (physique.js) et le jeu (jeu.js) du Billard
+jeux/billard/          la physique (physique.js), le dessin (table.js) et le jeu (jeu.js) du Billard
 jeux/arc.html          jeu Flèche d'or (tir à l'arc)
 jeux/arc/              la scène 3D (scene.js) et le jeu (jeu.js) de Flèche d'or
 jeux/rock.html         jeu Rock Altitude (guitare rythmique)
@@ -923,9 +929,9 @@ jeux/commun/           Three.js (three.min.js), pour les vues 3D ; sons.js, le m
 jeux/nuancier.html     jeu Nuancier (retrouver les couleurs de mémoire)
 jeux/panne.html        jeu Dichotomie (recherche de panne sur le réseau de canons)
 jeux/panne/            le réseau (reseau.js), la simulation (simulation.js) et le jeu (jeu.js) de Dichotomie
-jeux/nuancier/         les illustrations du Nuancier (images.js)
+jeux/nuancier/         les illustrations du Nuancier (images.js) et leur relief (relief.js)
 jeux/toise.html        jeu Quelle taille ? (deviner la taille de silhouettes à l'échelle)
-jeux/toise/            les silhouettes de Quelle taille ? et leur vraie taille (objets.js)
+jeux/toise/            les silhouettes de Quelle taille ? et leur vraie taille (objets.js), leur relief et les décors (volume.js)
 jeux/paddock.html      jeu Paddock (gestion d'écurie de Formule 1)
 jeux/paddock/          les écrans (ecrans.js), le monde (monde.js), la piste en direct (course.js) et les 24 circuits (circuits.js) de Paddock
 jeux/quiz/             questions (junior.js, ado.js, adulte.js) et mots du petit bac (mots.js)

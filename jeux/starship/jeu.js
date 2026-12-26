@@ -27,11 +27,7 @@ const voile = (id, on) => { $(id).hidden = !on; };
 const rondRect = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
 // Les véhicules, la tour, les plateformes et les paysages sont dans dessin.js
 const D = window.STARSHIP_DESSIN, { vehicule, tour, table, barge, bateau, LARGEUR, HAUTEUR_REELLE } = D;
-function etoiles(g, W, H, t, decalage = 0, n = 70){
-  g.fillStyle = '#fff';
-  for(let k = 0; k < n; k++){ const x = (k * 137.3) % W, y = (((k * 71.7) % H) + decalage * (.15 + (k % 4) * .12) + H * 4) % H, r = .6 + (k % 3) * .45; g.globalAlpha = (.35 + .65 * Math.abs(Math.sin(t * .8 + k))) * t; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  g.globalAlpha = 1;
-}
+const PAY = window.STARSHIP_PAYSAGE, etoiles = PAY.etoiles;
 
 /* ---------- La base : le dessin et les écrans de gestion ---------- */
 function dessinerBase(c, p){
@@ -146,7 +142,7 @@ function terminaison(){
 }
 function explosion(w){ for(let i = 0; i < 90; i++){ const a = Math.random() * 6.28, v = 10 + Math.random() * 60; parts.push({ x:w.x, y:Math.max(2, w.y + 4), vx:Math.cos(a) * v, vy:Math.sin(a) * v * .8 + 10, vie:1 + Math.random() * 1.6, t:0, r:2 + Math.random() * 5, c:Math.random() < .3 ? '#FFF1B8' : Math.random() < .6 ? '#FF9A3C' : '#C8CFDA', g:true }); } }
 function particules(dt){
-  if(V && V.gaz > .15 && !fin && (V.phase !== 'programme' || V.y < 3000) && V.phase !== 'capsule' && Math.random() < .8){ const a = V.th * Math.PI / 180; parts.push({ x:V.x - Math.sin(a) * 0, y:Math.max(0, V.y), vx:(Math.random() - .5) * 8 - Math.sin(a) * 15, vy:-(5 + Math.random() * 12) * V.gaz, vie:1.2, t:0, r:2 + Math.random() * 3 + V.gaz * 3, c:'rgba(220,226,236,.5)', g:false }); }
+  if(V && V.gaz > .15 && !fin && (V.phase !== 'programme' || V.y < 3000) && V.phase !== 'capsule' && Math.random() < .8){ const a = V.th * Math.PI / 180; parts.push({ x:V.x - Math.sin(a) * 0, y:Math.max(0, V.y), vx:(Math.random() - .5) * 8 - Math.sin(a) * 15, vy:-(5 + Math.random() * 12) * V.gaz, vie:1.2, t:0, r:2 + Math.random() * 3 + V.gaz * 3, c:'rgba(220,226,236,.5)', g:false }); if(V.gaz > .3 && V.y < 80 && parts.length < 130) for(const d of [Math.random() < .5 ? -1 : 1]) parts.push({ x:V.x + d * Math.random() * 6, y:Math.random() * 3, vx:d * (16 + Math.random() * 30) * V.gaz, vy:Math.random() * 5, vie:1.1 + Math.random() * .8, t:0, r:5 + Math.random() * 6, c:'rgba(220,226,236,.5)', g:false }); }
   for(const p of parts){ p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if(p.g) p.vy -= 9.8 * dt * 2.2; if(p.y < 0){ p.y = 0; p.vy *= -.3; p.vx *= .7; } }
   parts = parts.filter(p => p.t < p.vie);
 }
@@ -216,15 +212,16 @@ function dessinerVol(){
   const haut = mars ? mix([36, 18, 22], [3, 3, 8], k) : mix([40, 120, 226], [2, 4, 14], k), bas = mars ? mix([210, 130, 90], [20, 10, 14], k) : mix([170, 216, 255], [10, 20, 50], k);
   const ciel = g.createLinearGradient(0, 0, 0, H); ciel.addColorStop(0, `rgb(${haut})`); ciel.addColorStop(1, `rgb(${bas})`); g.fillStyle = ciel; g.fillRect(0, 0, W, H);
   if(k > .15) etoiles(g, W, H, clamp((k - .15) * 2, 0, 1), V.y * .002);
-  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
-  if(vide){ const tx = W * .82, ty = H * .2, t = g.createRadialGradient(tx - 4, ty - 4, 2, tx, ty, 22); t.addColorStop(0, '#9CD0FF'); t.addColorStop(.6, '#2B6FD0'); t.addColorStop(1, '#173A7A'); g.fillStyle = t; g.beginPath(); g.arc(tx, ty, 22, 0, 7); g.fill(); }
+  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; PAY.cirrus(g, W, H, .8 - k * .6, V.x * .02); D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
+  D.reglages.air = vide ? 0 : Math.exp(-V.y / 9000);
+  if(vide){ const tx = W * .82, ty = H * .2, t = g.createRadialGradient(tx - 4, ty - 4, 2, tx, ty, 22); t.addColorStop(0, '#9CD0FF'); t.addColorStop(.6, '#2B6FD0'); t.addColorStop(1, '#0C2250'); const ha = g.createRadialGradient(tx, ty, 18, tx, ty, 40); ha.addColorStop(0, 'rgba(120,190,255,.55)'); ha.addColorStop(1, 'rgba(120,190,255,0)'); g.fillStyle = ha; g.fillRect(tx - 40, ty - 40, 80, 80); g.fillStyle = t; g.beginPath(); g.arc(tx, ty, 22, 0, 7); g.fill(); g.save(); g.beginPath(); g.arc(tx, ty, 22, 0, 7); g.clip(); for(let i = 0; i < 9; i++){ g.fillStyle = i % 3 ? 'rgba(255,255,255,.62)' : 'rgba(96,150,84,.7)'; g.beginPath(); g.ellipse(tx - 16 + (i * 13) % 34, ty - 15 + (i * 19) % 31, 7 + i % 4 * 2, 2 + i % 3, i * .7, 0, 7); g.fill(); } g.restore(); }
   const s = haute ? 2.2 : echelleDe(V.y), gy0 = H * .84;
   const kind = kindVisuel(sp, V), tv = TAILLE_VEH[kind] || [56, 134], hv = clamp(HAUTEUR_REELLE[kind] * (haute ? 2.2 : s), Math.max(tv[0], tv[1] * .55), tv[1]);
   const vyScr = haute ? H * .62 : clamp(gy0 - V.y * s, V.chute ? H * .68 : Math.min(H * .6, Math.max(H * .32, hv + 36)), H * .76), solY = haute ? H + 400 : vyScr + V.y * s;
   const camX = haute ? 0 : V.x, X = x => W / 2 + (x - camX) * s;
   if(haute){ // la courbure de la Terre qui s'éloigne (ou, en rentrée, qui se rapproche)
-    const R = W * 3, cy = rent ? H * (.72 + .24 * clamp(V.y / 100000, 0, 1)) + R : H + R * (1.05 - clamp(V.jauge * 1.1, 0, 1) * .12) - H * (.12 + V.jauge * .22), terre = g.createRadialGradient(W / 2, cy, R * .94, W / 2, cy, R); terre.addColorStop(0, '#2B6FD0'); terre.addColorStop(.97, '#58A8F0'); terre.addColorStop(1, 'rgba(160,220,255,.9)');
-    g.fillStyle = terre; g.beginPath(); g.arc(W / 2, cy, R, 0, 7); g.fill();
+    const R = W * 3, cy = rent ? H * (.72 + .24 * clamp(V.y / 100000, 0, 1)) + R : H + R * (1.05 - clamp(V.jauge * 1.1, 0, 1) * .12) - H * (.12 + V.jauge * .22), dz = V.t * (rent ? 26 : 3 + clamp(V.jauge, 0, 1) * 16);
+    PAY.globe(g, W, H, cy, R, dz, mars ? 'mars' : 'terre', 1);
     if(rent){   // les traînées de vitesse et la lueur de l'atmosphère qui s'épaissit
       const fl = clamp(V.plasma || 0, 0, 1), vit = Math.hypot(V.vx, V.vy); g.lineWidth = 2;
       for(let i = 0; i < 22; i++){ const sx = ((i * 211 - V.t * (260 + vit * .06)) % (W + 160) + W + 160) % (W + 160) - 80, sy = H * (.12 + ((i * 53) % 61) / 100), l = 30 + (i % 5) * 18 + vit * .005; g.strokeStyle = `rgba(${fl > .3 ? '255,170,110' : '200,225,255'},${.1 + fl * .25})`; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + l, sy - l * .12); g.stroke(); }
@@ -260,7 +257,7 @@ function dessinerVol(){
   // le véhicule (ou son fantôme de trajectoire)
   const bx = W / 2, by = vyScr;
   // la fumée et les débris
-  for(const p of parts){ const a = 1 - p.t / p.vie, px = haute ? bx + p.x * s : X(p.x), py = haute ? by - p.y * s : solY - p.y * s; g.globalAlpha = clamp(a, 0, 1) * .9; g.fillStyle = p.c; g.beginPath(); g.arc(px, py, p.r * (p.g ? 1 : 1 + p.t * 1.6), 0, 7); g.fill(); }
+  for(let i = 0; i < parts.length; i++){ const p = parts[i], px = haute ? bx + p.x * s : X(p.x), py = haute ? by - p.y * s : solY - p.y * s; PAY.particule(g, p, px, py, i); }
   g.globalAlpha = 1;
   const bPerdu = V.segment === 'retourFin' && !V.boosterOk, bPris = V.segment === 'retourFin' && V.boosterOk;
   if(!(fin && fin.issue === 'echec') && !bPerdu){
@@ -603,17 +600,14 @@ function dessinerBac(){
   const c1 = mars ? mix([36, 18, 22], [3, 3, 8], k) : mix([40, 120, 226], [2, 4, 14], k), c2 = mars ? mix([210, 130, 90], [20, 10, 14], k) : mix([170, 216, 255], [10, 20, 50], k);
   const ciel = g.createLinearGradient(0, 0, 0, H); ciel.addColorStop(0, `rgb(${c1})`); ciel.addColorStop(1, `rgb(${c2})`); g.fillStyle = ciel; g.fillRect(0, 0, W, H);
   if(k > .15) etoiles(g, W, H, clamp((k - .15) * 2, 0, 1), B.x * .00002 + B.y * .00001);
-  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
+  if(!vide && !mars && k < .85){ g.globalAlpha = 1 - k; PAY.cirrus(g, W, H, .8 - k * .6, B.x * .002); D.soleil(g, W * .8, H * .16, 16); g.globalAlpha = 1; }
+  D.reglages.air = vide ? 0 : Math.exp(-B.y / 9000);
   const kind = E ? E.kind : 'starship', tv = TAILLE_VEH[kind] || [56, 134], real = (E && E.hauteur) || HAUTEUR_REELLE[kind] || 40;
   const s = haut ? 1 : echelleDe(B.y), hv = haut ? tv[1] * .8 : clamp(real * s, Math.max(tv[0], tv[1] * .55), tv[1]);
   const gy0 = H * .84, vyScr = haut ? H * .5 : clamp(gy0 - B.y * s, chK > 0 ? H * .66 : Math.min(H * .6, Math.max(H * .32, hv + 36)), H * .76), solY = haut ? H + 400 : vyScr + B.y * s, camX = B.x, X = x => W / 2 + (x - camX) * s;
   if(haut){
     const Rp = W * 4, mpp = M.R / Rp, drop = H * .12 + H * .5 / (1 + B.y / 40e3), cy = vyScr + drop + Rp, phi0 = B.x / mpp;
-    if(M.rho0 > 0){ const gl = g.createRadialGradient(W / 2, cy, Rp, W / 2, cy, Rp + 26 * (1 - k * .6)); gl.addColorStop(0, mars ? 'rgba(255,170,110,.75)' : 'rgba(130,190,255,.8)'); gl.addColorStop(1, 'rgba(100,160,255,0)'); g.fillStyle = gl; g.beginPath(); g.arc(W / 2, cy, Rp + 26, 0, 7); g.fill(); }
-    g.fillStyle = decor === 'lune' ? '#8A8A92' : mars ? '#B5603A' : '#2A68C8'; g.beginPath(); g.arc(W / 2, cy, Rp, 0, 7); g.fill();
-    g.save(); g.beginPath(); g.arc(W / 2, cy, Rp, 0, 7); g.clip();
-    for(let i = -40; i <= 40; i++){ const arc = (i * 140 - (phi0 % 140)) , ang = arc / Rp, px = W / 2 + Math.sin(ang) * (Rp - 4), py = cy - Math.cos(ang) * (Rp - 4); if(px < -80 || px > W + 80) continue; const j = (Math.round((phi0 - (phi0 % 140)) / 140) + i); const hsh = Math.abs(Math.sin(j * 12.9898) * 43758.5453) % 1; g.fillStyle = decor === 'terre' ? (hsh < .55 ? 'rgba(255,255,255,.55)' : 'rgba(80,150,70,.55)') : 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(px, py + 6 + hsh * 20, 30 + hsh * 50, 5 + hsh * 6, 0, 0, 7); g.fill(); }
-    g.restore();
+    PAY.globe(g, W, H, cy, Rp, phi0, decor, M.rho0 > 0 ? 1 : 0);
     if(B.y < 60e3 && !vide){ g.fillStyle = 'rgba(255,255,255,.25)'; }
   } else {
     if(!vide && !mars){ g.fillStyle = 'rgba(255,255,255,.55)'; for(let i = 0; i < 9; i++){ const wy = 600 + i * 900, sy = vyScr + (B.y - wy) * s; if(sy < -60 || sy > H + 60) continue; const wx = ((i * 377) % 900) - 450; D.nuage(g, X(wx), sy, 60 * s * .8 + 40, i); } }
@@ -626,7 +620,7 @@ function dessinerBac(){
     for(const x of debris){ const dh = clamp((x.h || 40) * s, 20, 150); vehicule(g, x.kind, X(x.x), solY - x.y * s, dh, x.th, { gaz:0 }); }
   }
   // les débris et la fumée
-  for(const p of bacParts){ const a = 1 - p.t / p.vie; g.globalAlpha = clamp(a, 0, 1) * .9; g.fillStyle = p.c; g.beginPath(); g.arc(haut ? W / 2 + (p.x - B.x) * .05 : X(p.x), haut ? vyScr + (B.y - p.y) * .05 : solY - p.y * s, p.r * (p.g ? 1 : 1 + p.t * 1.6), 0, 7); g.fill(); } g.globalAlpha = 1;
+  bacParts.forEach((p, i) => PAY.particule(g, p, haut ? W / 2 + (p.x - B.x) * .05 : X(p.x), haut ? vyScr + (B.y - p.y) * .05 : solY - p.y * s, i));
   if(!(bacFin)){
     const chaleur = B.chaleur, kd = kind;
     vehicule(g, kd, W / 2, vyScr, hv, B.th, { gaz:B.gaz, chaleur:Math.min(1, chaleur), jambes:B.jambes, chutes:chK });

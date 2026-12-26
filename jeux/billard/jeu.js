@@ -98,6 +98,7 @@ function frapper(v){
 function rouler(dt){
   const T = G.T, pasT = 1 / 600;
   for(let t = 0; t < dt; t += pasT) Ph.pas(T, pasT, G.ev, blanche());
+  for(const q of T.b) if(!q.dedans) D.rouler(q, T.R, dt);
   // les sons des nouveaux chocs
   const ev = G.ev;
   for(; G.vu.chocs < ev.chocs.length; G.vu.chocs++) sons.choc(ev.chocs[G.vu.chocs].v, ev.chocs[G.vu.chocs].a);
@@ -291,7 +292,7 @@ function boucle(now){
 /* ---------- Le dessin ---------- */
 const cv = $('cv'), g = cv.getContext('2d');
 let W = 0, Hh = 0, DPR = 1, V = null;
-const BOIS = .085;          // la largeur du bois autour du tapis (m)
+const D = window.BILLARD_DESSIN, BOIS = .085;          // la largeur du bois autour du tapis (m)
 function taille(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth || innerWidth; Hh = cv.clientHeight || innerHeight; cv.width = Math.round(W * DPR); cv.height = Math.round(Hh * DPR); if(G) calculerVue(); }
 addEventListener('resize', taille); if(window.visualViewport) visualViewport.addEventListener('resize', taille); taille();
 // où est la table sur l'écran : en hauteur, la grande bande est verticale ; à droite, la barre de force
@@ -307,70 +308,33 @@ function calculerVue(){
 }
 const versEcran = (x, y) => [V.m[0] * x + V.m[2] * y + V.m[4], V.m[1] * x + V.m[3] * y + V.m[5]];
 function versTable(sx, sy){ const [a, b, c, d, e, f] = V.m, det = a * d - b * c, X = sx - e, Y = sy - f; return [(d * X - c * Y) / det, (-b * X + a * Y) / det]; }
+let TABLE = null;            // la table peinte une fois (billard/table.js), refaite si l'écran ou le jeu change
 function dessiner(){
-  const T = G.T, R = T.R, S = V.S;
-  g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  g.fillStyle = '#1B1410'; g.fillRect(0, 0, W, Hh);
+  const T = G.T, R = T.R, S = V.S, cle = [W, Hh, DPR, G.jeu, V.x0, V.y0, S].join();
+  if(!TABLE || TABLE.cle !== cle) TABLE = { cle, c:D.table(W, Hh, DPR, V, T, Ph.TABLES[G.jeu], G.jeu, BOIS) };
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(TABLE.c, 0, 0);
   g.setTransform(DPR * V.m[0], DPR * V.m[1], DPR * V.m[2], DPR * V.m[3], DPR * V.m[4], DPR * V.m[5]);
-  const tab = Ph.TABLES[G.jeu];
-  // le bois, le tapis, les bandes
-  const gb = g.createLinearGradient(-BOIS, 0, T.L + BOIS, 0); gb.addColorStop(0, '#6B3A1E'); gb.addColorStop(.5, '#8A4C26'); gb.addColorStop(1, '#6B3A1E');
-  g.fillStyle = gb; g.beginPath(); g.roundRect(-BOIS, -BOIS, T.L + 2 * BOIS, T.l + 2 * BOIS, .05); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = .006; g.stroke();
-  const gt = g.createRadialGradient(T.L / 2, T.l / 2, .1, T.L / 2, T.l / 2, T.L * .7); gt.addColorStop(0, tab.tapis); gt.addColorStop(1, tab.tapis2);
-  g.fillStyle = gt; g.fillRect(-.03, -.03, T.L + .06, T.l + .06);
-  // les mouches (losanges) sur le bois
-  g.fillStyle = '#F2E6C8';
-  for(let k = 1; k < 8; k++){ if(k === 4) continue; for(const y of [-BOIS / 2, T.l + BOIS / 2]) losange(T.L * k / 8, y); }
-  for(let k = 1; k < 4; k++) for(const x of [-BOIS / 2, T.L + BOIS / 2]) losange(x, T.l * k / 4);
-  if(G.jeu === 'pool'){
-    g.fillStyle = '#F2E6C8'; for(const y of [-BOIS / 2, T.l + BOIS / 2]) losange(T.L / 2, y);
-    // la ligne de casse et le point du triangle
-    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = .004; g.beginPath(); g.moveTo(T.L / 4, 0); g.lineTo(T.L / 4, T.l); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(T.L * .75, T.l / 2, .006, 0, 7); g.fill();
-    // les poches
-    for(const p of T.poches){ g.fillStyle = '#0B0B0B'; g.beginPath(); g.arc(p.x, p.y, p.r * .92, 0, 7); g.fill(); g.strokeStyle = '#3A2414'; g.lineWidth = .008; g.stroke(); }
-  } else {
-    g.fillStyle = 'rgba(255,255,255,.3)'; for(const [x, y] of [[T.L / 4, T.l / 2], [T.L * .75, T.l / 2], [T.L / 2, T.l / 2]]){ g.beginPath(); g.arc(x, y, .005, 0, 7); g.fill(); }
-  }
-  // les bandes (un peu plus foncées que le tapis)
-  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = .02; g.lineCap = 'round';
-  for(const [x1, y1, x2, y2] of T.seg){ g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
   // la zone où placer la blanche
   if(G.enMain && G.phase === 'viser' && !joueur().robot){
     g.fillStyle = 'rgba(255,255,255,.06)'; if(G.casse) g.fillRect(0, 0, T.L / 4, T.l);
   }
   // la prévision du coup
   if((G.phase === 'viser' && !joueur().robot) || G.phase === 'robot') dessinerPrevision();
-  // les boules (et leur ombre)
-  for(const q of T.b){ if(q.dedans) continue; g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.arc(q.x + R * .25, q.y + R * .3, R, 0, 7); g.fill(); }
-  for(const q of T.b) if(!q.dedans) dessinerBoule(q);
+  // les boules (et leur ombre), en points d'écran : de vraies sphères
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for(const q of T.b) if(!q.dedans){ q.chute = null; const [x, y] = versEcran(q.x, q.y); D.ombre(g, x, y, R * S); }
+  for(const q of T.b) dessinerBoule(q);
   // la queue
   if(G.phase === 'viser' || G.phase === 'robot') dessinerQueue();
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   dessinerBarre();
 }
-function losange(x, y){ const s = .009; g.beginPath(); g.moveTo(x - s, y); g.lineTo(x, y - s * .6); g.lineTo(x + s, y); g.lineTo(x, y + s * .6); g.closePath(); g.fill(); }
+const genreBoule = id => G.jeu === 'pool' ? { c:id ? COUL[id > 8 ? id - 8 : id] : '#F7F5EE', raye:id > 8, num:id, point:!id } : { c:['#F7F5EE', '#F2C93A', '#CF2018'][id], point:id === 0 };
 function dessinerBoule(q){
-  const R = G.T.R, id = q.id;
-  let c = G.jeu === 'pool' ? COUL[id > 8 ? id - 8 : id] : ['#F7F5EE', '#F2D14A', '#D7261E'][id];
-  const raye = G.jeu === 'pool' && id > 8;
-  g.save(); g.beginPath(); g.arc(q.x, q.y, R, 0, 7); g.clip();
-  g.fillStyle = raye ? '#F7F5EE' : c; g.fillRect(q.x - R, q.y - R, 2 * R, 2 * R);
-  if(raye){ g.fillStyle = c; g.fillRect(q.x - R, q.y - R * .55, 2 * R, R * 1.1); }
-  if(G.jeu === 'pool' && id > 0){ g.fillStyle = '#F7F5EE'; g.beginPath(); g.arc(q.x, q.y, R * .45, 0, 7); g.fill(); }
-  // le reflet
-  const lum = g.createRadialGradient(q.x - R * .35, q.y - R * .4, R * .05, q.x, q.y, R * 1.05);
-  lum.addColorStop(0, 'rgba(255,255,255,.75)'); lum.addColorStop(.35, 'rgba(255,255,255,.08)'); lum.addColorStop(1, 'rgba(0,0,0,.35)');
-  g.fillStyle = lum; g.fillRect(q.x - R, q.y - R, 2 * R, 2 * R);
-  g.restore();
-  g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = .0025; g.beginPath(); g.arc(q.x, q.y, R, 0, 7); g.stroke();
-  if(G.jeu === 'pool' && id > 0){
-    // le numéro, toujours à l'endroit sur l'écran
-    g.save(); g.translate(q.x, q.y); if(V.portrait) g.rotate(-Math.PI / 2);
-    g.fillStyle = '#151515'; g.font = `700 ${R * .62}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(id, 0, R * .04); g.restore();
-  }
-  if(G.jeu === 'carambole' && id === 0){ g.fillStyle = '#151515'; g.beginPath(); g.arc(q.x + R * .3, q.y - R * .2, R * .14, 0, 7); g.fill(); }
+  const r = G.T.R * V.S; let [x, y] = versEcran(q.x, q.y), k = 1, a = 1;
+  // une boule rentrée : elle glisse au fond de la poche et disparaît
+  if(q.dedans){ if(!q.chute){ const p = G.T.poches.slice().sort((m, n) => Math.hypot(m.x - q.x, m.y - q.y) - Math.hypot(n.x - q.x, n.y - q.y))[0]; if(!p || Math.hypot(p.x - q.x, p.y - q.y) > .2) return; q.chute = { t:performance.now(), p }; } const u = (performance.now() - q.chute.t) / 260; if(u >= 1) return; const [px, py] = versEcran(q.chute.p.x, q.chute.p.y); x += (px - x) * u; y += (py - y) * u; k = 1 - u * .32; a = 1 - u * u; }
+  const im = D.boule(q, r * DPR, V.portrait, genreBoule(q.id)), l = im.width / DPR * k; g.globalAlpha = a; g.drawImage(im, x - l / 2, y - l / 2, l, l); g.globalAlpha = 1;
 }
 function dessinerPrevision(){
   // la ligne suit le vrai trajet de la blanche : avec la force choisie (ou une force moyenne tant qu'on n'a pas tiré la queue) et l'effet
@@ -399,25 +363,20 @@ function dessinerPrevision(){
   g.restore();
 }
 function dessinerQueue(){
-  const q = boule(blanche()), R = G.T.R, ux = Math.cos(G.angle), uy = Math.sin(G.angle), recul = R * 1.4 + G.force * .28;
-  const a = [q.x - ux * recul, q.y - uy * recul], b = [q.x - ux * (recul + 1.3), q.y - uy * (recul + 1.3)];
-  g.save(); g.lineCap = 'round';
-  g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = .02; g.beginPath(); g.moveTo(a[0] + .012, a[1] + .015); g.lineTo(b[0] + .012, b[1] + .015); g.stroke();
-  const gr = g.createLinearGradient(a[0], a[1], b[0], b[1]);
-  gr.addColorStop(0, '#EDE6D6'); gr.addColorStop(.015, '#2C6FB8'); gr.addColorStop(.03, '#E9D3A6'); gr.addColorStop(.6, '#C79A5B'); gr.addColorStop(.62, '#2B1A10'); gr.addColorStop(1, '#3A2414');
-  g.strokeStyle = gr; g.lineWidth = .016; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
-  g.restore();
+  const q = boule(blanche()), R = G.T.R, ux = Math.cos(G.angle), uy = Math.sin(G.angle), recul = R * 1.4 + G.force * .28, a = versEcran(q.x - ux * recul, q.y - uy * recul), b = versEcran(q.x, q.y);
+  D.queue(g, a[0], a[1], Math.atan2(b[1] - a[1], b[0] - a[0]), V.S);
 }
 // la barre de force : tirer la queue en arrière (vers le bas), lâcher pour frapper
 function dessinerBarre(){
   const B = V.barre, f = G.force;
-  g.fillStyle = 'rgba(255,255,255,.08)'; g.beginPath(); g.roundRect(B.x, B.y, B.w, B.h, 14); g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1.5; g.stroke();
+  { const d = g.createLinearGradient(B.x, 0, B.x + B.w, 0); d.addColorStop(0, 'rgba(0,0,0,.62)'); d.addColorStop(1, 'rgba(34,22,14,.62)'); g.fillStyle = d; } g.beginPath(); g.roundRect(B.x, B.y, B.w, B.h, 14); g.fill();
+  g.strokeStyle = 'rgba(255,214,160,.32)'; g.lineWidth = 1.5; g.stroke();
   const gr = g.createLinearGradient(0, B.y, 0, B.y + B.h); gr.addColorStop(0, '#3DDC84'); gr.addColorStop(.6, '#FFD23F'); gr.addColorStop(1, '#FF4D4D');
-  g.fillStyle = gr; g.beginPath(); g.roundRect(B.x + 4, B.y + 4, B.w - 8, (B.h - 8) * f, 10); g.fill();
-  // la queue dessinée dans la barre, qui recule
-  const qy = B.y + 8 + f * (B.h - 70);
-  g.fillStyle = '#E9D3A6'; g.fillRect(B.x + B.w / 2 - 4, qy, 8, 60); g.fillStyle = '#2C6FB8'; g.fillRect(B.x + B.w / 2 - 4, qy, 8, 5);
+  // des graduations, puis la force choisie
+  g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 1; g.beginPath(); for(let k = 1; k < 10; k++){ const y = B.y + B.h * k / 10; g.moveTo(B.x + 5, y); g.lineTo(B.x + (k % 5 ? 10 : 14), y); g.moveTo(B.x + B.w - 5, y); g.lineTo(B.x + B.w - (k % 5 ? 10 : 14), y); } g.stroke();
+  g.fillStyle = gr; g.globalAlpha = .85; g.beginPath(); g.roundRect(B.x + 4, B.y + 4, B.w - 8, (B.h - 8) * f, 10); g.fill(); g.globalAlpha = 1;
+  // la queue dans la barre, qui recule avec le doigt
+  g.save(); g.beginPath(); g.roundRect(B.x + 2, B.y + 2, B.w - 4, B.h - 4, 12); g.clip(); D.queue(g, B.x + B.w / 2, B.y + 10 + f * (B.h - 70), -Math.PI / 2, 560); g.restore();
   g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '700 11px "Bricolage Grotesque", sans-serif'; g.textAlign = 'center';
   g.fillText(f > 0 ? Math.round(f * 100) + ' %' : 'force', B.x + B.w / 2, B.y + B.h + 16);
 }

@@ -177,16 +177,25 @@ window.STARSHIP_DESSIN = (() => {
     cloche(g, 0, w * .26, h * .12, true);
   }
   /* ---------- La flamme ---------- */
+  // l'air (1 au sol, 0 dans le vide) : plus il est rare, plus la flamme s'étale et pâlit
+  const reglages = { air:1 };
   function flamme(g, kind, w, h, f){
-    const gros = kind === 'superheavy' || kind === 'shPile', merlin = kind === 'falcon9' || kind === 'falcon2' || kind === 'falconPile' || kind === 'dragon';
-    const wm = gros ? w * 1.1 : w, L = h * (.22 + .5 * f) * (.9 + Math.random() * .2) * (kind === 'hop' ? 1.5 : 1), ww = wm * (.5 + .45 * f);
-    const c1 = merlin ? '255,246,210' : '215,232,255', c2 = merlin ? '255,176,70' : '255,200,120', c3 = merlin ? '255,98,24' : '255,110,50';
-    const d = g.createLinearGradient(0, 0, 0, L); d.addColorStop(0, `rgba(${c1},.96)`); d.addColorStop(.22, `rgba(${c2},.9)`); d.addColorStop(.65, `rgba(${c3},.5)`); d.addColorStop(1, `rgba(${c3},0)`);
-    g.fillStyle = d; g.beginPath(); g.moveTo(-ww / 2, -2); g.quadraticCurveTo(-ww * .55, L * .5, 0, L); g.quadraticCurveTo(ww * .55, L * .5, ww / 2, -2); g.closePath(); g.fill();
-    g.fillStyle = `rgba(${c1},.55)`; g.beginPath(); g.moveTo(-ww * .22, 0); g.quadraticCurveTo(-ww * .25, L * .3, 0, L * .55); g.quadraticCurveTo(ww * .25, L * .3, ww * .22, 0); g.closePath(); g.fill();      // le cœur
-    for(let i = 1; i <= 4; i++){ const y = L * .13 * i, r = ww * (.17 - i * .025) * (1 - i * .08); g.fillStyle = `rgba(255,255,255,${.5 - i * .1})`; g.beginPath(); g.ellipse(0, y, Math.max(.6, r), Math.max(1, L * .035), 0, 0, 7); g.fill(); }  // les diamants de choc
-    const r = g.createRadialGradient(0, 4, 2, 0, 4, wm * 1.8); r.addColorStop(0, `rgba(${c2},.5)`); r.addColorStop(1, `rgba(${c3},0)`); g.fillStyle = r; g.fillRect(-wm * 1.8, -wm, wm * 3.6, wm * 3.2);
+    const gros = kind === 'superheavy' || kind === 'shPile', merlin = kind === 'falcon9' || kind === 'falcon2' || kind === 'falconPile' || kind === 'dragon', air = clamp(reglages.air, 0, 1), vide = 1 - air, tt = performance.now() / 1000;
+    const wm = gros ? w * 1.1 : w, L = h * (.26 + .56 * f) * (.94 + Math.random() * .12) * (kind === 'hop' ? 1.5 : 1) * (1 + vide * .5), ww = wm * (.5 + .45 * f), ev = 1 + vide * 2.6;
+    const c0 = merlin ? '255,253,236' : '240,246,255', c1 = merlin ? '255,226,120' : '255,226,176', c2 = merlin ? '255,146,40' : '255,150,84', c3 = merlin ? '232,70,16' : '226,84,92';
+    g.save();
+    // la lueur tout autour
+    const r = g.createRadialGradient(0, L * .12, 2, 0, L * .2, wm * 2.6 * (1 + vide)); r.addColorStop(0, `rgba(${c2},.46)`); r.addColorStop(1, `rgba(${c3},0)`); g.fillStyle = r; g.fillRect(-wm * 6, -wm * 2, wm * 12, L + wm * 5);
+    // le panache : des couches qui ondulent, de plus en plus étroites et claires
+    const couche = (k, lg, coul, a, ond) => { const l = L * lg, e = ww * k, d = g.createLinearGradient(0, 0, 0, l); d.addColorStop(0, `rgba(${coul},${a})`); d.addColorStop(.35, `rgba(${coul},${a * .72})`); d.addColorStop(1, `rgba(${coul},0)`); g.fillStyle = d; g.beginPath(); g.moveTo(-e / 2, -2); const N = 9, b = []; for(let i = 1; i <= N; i++){ const u = i / N, la = e / 2 * mixF(1, ev, Math.min(1, u * 1.6)) * (1 - Math.pow(u, 2.2) * .82) * (1 + Math.sin(tt * 34 + i * 2.1 + k * 9) * ond * u); b.push([la, u * l]); } for(const [x, y] of b) g.lineTo(-x, y); for(const [x, y] of b.reverse()) g.lineTo(x, y); g.lineTo(e / 2, -2); g.closePath(); g.fill(); };
+    couche(1.35, 1.18, c3, .5 * (.45 + .55 * air), .16); couche(1.08, 1, c2, .85 * (.5 + .5 * air), .11); couche(.7, .74, c1, .92, .08); couche(.36, .5, c0, .98, .05); g.globalCompositeOperation = 'lighter';
+    // les diamants de choc
+    if(air > .25) for(let i = 1; i <= 6; i++){ const y = L * .105 * i, q = ww * (.2 - i * .02), a = (.75 - i * .1) * air; const d = g.createRadialGradient(0, y, 0, 0, y, q * 1.5); d.addColorStop(0, `rgba(255,255,255,${Math.max(0, a)})`); d.addColorStop(1, `rgba(${c1},0)`); g.fillStyle = d; g.save(); g.translate(0, y); g.scale(1, .62); g.translate(0, -y); g.beginPath(); g.arc(0, y, q * 1.5, 0, 7); g.fill(); g.restore(); }
+    // des étincelles qui filent
+    for(let i = 0; i < 9; i++){ const u = (tt * (2.4 + (i % 3) * .7) + i * .37) % 1, x = Math.sin(i * 12.9) * ww * .5 * mixF(1, ev, u), y = u * L * 1.15; g.fillStyle = `rgba(${c1},${(1 - u) * .8})`; g.fillRect(x, y, 1.3, 3 + f * 4); }
+    g.restore();
   }
+  const mixF = (a, b, k) => a + (b - a) * k;
   function vehicule(g, kind, bx, by, h, th, o = {}){
     g.save(); g.translate(bx, by); g.rotate(th * Math.PI / 180);
     const w = h * (LARGEUR[kind] || .19);
@@ -232,6 +241,7 @@ window.STARSHIP_DESSIN = (() => {
   }
   /* ---------- Les plateformes ---------- */
   function table(g, px, pw, solY, s, avecTable){                 // la zone de lancement : dalle, table de lancement, éclairage
+    { const d = g.createLinearGradient(0, solY - 1.2 * s, 0, solY + 6 * s + 8); d.addColorStop(0, '#A9AFB8'); d.addColorStop(1, 'rgba(120,126,136,0)'); g.fillStyle = d; g.beginPath(); g.moveTo(px - pw * 1.3, solY - .6 * s); g.lineTo(px + pw * 1.3, solY - .6 * s); g.lineTo(px + pw * 1.75, solY + 6 * s + 8); g.lineTo(px - pw * 1.75, solY + 6 * s + 8); g.fill(); g.strokeStyle = 'rgba(40,46,56,.3)'; g.lineWidth = 1; g.beginPath(); for(let k = -4; k <= 4; k++){ g.moveTo(px + k * pw * .3, solY); g.lineTo(px + k * pw * .41, solY + 6 * s + 6); } g.stroke(); }
     g.fillStyle = '#5A606B'; g.fillRect(px - pw * 1.3, solY - 1.2 * s, pw * 2.6, 1.2 * s + 3);
     g.fillStyle = '#7A808C'; g.fillRect(px - pw * 1.3, solY - 1.2 * s, pw * 2.6, Math.max(1, s * .3));
     if(avecTable){ g.fillStyle = '#3A404B'; g.fillRect(px - pw * .8, solY - 5 * s, pw * 1.6, 3.8 * s); g.fillStyle = '#242830'; for(let i = 0; i < 6; i++) g.fillRect(px - pw * .76 + i * pw * .3, solY - 1.2 * s, Math.max(1.5, s * 1.2), -3.8 * s);
@@ -305,5 +315,5 @@ window.STARSHIP_DESSIN = (() => {
     }
   }
   function soleil(g, x, y, r){ const d = g.createRadialGradient(x, y, 1, x, y, r * 5); d.addColorStop(0, 'rgba(255,252,230,.95)'); d.addColorStop(.12, 'rgba(255,240,190,.6)'); d.addColorStop(1, 'rgba(255,230,170,0)'); g.fillStyle = d; g.fillRect(x - r * 5, y - r * 5, r * 10, r * 10); g.fillStyle = '#FFFBE8'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  return { nuage, soleil, vehicule, tour, table, barge, bateau, sol, LARGEUR, HAUTEUR_REELLE, rondRect, alea, ACIER, BLANC };
+  return { reglages, nuage, soleil, vehicule, tour, table, barge, bateau, sol, LARGEUR, HAUTEUR_REELLE, rondRect, alea, ACIER, BLANC };
 })();
