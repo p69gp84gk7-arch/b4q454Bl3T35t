@@ -81,33 +81,26 @@ async function activerGyro(){
 if(gyro) addEventListener('devicemotion', surMouvement);       // (sur iPhone, il faudra redemander l'accès d'un toucher sur le bouton)
 
 /* ---------- Le son ---------- */
-let AC = null, son = lire('arc-son', true);
-function audio(){ if(AC || !son) return; try{ try{ if(navigator.audioSession) navigator.audioSession.type = 'ambient'; }catch(e){} AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ AC = null; } }
-function bruit(duree, type, f, vol, q = 1, glisse = 0){
-  if(!AC || !son) return;
-  const t = AC.currentTime, n = Math.ceil(AC.sampleRate * duree), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
-  for(let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
-  const s = AC.createBufferSource(); s.buffer = b; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
-  if(glisse) fl.frequency.exponentialRampToValueAtTime(f * glisse, t + duree);
-  const g = AC.createGain(); g.gain.value = vol; s.connect(fl); fl.connect(g); g.connect(AC.destination); s.start(t);
-}
-function ton(f, duree, vol, type = 'sine', f2 = 0, debut = 0){
-  if(!AC || !son) return;
-  const t = AC.currentTime + debut, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + duree);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + duree);
-  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + duree + .05);
-}
+let son = lire('arc-son', true);
+const S = AltSons.creer({ actif:() => son, espace:'foret', volume:.9 }), audio = () => S.reveil();
 const sons = {
-  corde:() => { ton(118, .32, .3, 'triangle', 70); ton(236, .12, .08, 'sawtooth', 120); bruit(.08, 'bandpass', 1800, .25, 2); },
-  sifflet:() => bruit(.5, 'bandpass', 900, .1, 3, 2.2),
-  cible:() => { ton(95, .18, .5, 'sine', 55); bruit(.12, 'lowpass', 700, .45); },
-  sol:() => { ton(70, .15, .3, 'sine', 45); bruit(.15, 'lowpass', 400, .3); },
-  ballon:() => bruit(.12, 'highpass', 1500, .5),
-  plateau:() => { bruit(.25, 'bandpass', 3200, .4, 1.5); ton(1700, .08, .05, 'square'); },
-  dix:() => { ton(880, .25, .12, 'sine', 0); ton(1320, .35, .1, 'sine', 0, .08); },
-  pret:() => ton(640, .06, .05, 'sine'),
+  // la corde claque, les branches vibrent, l'air est chassé
+  corde:() => { S.note(98, { i:'corde', d:.5, vol:.5, brillance:.9, echo:.5 }); S.note(147, { i:'corde', d:.28, vol:.2, brillance:1 }); S.frappe('bois', { vol:.45, h:.62, force:.7 }); S.souffle({ d:.1, f1:2600, f2:600, vol:.4, q:.8, a:.004 }); },
+  sifflet:() => S.souffle({ d:.55, f1:2700, f2:850, q:5, vol:.6, a:.05, echo:.4 }),
+  cible:() => { S.frappe('paille', { vol:.75, force:.75, echo:.45 }); S.frappe('bois', { vol:.2, h:1.5, quand:.012, force:.6 }); for(let i = 0; i < 4; i++) S.note(190 - i * 9, { i:'sinus', d:.05, vol:.1 - i * .02, quand:.03 + i * .035 }); },     // le tube tremble dans la paille
+  bete:() => { S.frappe('cuir', { vol:.6, force:.6, h:1.2, echo:.4 }); S.frappe('paille', { vol:.35, force:.4 }); },
+  sol:() => { S.frappe('terre', { vol:.6, force:.5, echo:.35 }); S.souffle({ d:.3, f1:3200, f2:1500, vol:.12, bruit:'rose', a:.01 }); },
+  ballon:() => { S.souffle({ d:.07, f1:5200, f2:700, type:'lowpass', q:.7, vol:.95, a:.001, echo:.7 }); S.note(320, { i:'sinus', d:.06, glisse:-200, vol:.4 }); S.souffle({ d:.24, f1:1400, f2:2600, vol:.1, a:.02 }); },
+  plateau:() => { S.frappe('ceramique', { vol:.75, force:.95, echo:.55 }); for(let i = 0; i < 7; i++) S.frappe('ceramique', { vol:.22, quand:S.alea(.05, .5), h:S.alea(1.1, 1.9), force:S.alea(.3, .8), pan:S.alea(-.6, .6) }); },
+  dix:() => S.suite([1046.5, 1318.5, 1568], { i:'cloche', d:.9, vol:.26, pas:.07, large:.5, echo:.5 }),
+  pret:() => { S.frappe('clic', { vol:.35, force:.7 }); S.note(330, { i:'corde', d:.12, vol:.12 }); },
+  tendre:() => { for(let i = 0; i < 5; i++) S.frappe('bois', { vol:.09, h:S.alea(.5, .8), force:.25, quand:i * .09 + S.alea(0, .03), echo:.1 }); S.souffle({ d:.45, f1:240, f2:520, q:5, vol:.4, bruit:'rose', a:.1 }); },
+  annonce:() => S.suite([392, 523.25, 659.25], { i:'marimba', d:.5, vol:.3, pas:.09 }),
+  fin:n => { S.suite([523.25, 659.25, 784, 1046.5].slice(0, 2 + n), { i:'cloche', d:1.2, vol:.28, pas:.13, large:.6, echo:.6 }); if(n > 1) S.applaudir({ d:2.4, vol:.22, quand:.4 }); },
 };
+// l'air du dehors : le vent de la partie, et un oiseau de temps en temps
+const airVent = S.boucle('vent'), airFeuilles = S.boucle('frottement'); let prochainOiseau = 3;
+function ambiance(dt){ const v = Math.abs(P.vent || 0); airVent.regler({ vol:.16 + Math.min(.4, v * .06), f:330 + v * 45, t:.6 }); airFeuilles.regler({ vol:.012 + Math.min(.05, v * .008), f:3600, t:.8 }); if((prochainOiseau -= dt) < 0){ prochainOiseau = 2.5 + Math.random() * 7; S.oiseau({ vol:.05 }); } }
 function dire(txt){ if(!son || !window.speechSynthesis) return; try{ const u = new SpeechSynthesisUtterance(txt); u.lang = 'fr-FR'; u.rate = 1.1; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
 
 /* ---------- La partie ---------- */
@@ -124,7 +117,7 @@ function lancer(mode, cfg){
     fin:false, pause:false, dernier:performance.now(), tirs:0, dix:0, nx:0, serie:0, combo:1, ph:[0, 1, 2, 3, 4].map(() => Math.random() * 6.28), aide:true };
   ['eMenu', 'eAide', 'eFin', 'ePause', 'eVolee'].forEach(id => $(id).hidden = true);
   $('hud').hidden = false;
-  audio(); if(AC && AC.state === 'suspended') AC.resume();
+  audio(); sons.annonce();
   if(!S3 || !S3.init($('cv3d'))){ alert('La 3D ne marche pas sur cet appareil : le tir à l\'arc ne peut pas s\'afficher.'); quitter(); return; }
   S3.taille(W, Hh);
   if(mode === 'concours'){ P.nV = 3; P.nF = 3; nouvelleVolee(); annoncer(`Concours ${cfg.d} m`, '3 volées de 3 flèches', 1.8); }
@@ -190,7 +183,7 @@ function bouger(x, y){
 function lacher(){
   if(!P || P.phase !== 'bande'){ doigt = null; return; }
   doigt = null;
-  if(P.tension < .2){ P.phase = 'pret'; P.tension = 0; return; }       // pas assez bandé : on rabaisse l'arc
+  if(P.tension < .2){ P.phase = 'pret'; P.tension = 0; P.tendu = false; return; }       // pas assez bandé : on rabaisse l'arc
   tirer();
 }
 // le tremblement : de petites oscillations, la respiration, et la fatigue au-delà de 4 s bandé
@@ -207,7 +200,7 @@ function tirer(){
   const vol = { p:[dir[0] * .3, P.oeil - .05 + dir[1] * .3, dir[2] * .3], v:dir.map(c => c * v), t:0, mesh:S3.fleche(P.mode === 'parcours' ? 0x2E8B57 : 0xFF6A2B) };
   S3.placer(vol.mesh, vol.p, dir);
   P.vols.push(vol); P.tirs++;
-  P.tension = 0; P.plein = false;
+  P.tension = 0; P.plein = false; P.tendu = false;
   sons.corde(); setTimeout(sons.sifflet, 60);
   if(P.mode === 'mobiles') P.phase = 'pret';                 // on peut déjà bander la suivante
   else { P.phase = 'vol'; P.ralenti = false; }
@@ -292,7 +285,7 @@ function arrivee(f, r){
     if(r.pts === 10){ P.dix++; if(r.x) P.nx++; setTimeout(sons.dix, 120); dire(r.x ? 'Dix, en plein centre !' : 'Dix !'); }
     texte(nom, r.pts >= 9 ? '#B9780A' : r.pts ? '#1D2A20' : '#E23B3B', true);
   } else if(r.type === 'animal'){
-    sons.cible();
+    sons.bete();
     const pts = P.fleche === 0 ? r.zone : { 10:7, 8:5, 5:3 }[r.zone];
     P.posteScore = pts; P.score += pts; P.touche = true;
     if(r.zone === 10){ P.dix++; setTimeout(sons.dix, 120); dire('Dix !'); }
@@ -407,8 +400,9 @@ function boucle(now){
 }
 const cam = { fov:50 };
 function maj(dt){
-  P.t += dt;
+  P.t += dt; ambiance(dt);
   if(P.phase === 'bande'){
+    if(!P.tendu){ P.tendu = true; sons.tendre(); }
     if(clavier.espace && !P.plein){ P.tension = Math.min(1, P.tension + dt / .7); if(P.tension >= 1){ P.plein = true; P.tPlein = 0; sons.pret(); } }
     if(P.plein){
       P.tPlein += dt;
@@ -573,7 +567,7 @@ function majHud(){
 /* ---------- La fin, les records ---------- */
 function finir(){
   if(!P || P.fin) return;
-  P.fin = true; P.phase = 'fin'; doigt = null;
+  P.fin = true; P.phase = 'fin'; doigt = null; setTimeout(() => sons.fin(P && P.dix ? 2 : 1), 500);
   const avant = etoilesTot();
   let titre = '', etoiles = -1, recTxt = '', lignes = [];
   const commun = [['Flèches tirées', P.tirs], ['Dans le 10', P.dix]];

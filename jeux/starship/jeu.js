@@ -86,13 +86,29 @@ function tailleVol(){ dpr = Math.min(2.5, window.devicePixelRatio || 1); const r
 addEventListener('resize', () => { if(!$('eVol').hidden) tailleVol(); });
 
 // le son : un grondement de moteur, quelques bips, l'explosion
-let AC = null, moteur = null;
-function audio(){ if(!son) return null; try{ if(!AC){ AC = new (window.AudioContext || window.webkitAudioContext)(); } if(AC.state === 'suspended') AC.resume(); return AC; }catch(e){ return null; } }
-function bruit(ac, dur){ const b = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0); for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
-function demarrerMoteur(){ const ac = audio(); if(!ac || moteur) return; const src = ac.createBufferSource(); src.buffer = bruit(ac, 2); src.loop = true; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260; const gn = ac.createGain(); gn.gain.value = 0; src.connect(f); f.connect(gn); gn.connect(ac.destination); src.start(); moteur = { src, f, gn }; }
-function arreterMoteur(){ if(moteur){ try{ moteur.gn.gain.value = 0; moteur.src.stop(); }catch(e){} moteur = null; } }
-function bip(freq, dur = .12, vol = .08){ const ac = audio(); if(!ac) return; const o = ac.createOscillator(), gn = ac.createGain(); o.type = 'sine'; o.frequency.value = freq; gn.gain.setValueAtTime(vol, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.0001, ac.currentTime + dur); o.connect(gn); gn.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur); }
-function boum(){ const ac = audio(); if(!ac) return; const src = ac.createBufferSource(); src.buffer = bruit(ac, 1.6); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(1800, ac.currentTime); f.frequency.exponentialRampToValueAtTime(80, ac.currentTime + 1.4); const gn = ac.createGain(); gn.gain.setValueAtTime(.5, ac.currentTime); gn.gain.exponentialRampToValueAtTime(.001, ac.currentTime + 1.5); src.connect(f); f.connect(gn); gn.connect(ac.destination); src.start(); }
+const Au = AltSons.creer({ actif:() => son, espace:'montagne', volume:.95 }), audio = () => Au.reveil();
+const sonMoteur = Au.boucle('fusee'), sonAir = Au.boucle('vent'), sonFeu = Au.boucle('grondement');
+// à chaque image : les moteurs (étouffés quand l'air devient rare), l'air qui siffle sur la coque, la rentrée qui gronde
+function majSon(X, coupe){
+  if(!X || coupe) return; const y = Math.max(0, X.y || 0), air = Math.exp(-y / 8500), v = Math.hypot(X.vx || 0, X.vy || 0), q = Math.min(1, v * v * air / 160000), gaz = X.gaz || 0;
+  sonMoteur.regler({ vol:gaz > .02 ? (.025 + gaz * .1) * (.35 + .65 * air) : 0, f:60 + gaz * 110 + air * 90, t:.07 });
+  sonAir.regler({ vol:q * .4 + (y < 400 ? .04 : 0), f:300 + q * 1100, t:.2 });
+  sonFeu.regler({ vol:X.phase === 'rentree' && y < 95000 ? .03 + .09 * Math.min(1, v / 6000) : 0, f:130, t:.4 });
+}
+const arreterMoteur = () => { sonMoteur.couper(); };
+const boum = () => Au.explosion({ vol:.95, taille:1.6 });
+const sons = {
+  bon:() => Au.suite([587.33, 880], { i:'vibra', d:.5, vol:.2, pas:.09 }),
+  mal:() => { for(let i = 0; i < 3; i++) Au.note(466, { i:'puce', creneau:.5, d:.11, vol:.15, quand:i * .17, echo:.1 }); },
+  info:() => { Au.note(2525, { i:'sinus', d:.1, vol:.13, echo:.05 }); Au.souffle({ d:.05, f1:1900, f2:1700, q:2, vol:.14, quand:.1, echo:0 }); },        // le « bip » de la radio de la NASA
+  prise:() => { Au.frappe('poteau', { vol:.6, h:.5, force:.7, echo:.7 }); Au.frappe('machine', { vol:.6, h:.7, quand:.08 }); Au.suite([523.25, 659.25, 784, 1046.5], { i:'cuivre', d:.4, vol:.2, pas:.13, quand:.35, echo:.5 }); Au.foule({ joie:true, d:2.6, vol:.4, quand:.3 }); },
+  sep:() => { Au.frappe('machine', { vol:.6, h:.6, force:.8 }); Au.souffle({ d:.5, f1:1900, f2:320, vol:.35, bruit:'rose', a:.01 }); Au.frappe('metal', { vol:.25, h:.5, quand:.06 }); },
+  succes:() => { Au.suite([392, 523.25, 659.25, 784], { i:'cuivre', d:.45, vol:.22, pas:.14, echo:.5 }); Au.foule({ joie:true, d:3, vol:.45, n:16, quand:.2 }); },
+  compte:k => Au.note([784, 659.25, 523.25][k - 1] || 523.25, { i:'marimba', d:.25, vol:.34 }),
+  zero:() => Au.note(1046.5, { i:'marimba', d:.6, vol:.38 }),
+  chutes:() => { Au.souffle({ d:.6, f1:500, f2:1700, vol:.35, bruit:'rose', a:.12 }); Au.frappe('cuir', { vol:.7, quand:.4, h:.6 }); },
+  bouton:() => Au.frappe('clic', { vol:.35, force:.7 }),
+};
 
 function lancer(i){
   B = null; $('bacBts').hidden = true; niveauEnCours = i; const J = S.NIVEAUX[i];
@@ -115,10 +131,9 @@ function tick(now){
       if(V.fini && !fin) terminaison();
     }
     particules(dt * vitesse);
-    for(; msgVus < V.msgs.length; msgVus++){ bandeauMsg = { t:V.msgs[msgVus].t, at:V.t, cls:V.msgs[msgVus].cls }; if(V.msgs[msgVus].cls === 'bon') bip(740, .14); else if(V.msgs[msgVus].cls === 'mal') bip(180, .3, .1); else bip(520, .08, .05); }
-    for(; fxVus < (V.fx || []).length; fxVus++){ const f = V.fx[fxVus]; if(f.k === 'boum'){ boum(); explosion({ x:f.x, y:f.y }); } else if(f.k === 'prise'){ bip(660, .2, .08); setTimeout(() => bip(880, .3, .08), 160); } else if(f.k === 'sep'){ bip(300, .25, .08); } }
-    if(moteur){ moteur.gn.gain.value = V.gaz * .22 * (fin ? 0 : 1); moteur.f.frequency.value = 160 + V.gaz * 480; }
-    if(V.gaz > .02 && !moteur) demarrerMoteur();
+    for(; msgVus < V.msgs.length; msgVus++){ bandeauMsg = { t:V.msgs[msgVus].t, at:V.t, cls:V.msgs[msgVus].cls }; (sons[V.msgs[msgVus].cls] || sons.info)(); }
+    for(; fxVus < (V.fx || []).length; fxVus++){ const f = V.fx[fxVus]; if(f.k === 'boum'){ boum(); explosion({ x:f.x, y:f.y }); } else if(f.k === 'prise') sons.prise(); else if(f.k === 'sep') sons.sep(); }
+    majSon(V, fin);
     if(fin && now - fin.t0 > 1900 && !fin.montre){ fin.montre = true; resultat(); }
   }
   dessinerVol();
@@ -127,7 +142,7 @@ function terminaison(){
   fin = { t0:performance.now(), issue:V.fini }; arreterMoteur();
   const w = (V.phase === 'programme' ? { x:0, y:0 } : { x:V.x, y:V.y });
   if(V.fini === 'echec'){ boum(); explosion(w); }
-  else { bip(660, .2, .08); setTimeout(() => bip(880, .3, .08), 160); }
+  else sons.succes();
 }
 function explosion(w){ for(let i = 0; i < 90; i++){ const a = Math.random() * 6.28, v = 10 + Math.random() * 60; parts.push({ x:w.x, y:Math.max(2, w.y + 4), vx:Math.cos(a) * v, vy:Math.sin(a) * v * .8 + 10, vie:1 + Math.random() * 1.6, t:0, r:2 + Math.random() * 5, c:Math.random() < .3 ? '#FFF1B8' : Math.random() < .6 ? '#FF9A3C' : '#C8CFDA', g:true }); } }
 function particules(dt){
@@ -300,7 +315,7 @@ function alerte(cle, titres, t, tmax, y0, cn){
   if(t > tmax) return;
   const now = t <= 0.05, urgent = t <= 3, c = now ? (cn || '#38E08A') : urgent ? '#FF8A3D' : '#FFD23A';
   pilule(now ? titres[1] : `${titres[0]} dans ${Math.max(0, t).toFixed(t < 10 ? 1 : 0).replace('.', ',')} s`, c, y0 ?? 70, 1 - t / tmax, urgent || now);
-  const k = Math.ceil(t); if(t > 0 && t <= 3.2 && alerteDern[cle] !== k){ alerteDern[cle] = k; bip(520 + (4 - k) * 140, .1, .09); } else if(t <= 0 && alerteDern[cle] !== 0){ alerteDern[cle] = 0; bip(990, .25, .1); }
+  const k = Math.ceil(t); if(t > 0 && t <= 3.2 && alerteDern[cle] !== k){ alerteDern[cle] = k; sons.compte(k); } else if(t <= 0 && alerteDern[cle] !== 0){ alerteDern[cle] = 0; sons.zero(); }
 }
 // les moments à venir dans un niveau : l'allumage (ligne verte, bien avant le dernier moment), le retournement, la pression max, la séparation
 function evenements(){
@@ -540,9 +555,8 @@ function tickBac(now){
     if(B.gaz > .12 && B.y < 20000 && Math.random() < .6){ const a = B.th * Math.PI / 180; bacParts.push({ x:B.x + Math.sin(a) * -2, y:Math.max(0, B.y), vx:(Math.random() - .5) * 10, vy:-5 - Math.random() * 6, vie:.8 + Math.random(), t:0, r:3 + Math.random() * 3, c:'rgba(230,230,235,.6)' }); }
     for(const p of bacParts){ p.t += tot; p.x += p.vx * tot; p.y += p.vy * tot; if(p.y < 0){ p.y = 0; p.vy *= -.3; p.vx *= .7; } } bacParts = bacParts.filter(p => p.t < p.vie);
     if(BAC.etage(B) && B.chutes && chK < 1) chK = Math.min(1, chK + dt / 2.5);
-    for(; bacMsgVus < B.msgs.length; bacMsgVus++){ bacMsg = { t:B.msgs[bacMsgVus].t, at:B.t, cls:B.msgs[bacMsgVus].cls }; if(B.msgs[bacMsgVus].cls === 'bon') bip(740, .14); else if(B.msgs[bacMsgVus].cls === 'mal') bip(180, .3, .1); else bip(520, .08, .05); }
-    if(moteur){ moteur.gn.gain.value = B.gaz * .22; moteur.f.frequency.value = 160 + B.gaz * 480; }
-    if(B.gaz > .02 && !moteur) demarrerMoteur(); if(B.gaz <= .02 && moteur) arreterMoteur();
+    for(; bacMsgVus < B.msgs.length; bacMsgVus++){ bacMsg = { t:B.msgs[bacMsgVus].t, at:B.t, cls:B.msgs[bacMsgVus].cls }; if(/^Séparation/.test(B.msgs[bacMsgVus].t)) sons.sep(); else (sons[B.msgs[bacMsgVus].cls] || sons.info)(); }
+    majSon(B, bacFin);
     if(B.etat === 'detruit' && !bacFin){ bacFin = { t0:now }; arreterMoteur(); boum(); for(let k = 0; k < 90; k++){ const a = Math.random() * 6.28, v = 8 + Math.random() * 50; bacParts.push({ x:B.x, y:Math.max(2, B.y + 4), vx:Math.cos(a) * v, vy:Math.sin(a) * v * .8 + 8, vie:1 + Math.random() * 1.6, t:0, r:2 + Math.random() * 5, c:['#FF6A2B', '#FFB347', '#7A7F8A', '#2B2F38'][k % 4], g:k % 3 === 0 }); } }
     if(bacFin && now - bacFin.t0 > 1800 && !bacFin.montre){ bacFin.montre = true; finBac(); }
   }
@@ -564,7 +578,7 @@ $('bBacRetour').onclick = () => { accueil(); ecran('eAccueil'); };
 $('bBacGo').onclick = lancerBac;
 $('bbEtage').onclick = () => { if(!B) return; const E = BAC.etage(B), old = { ...E }; if(BAC.etageSuivant(B)) debris.push({ kind:E.kindSeul || E.kind, x:B.x, y:B.y, vx:B.vx, vy:B.vy, th:B.th, om:B.om * 6 + (Math.random() - .5) * 8, t:0, h:E.hauteur }); };
 $('bbJambes').onclick = () => { if(B) BAC.jambes(B); };
-$('bbChutes').onclick = () => { if(B) BAC.parachutes(B); };
+$('bbChutes').onclick = () => { if(B && BAC.parachutes(B)) sons.chutes(); };
 $('bbSas').onclick = () => { if(!B) return; const i = BAC.SAS.indexOf(B.sas); B.sas = BAC.SAS[(i + 1) % BAC.SAS.length]; if(B.sas === 'tenir') B.cap = B.th; };
 $('bbWarp').onclick = () => { if(!B) return; const E = B.y > Math.max(2000, B.M.atmo * .8) && B.gaz < .01; if(!E){ bacMsg = { t:'Accélération du temps : seulement dans le vide, moteur coupé', at:B.t, cls:'mal' }; return; } warp = WARPS[(WARPS.indexOf(warp) + 1) % WARPS.length]; $('bbWarp').textContent = `⏩ ×${warp}`; };
 addEventListener('keydown', e => { if(!B || $('eVol').hidden) return; const k = e.key.toLowerCase(); if(k === 'e') $('bbEtage').click(); else if(k === 'g') $('bbJambes').click(); else if(k === 'p') $('bbChutes').click(); else if(k === 'c') $('bbSas').click(); else if(k === 't') $('bbWarp').click(); });

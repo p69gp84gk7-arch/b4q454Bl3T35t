@@ -18,21 +18,24 @@ const NOM_G = { pleines:'les pleines', rayees:'les rayées' };
 const VMAX = 5.6;
 
 /* ---------- Le son ---------- */
-let AC = null, son = lire('billard-son', true);
-function audio(){ if(AC || !son) return; try{ try{ if(navigator.audioSession) navigator.audioSession.type = 'ambient'; }catch(e){} AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ AC = null; } }
-function ton(f, duree, vol, type = 'sine', f2 = 0){
-  if(!AC || !son || vol < .004) return;
-  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t + duree);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + duree);
-  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + duree + .02);
-}
+let son = lire('billard-son', true);
+const S = AltSons.creer({ actif:() => son, espace:'salle', volume:.95 }), audio = () => S.reveil();
+const cote = id => { const q = G && G.T.b.find(q => q.id === id); return q ? clamp(q.x / G.T.L * 1.3 - .65, -.65, .65) : 0; };       // une boule à gauche s'entend à gauche
 const sons = {
-  choc:v => { ton(2200 + Math.random() * 400, .05, clamp(v / 4, 0, .35), 'triangle'); ton(4100, .025, clamp(v / 8, 0, .12)); },
-  bande:v => ton(110, .09, clamp(v / 6, 0, .25), 'sine', 70),
-  poche:() => { ton(180, .18, .3, 'sine', 90); setTimeout(() => ton(320, .06, .12, 'triangle'), 120); },
-  queue:v => { ton(900, .04, clamp(v / 5, .05, .3), 'triangle'); ton(140, .07, .15, 'sine'); },
+  choc:(v, id) => { const f = clamp(v / 4.5, 0, 1); if(v < .02) return; const serie = S.trop('choc', 14);       // à la casse, les chocs arrivent en rafale : un gros, puis une cascade
+    S.frappe('bille', { vol:(.16 + .75 * f) * (serie ? .32 : 1), quand:serie ? Math.random() * .045 : 0, force:.3 + .7 * f, h:.94 + Math.random() * .12, pan:cote(id), echo:.22 }); },
+  bande:(v, id) => { const f = clamp(v / 4.5, 0, 1); if(v < .04) return; S.frappe('bande', { vol:.12 + .8 * f, force:.25 + .5 * f, pan:cote(id), echo:.2 }); },
+  // la boule tombe : le cuir, puis elle roule et cogne dans le rail sous la table
+  poche:id => { const pan = cote(id); S.frappe('cuir', { vol:.6, force:.5, h:1.3, pan }); S.frappe('planche', { vol:.4, force:.35, pan, quand:.05 }); S.souffle({ d:.55, f1:240, f2:420, q:1.6, bruit:'brun', vol:.6, a:.12, quand:.12, pan }); S.frappe('bille', { vol:.22, force:.4, h:.8, quand:.66, pan }); S.frappe('bille', { vol:.1, force:.3, h:.82, quand:.76, pan }); },
+  queue:v => { const f = clamp(v / 5.5, 0, 1); S.frappe('procede', { vol:.25 + .6 * f, force:.35 + .55 * f, echo:.2 }); S.frappe('bois', { vol:.12 + .2 * f, h:1.25, force:.35 }); },
+  point:() => S.suite([784, 1046.5], { i:'vibra', d:.7, vol:.22, pas:.09 }),
+  faute:() => S.suite([233, 196], { i:'vibra', d:.5, vol:.24, pas:.14 }),
+  gagne:() => { S.suite([523.25, 659.25, 784, 1046.5], { i:'piano', d:1.1, vol:.32, pas:.11, large:.5 }); S.applaudir({ d:2.6, vol:.24, quand:.35 }); },
+  perdu:() => S.suite([392, 349.23, 293.66], { i:'piano', d:.9, vol:.28, pas:.18 }),
 };
+// les boules qui roulent sur le drap : un frottement très doux, selon leur vitesse
+const roulement = S.boucle('grondement'), drap = S.boucle('frottement');
+function roulent(){ let v = 0; for(const q of G.T.b) if(!q.dedans) v += Math.min(4, Math.hypot(q.vx, q.vy)); roulement.regler({ vol:Math.min(.11, v * .014), f:230, t:.05 }); drap.regler({ vol:Math.min(.018, v * .0028), f:2100, t:.05 }); }
 
 /* ---------- La partie ---------- */
 let G = null, raf = 0, dernierLancement = null;
@@ -97,16 +100,17 @@ function rouler(dt){
   for(let t = 0; t < dt; t += pasT) Ph.pas(T, pasT, G.ev, blanche());
   // les sons des nouveaux chocs
   const ev = G.ev;
-  for(; G.vu.chocs < ev.chocs.length; G.vu.chocs++) sons.choc(ev.chocs[G.vu.chocs].v);
-  for(; G.vu.bandes < ev.bandes.length; G.vu.bandes++) sons.bande(ev.bandes[G.vu.bandes].v);
-  for(; G.vu.poches < ev.poches.length; G.vu.poches++){ sons.poche(); const id = ev.poches[G.vu.poches]; if(id) G.tirees.push(id); }
+  for(; G.vu.chocs < ev.chocs.length; G.vu.chocs++) sons.choc(ev.chocs[G.vu.chocs].v, ev.chocs[G.vu.chocs].a);
+  for(; G.vu.bandes < ev.bandes.length; G.vu.bandes++) sons.bande(ev.bandes[G.vu.bandes].v, ev.bandes[G.vu.bandes].id);
+  for(; G.vu.poches < ev.poches.length; G.vu.poches++){ const id = ev.poches[G.vu.poches]; sons.poche(id); if(id) G.tirees.push(id); }
+  roulent();
   if(!Ph.enMouvement(T)) finCoup();
 }
 function finCoup(){
   const ev = G.ev, J = joueur(), autre = G.joueurs[1 - G.tour];
   if(G.jeu === 'carambole'){
     const point = ev.touchees.length >= 2;
-    if(point){ J.points++; J.serie++; J.meilleure = Math.max(J.meilleure, J.serie); dire(`Point ! ${J.points} (série de ${J.serie})`, 1.6); }
+    if(point){ sons.point(); J.points++; J.serie++; J.meilleure = Math.max(J.meilleure, J.serie); dire(`Point ! ${J.points} (série de ${J.serie})`, 1.6); }
     if(J.points >= OBJ_CARAMBOLE){ finPartie(G.tour); return; }
     if(!point){ J.serie = 0; dire(ev.touchees.length ? 'Raté : il faut toucher les deux autres boules' : 'Aucune boule touchée', 1.8); changerTour(); return; }
     debutTour(); return;
@@ -146,7 +150,7 @@ function finCoup(){
 }
 function changerTour(){ G.tour = 1 - G.tour; setTimeout(() => { if(G && !G.fin) debutTour(); }, 600); G.phase = 'attente'; majHud(); }
 function finPartie(gagnant, txt = ''){
-  G.fin = true; G.phase = 'fin';
+  G.fin = true; G.phase = 'fin'; (G.mode === 'robot' && gagnant ? sons.perdu : sons.gagne)();
   const J = G.joueurs[gagnant], rec = lire('billard-records', {}), k = G.jeu;
   rec[k] = rec[k] || { v:{}, d:{}, parties:0, serie:0 };
   rec[k].parties++;

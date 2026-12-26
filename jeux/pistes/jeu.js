@@ -25,16 +25,23 @@
   const picForme = (f, plein) => { const c = document.createElement('canvas'), k = 3; c.width = c.height = 34 * k; const x = c.getContext('2d'); x.scale(k, k); D.forme(x, f, 17, f === 1 ? 18.5 : 17, plein ? 9 : 10); if(plein){ x.fillStyle = plein; x.fill(); } else { x.fillStyle = V.T === D.THEMES.nuit ? '#0F1826' : '#fff'; x.fill(); x.lineWidth = 4.2; x.lineJoin = 'round'; x.strokeStyle = V.T.encre; x.stroke(); } return `<img alt="" width="34" height="34" src="${c.toDataURL()}">`; };
 
   /* ---------- Les sons ---------- */
-  let AC = null, sortie = null, tNote = 0;
-  function audio(){ if(!son) return; if(!AC){ try{ AC = new (window.AudioContext || window.webkitAudioContext)(); sortie = AC.createGain(); sortie.gain.value = .5; const r = AC.createDelay(1), f = AC.createGain(); r.delayTime.value = .27; f.gain.value = .26; sortie.connect(AC.destination); sortie.connect(r); r.connect(f); f.connect(r); f.connect(AC.destination); }catch(e){ AC = null; } } if(AC && AC.state === 'suspended') AC.resume(); }
-  function note(f, d = .35, vol = .12, type = 'sine', quand = 0){ if(!son || !AC || AC.state !== 'running') return; const t = AC.currentTime + quand, o = AC.createOscillator(), a = AC.createGain(); o.type = type; o.frequency.value = f; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + .012); a.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(a); a.connect(sortie); o.start(t); o.stop(t + d + .05); }
+  const Au = AltSons.creer({ actif:() => son, espace:'montagne', volume:.9 }), audio = () => Au.reveil(); let tNote = 0;
   const GAMME = [261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99];
   const sons = {
-    arrive(f){ if(horloge - tNote < .11) return; tNote = horloge; note(GAMME[(f * 2 + Math.floor(Math.random() * 2)) % GAMME.length] * (Math.random() < .25 ? 2 : 1), .5, .075, 'triangle'); },
-    pose(){ note(196, .2, .16, 'triangle'); note(293.66, .3, .12, 'triangle', .07); note(392, .4, .1, 'triangle', .14); }, piste(c){ [523.25, 440, 392, 329.63].slice(0, 2 + c % 3).forEach((f, i) => note(f, .25, .1, 'triangle', i * .06)); },
-    non(){ note(155, .22, .12, 'triangle'); }, efface(){ note(392, .15, .08, 'triangle'); note(261.63, .22, .08, 'triangle', .07); }, lieu(){ note(659.25, .5, .08); note(880, .6, .06, 'sine', .1); },
-    semaine(){ [392, 493.88, 587.33, 783.99].forEach((f, i) => note(f, .7, .1, 'triangle', i * .11)); }, achat(){ note(587.33, .16, .09, 'triangle'); note(880, .3, .08, 'triangle', .07); }, deborde(){ note(220, .3, .12, 'square', 0); note(207.65, .4, .1, 'square', .18); }, fin(){ [392, 329.63, 261.63, 196].forEach((f, i) => note(f, .8, .13, 'triangle', i * .2)); },
+    arrive(f){ if(horloge - tNote < .11) return; tNote = horloge; Au.note(GAMME[(f * 2 + Math.floor(Math.random() * 2)) % GAMME.length] * (Math.random() < .25 ? 2 : 1), { i:f % 2 ? 'marimba' : 'vibra', d:.7, vol:.13, pan:Au.alea(-.5, .5), echo:.5 }); },
+    // un pylône planté : le métal, la terre, puis trois notes
+    pose(){ Au.frappe('metal', { vol:.22, h:.62, force:.6 }); Au.frappe('terre', { vol:.4 }); Au.suite([196, 293.66, 392], { i:'marimba', d:.5, vol:.32, pas:.075, quand:.08 }); },
+    // une piste : la neige qu'on dame, et une petite descente de notes, plus longue quand elle est difficile
+    piste(c){ Au.souffle({ d:.45, f1:3600, f2:1500, vol:.13, bruit:'rose', a:.05, pan:.2 }); Au.suite([659.25, 523.25, 440, 392, 329.63].slice(0, 2 + c), { i:'marimba', d:.35, vol:.28, pas:.065, large:.4 }); },
+    non(){ Au.frappe('bois', { vol:.35, h:.6, force:.4 }); Au.frappe('bois', { vol:.28, h:.52, force:.4, quand:.09 }); }, efface(){ Au.suite([392, 261.63], { i:'marimba', d:.25, vol:.24, pas:.07 }); Au.souffle({ d:.22, f1:2600, f2:700, vol:.1 }); },
+    lieu(){ Au.suite([659.25, 880], { i:'cloche', d:.9, vol:.2, pas:.1, echo:.6 }); },
+    semaine(){ Au.suite([392, 493.88, 587.33, 783.99], { i:'vibra', d:1, vol:.24, pas:.11, large:.6 }); Au.note(196, { i:'nappe', d:1.8, vol:.2 }); },
+    achat(){ Au.frappe('metal', { vol:.13, h:2, force:.8 }); Au.suite([1174.7, 1568], { i:'cloche', d:.4, vol:.2, pas:.07 }); },
+    deborde(){ for(let i = 0; i < 2; i++) Au.note(i ? 415.3 : 440, { i:'cloche', d:.7, vol:.26, quand:i * .22, echo:.4 }); Au.note(110, { i:'basse', d:.5, vol:.3 }); },
+    fin(){ Au.suite([392, 329.63, 261.63, 196], { i:'piano', d:1.3, vol:.32, pas:.22, echo:.6 }); },
   };
+  // la montagne derrière : un souffle de vent très doux pendant la partie
+  const air = Au.boucle('vent');
 
   /* ---------- La vue ---------- */
   function taille(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); V.w = W; V.h = H; V.dpr = DPR; image = prepare = null; marges = null; if(G) cadrer(true); }
@@ -69,6 +76,7 @@
   function boucle(now){
     raf = requestAnimationFrame(boucle); const dt = Math.min(.1, (now - avant) / 1000 || 0); avant = now; horloge += dt; if(!G) return;
     try{
+      if(!G.fin) air.regler({ vol:.09, f:330, t:1 });
       if(vitesse && !G.fin && !document.hidden) P.avancer(G, dt * vitesse);
       evenements(); if(!G) return;
       if(but){ but.t += dt / .9; const k = clamp(but.t, 0, 1), e = k * k * (3 - 2 * k); cam.z = 1 / (1 / but.de.z + (1 / but.a.z - 1 / but.de.z) * e); cam.x = but.de.x + (but.a.x - but.de.x) * e; cam.y = but.de.y + (but.a.y - but.de.y) * e; if(k >= 1){ Object.assign(cam, but.a); but = null; } }

@@ -828,6 +828,16 @@ Le jeu de remontée mécanique, tout dans `jeux/telesiege.html` : on est chef de
 - **Données** : `telesiege-caisse` (argent, achats), `telesiege-records` (par télésiège : meilleur score, étoiles, skieurs montés ; journées, skieurs montés au total, journées à 3 étoiles), `telesiege-reglages`, `telesiege-dernier`, `telesiege-tuto` (le tutoriel de la première journée), `telesiege-son`. Le classement a une épreuve par télésiège.
 - **Essais** : `window.Telesiege` (journée, pas de simulation, commandes) sert aux essais automatiques ; un « joueur robot » a joué des journées entières sur chaque appareil pour régler l'affluence, les chutes et la caisse.
 
+## Les sons (v254)
+
+- **Un seul moteur** : `jeux/commun/sons.js` (`window.AltSons`), chargé par tous les jeux qui ont du son (sauf Rock Altitude, qui a ses vrais instruments, et la musique de Fusée Rythme). Aucun fichier audio : tout est calculé sur l'appareil. `const S = AltSons.creer({ actif:() => son, espace:'stade' })` ; le son se réveille au premier toucher, se coupe quand la page passe derrière, et un limiteur évite la saturation.
+- **Les instruments** (`S.note(f, { i, d, vol, quand, pan, echo })`) : marimba, vibra, cloche, piano, corde pincée, nappe, cuivre, basse, puce (console), sinus, triangle. `S.suite` joue plusieurs notes l'une après l'autre, `S.accord` ensemble.
+- **Les chocs** (`S.frappe(matiere, { vol, force, h })`) : bille, bande, procédé, bois, planche, métal, poteau, cercle, verre, céramique, plastique, clic, sourd, ballon, cuir, paille, terre, neige, machine, tambour, caisse, cymbale. Chaque matière est une liste de vibrations (fréquence, force, durée) et un peu de bruit ; plus on frappe fort, plus c'est clair.
+- **Les effets** : `souffle` (bruit filtré qui glisse), `explosion`, `scintille`, `sifflet`, `foule` (joie ou « oh… »), `applaudir`, `oiseau`.
+- **Les boucles** (`S.boucle(genre)` puis `regler({ vol, f, h })` à chaque image) : vent, frottement, grondement, fusée, public, moteur. Une boucle qu'on ne règle plus pendant une demi-seconde (pause, menu) s'éteint toute seule.
+- **L'écho** dépend du lieu : sec, salle, gymnase, stade, montagne, forêt, cathédrale, grotte.
+- **Repères de volume** : une ambiance vers −25 à −30 dB, une note entre −15 et −8 dB de crête, un choc jusqu'à −3 dB.
+
 ## Mise en ligne
 
 Le site est fait de fichiers statiques, sans installation ni compilation.
@@ -898,7 +908,7 @@ jeux/arc.html          jeu Flèche d'or (tir à l'arc)
 jeux/arc/              la scène 3D (scene.js) et le jeu (jeu.js) de Flèche d'or
 jeux/rock.html         jeu Rock Altitude (guitare rythmique)
 jeux/rock/             le groupe (son.js), les morceaux (morceaux.js), les partitions (partition.js) et le manche 3D (manche.js)
-jeux/commun/           Three.js (three.min.js), pour les vues 3D (Rock Altitude, Dameuse)
+jeux/commun/           Three.js (three.min.js), pour les vues 3D ; sons.js, le moteur de sons des jeux (v254)
 jeux/nuancier.html     jeu Nuancier (retrouver les couleurs de mémoire)
 jeux/panne.html        jeu Dichotomie (recherche de panne sur le réseau de canons)
 jeux/panne/            le réseau (reseau.js), la simulation (simulation.js) et le jeu (jeu.js) de Dichotomie
