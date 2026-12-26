@@ -1,7 +1,7 @@
 /* Altitude Arcade : fonctionnement hors ligne.
    Changer VERSION à chaque mise à jour des fichiers pour forcer le rafraîchissement,
    ainsi que le numéro ?v= des scripts dans les pages (outils/version.sh fait les deux). */
-const VERSION = 'desdes-v257';
+const VERSION = 'desdes-v258';
 const FONTS = 'desdes-fonts';
 const SHELL = [
   './',
@@ -25,6 +25,7 @@ const SHELL = [
   'jeux/drawrace/piste.js',
   'jeux/drawrace/vue3d.js',
   'jeux/fusee.html',
+  'jeux/fusee/decor.js',
   'jeux/nouveautes.js',
   'jeux/dameuse.html',
   'jeux/tour/decor.js', 'jeux/tour/avions.js', 'jeux/panier/decor.js',
@@ -35,11 +36,13 @@ const SHELL = [
   'jeux/tour.html',
   'jeux/panier.html',
   'jeux/tables.html',
+  'jeux/tables/montagne.js',
   'jeux/pepin.html',
   'jeux/quiz.html',
   'jeux/telesiege.html',
   'jeux/telesiege/dessin.js',
   'jeux/blocs.html',
+  'jeux/blocs/matieres.js',
   'jeux/pistes.html',
   'jeux/pistes/cartes.js',
   'jeux/pistes/moteur.js',
@@ -75,6 +78,7 @@ const SHELL = [
   'jeux/rock/son.js',
   'jeux/rock/morceaux.js',
   'jeux/rock/partition.js',
+  'jeux/rock/scene.js',
   'jeux/rock/manche.js',
   'jeux/rock/sons/batterie.json',
   'jeux/rock/sons/basse.json',

@@ -401,14 +401,15 @@ Jeu de gestion sur le métier de nivoculteur, **en 2D, vu de dessus** (la versio
 Jeu d'adresse musical, inspiré de Rhythm Rocket (iPhone, 2012) : on choisit un morceau, la partie dure le temps de la musique, et une fusée en forme de flèche, avec son jet, file vers le haut en évitant des points qui arrivent au rythme du morceau. Tout est dans `jeux/fusee.html` (canvas 2D, Web Audio).
 
 - **Commandes** : toucher la moitié gauche ou droite de l'écran (ou les flèches du clavier). Gauche / droite font tourner la fusée : plus on appuie longtemps, plus elle tourne (jusqu'à 77°, atteint en 0,5 s) et plus elle se déplace vite, pour des écarts serrés ; un appui court ne la décale qu'un peu (environ 10 % de la largeur pour 0,1 s, 25 % pour 0,2 s, 68 % pour 0,5 s), et elle se redresse vite au lâcher. Elle avance là où pointe son nez et dessine des courbes, avec une traînée qui part de la tuyère (même penchée) et descend avec le défilement ; au lâcher, elle se redresse. La fusée est petite (5 % de la largeur). Pause : bouton ⏸ (ou Échap) ; quitter l'application met en pause.
-- **Formes et décors** : 5 formes de fusée au choix dans le menu, avec un aperçu (Flèche, Delta aux bords courbes, Ogive à ailerons, Plume, Navette), gardée dans `fusee-forme`. 7 décors sobres : Espace (ciel étoilé dont les étoiles filantes descendent avec le défilement), et des fonds unis où rien ne bouge (Nuit, Ardoise, Océan, Forêt, Couchant, Volcan) ; chacun a ses couleurs de points et de fusée. « Aléatoire » (par défaut) en tire un nouveau à chaque partie. Le choix est gardé dans `fusee-theme`.
+- **Formes et décors** : 5 formes de fusée au choix dans le menu, avec un aperçu (Flèche, Delta aux bords courbes, Ogive à ailerons, Plume, Navette), gardée dans `fusee-forme`. 7 décors sobres, sombres et immobiles (sauf les étoiles filantes de l'Espace), peints une seule fois dans `jeux/fusee/decor.js` depuis la v258 : Espace (la Terre en bas), Nuit, Ardoise, Océan, Forêt, Couchant, Volcan ; chacun a ses couleurs de points et de fusée. « Aléatoire » (par défaut) en tire un nouveau à chaque partie. Le choix est gardé dans `fusee-theme`.
 - **La musique** : un fichier audio du téléphone (MP3, M4A, WAV…, choisi dans Fichiers), ou l'un des 14 morceaux composés par le jeu, préparés en une seconde environ : calme (Décollage), électro (Orbite), drum and bass (Hyperespace), rock (Rampe de lancement, Ceinture d'astéroïdes), punk rock (Comète folle), métal (Trou noir, et Supernova, plus lent et lourd), disco (Boule à facettes lunaire, Station Disco), funk (Groove de Saturne, Funk en apesanteur) et pop (Étoile filante, Aurore boréale). Le rock et le métal ont des guitares saturées (accords de quinte, notes étouffées au couplet, ouvertes au refrain) ; le disco sa grosse caisse à chaque temps, sa basse en octaves et ses cordes ; le funk sa basse slap et son piano électrique ; la pop ses accords de piano et une mélodie qui reste en tête. Chaque morceau a une intro, une montée, des refrains et une pause ; le menu indique le style, le tempo et la durée. Une page web n'a pas accès à la bibliothèque protégée de l'app Musique ni à Spotify. Sur iPhone (iOS 17 et plus), le son joue même en mode silencieux. **Les instruments** : la batterie, la basse, la guitare saturée, le piano et les cordes sont les vrais instruments enregistrés de Rock Altitude (`jeux/rock/sons/`, chargés une fois puis gardés) ; chaque note est lue plus ou moins vite selon sa hauteur et calculée échantillon par échantillon (32 kHz), comme le reste. Le mixage : guitares doublées à gauche et à droite (la seconde 12 ms plus tard, un peu désaccordée), charleston à droite, cymbale à gauche, un jeu « humain » (quelques millisecondes d'écart et une force qui varie, avec un hasard fixe : le morceau est toujours le même), et une salle (réverbération à huit filtres en peigne et quatre passe-tout par côté, `salle`). Les nappes et les mélodies électro restent au synthétiseur. Sans les fichiers (pas de réseau), tout est synthétisé comme avant (22 kHz).
 - **L'analyse** : avant la partie, le morceau est découpé en tranches de 20 ms ; trois bandes (graves sous 160 Hz, médiums, aigus au-dessus de 3,8 kHz) donnent les attaques, et l'énergie lissée sur 1,5 s donne l'intensité.
-- **Le parcours** : chaque attaque devient un point placé pour arriver sur la fusée au moment du son : graves → très gros points roses, médiums → points orange moyens, aigus → tout petits points bleus (parfois par 2 ou 3), et de temps en temps une étoile dorée à ramasser. Au début, peu de points (au moins 1 s entre deux en Normal, seulement les coups forts), puis l'écart minimum diminue peu à peu jusqu'à 0,32 s à la fin. Les points sont de simples ronds transparents, au bord net (les tout petits un peu plus remplis pour rester visibles). Il reste toujours un passage assez large. Le défilement garde la même vitesse du début à la fin (un peu plus lent en Facile, un peu plus rapide en Difficile). Le même morceau donne toujours le même parcours.
+- **Le parcours** : chaque attaque devient un point placé pour arriver sur la fusée au moment du son : graves → très gros points roses, médiums → points orange moyens, aigus → tout petits points bleus (parfois par 2 ou 3), et de temps en temps une étoile dorée à ramasser. Au début, peu de points (au moins 1 s entre deux en Normal, seulement les coups forts), puis l'écart minimum diminue peu à peu jusqu'à 0,32 s à la fin. Les points sont des bulles transparentes, au bord net (les tout petits un peu plus remplis pour rester visibles). Il reste toujours un passage assez large. Le défilement garde la même vitesse du début à la fin (un peu plus lent en Facile, un peu plus rapide en Difficile). Le même morceau donne toujours le même parcours.
 - **La difficulté monte, sans accélérer** : la vitesse ne change pas ; c'est le nombre de points qui augmente, au fil du morceau (voir ci-dessus) et avec le multiplicateur : entre les points habituels, des points « en plus » apparaissent d'autant plus souvent que le multiplicateur est haut (jusqu'à presque deux fois plus de points à ×8). Plus on enchaîne, plus la fusée monte dans l'écran (elle part à 70 % de la hauteur, au-dessus des pouces, et grimpe jusqu'à 40 %), ce qui laisse moins de temps pour réagir. La flamme du jet grandit peu à peu à chaque enchaînement (jusqu'à 3 fois plus longue).
 - **Points** : des points chaque seconde, multipliés (×1 à ×8). Frôler un point sans le toucher rapporte des points tant qu'on reste le long : trois zones autour de la fusée, mesurées entre le bord du point et le bord de la fusée (ailes comprises) — « rasé ! » tout contre : 100 par 100, « tout près » : 50 par 50, « frôlé » un peu plus loin : 10 par 10 — toutes les 0,1 s, multipliés, avec un tintement à chaque nouvelle zone. Si on finit par toucher ce point, ce qu'il a rapporté est perdu. Un point frôlé puis passé fait avancer l'enchaînement. Les chocs se calculent aussi sur la vraie forme de la fusée. Les bonus rapprochés (frôlements et étoiles à moins de 1,4 s d'écart) s'additionnent dans un seul « +… » affiché à côté de la fusée, comme le −400 ; une étoile donne 150 points multipliés ; les deux font monter le multiplicateur (+1 tous les 4). Un choc : −400 points, le multiplicateur retombe à ×1, la musique s'éteint 1,3 s puis revient doucement (étouffée au début), la fusée ralentit un peu (−15 %, puis reprend tout doucement sa vitesse), redescend en bas de l'écran, la flamme diminue, et elle clignote 1,6 s ; la partie continue jusqu'à la fin du morceau.
 - **Difficultés** : Facile, Normal, Difficile (vitesse, écart entre les points, marge pour frôler).
 - **Records** : par morceau et par difficulté, dans `fusee-records` ; vos fichiers joués restent dans la liste (il faut rechoisir le fichier pour rejouer). La difficulté choisie est gardée dans `fusee-niveau`.
+- **Le dessin (refait en v258)** : `jeux/fusee/decor.js` (`FUSEE_DESSIN`) : décors, bulles, étoiles à facettes, coque de la fusée (peinte une fois par forme et par couleur), jet en couches, traînée en ruban. Les chocs se calculent toujours sur `FORMES`, le dessin ne les change pas.
 
 ## Dameuse de nuit
 
@@ -528,6 +529,7 @@ Jeu pour apprendre les tables de multiplication de 1 à 10, pour un élève de C
 - **Pour les parents** : une fiche qui explique le fonctionnement.
 - **Son et voix** : petits sons doux (🔊) ; 🗣️ lit les questions et les réponses à voix haute (synthèse vocale en français, si l'appareil le permet).
 - **Données** : `tables-progres` (multiplications, étapes, record, tables choisies, dernière série), `tables-son`, `tables-voix` ; comprises dans la sauvegarde d'Altitude Arcade. L'accueil affiche le nombre de tables au sommet et le record.
+- **La montagne (refaite en v258)** : `jeux/tables/montagne.js` (`TABLES_MONTAGNE`) : une montagne éclairée point par point (arête, éperons, neige, alpages, forêt), la scène du jeu où le grimpeur marche jusqu'à sa nouvelle place (`creer` puis `maj`), les vignettes des dix sommets (`sommet`) et le panorama du menu.
 
 ## Les aventures de Pépin
 
@@ -679,6 +681,7 @@ Le jeu de guitare rythmique : `jeux/rock.html` (menus, partie, points), `jeux/ro
 - **Le public** : la jauge monte de 2 % par note réussie, baisse à chaque note ratée (3,5 %, 5,5 % ou 7 % selon la difficulté) et un peu à chaque coup dans le vide (sauf en Facile). Vide : le public hue et le morceau s'arrête.
 - **Les étoiles** : 5 à partir de 95 % de notes réussies, 4 à 85 %, 3 à 70 %, 2 à 50 %, sinon 1. Records par morceau et par difficulté dans `rock-records`, réglages (difficulté, décalage audio) dans `rock-reglages`. Le décalage (−200 à +200 ms) corrige un retard du son (casque Bluetooth).
 - **Les commandes** : les boutons de couleur en bas, placés juste sous les bandes du manche (plusieurs doigts à la fois) ; au clavier Q S D F (ou 1 2 3 4), Espace (Star), Échap (pause).
+- **La scène (refaite en v258)** : `jeux/rock/scene.js` peint les images (ciel et montagnes, bois du manche, public, enceintes, flammes) une seule fois ; `manche.js` les pose en 3D. Le public saute et les enceintes battent sur le temps (`e.beat`, `e.phase`), plus fort quand la jauge du public est haute. La poutre et l'horizon se placent selon la forme de l'écran (`caler`).
 
 ## Nuancier
 
@@ -808,7 +811,7 @@ Un jeu d'alignements (dans l'esprit de Candy Crush Saga, avec ses propres dessin
 
 ## Blocs
 
-Le grand classique des blocs qui tombent (façon Tetris, refait de zéro), tout dans `jeux/blocs.html`, avec 9 thèmes au choix dans le menu (aperçu de chacun) : Rétro console (police pixel « Press Start 2P », blocs en relief, fond étoilé), Moderne (couleurs plates, coins arrondis), Néon (blocs lumineux sur fond noir, soleil et grille façon années 80), Pastel, Bonbons (blocs ronds et brillants), Espace (blocs métalliques, planètes et étoiles), Glace (blocs translucides, montagnes et neige), Bois (veines du bois, fond de planches) et Pierre (blocs taillés, mur de pierres). Chaque thème a ses couleurs de pièces, son puits, ses panneaux et sa police.
+Le grand classique des blocs qui tombent (façon Tetris, refait de zéro), dans `jeux/blocs.html` (le jeu) et `jeux/blocs/matieres.js` (les matières, les décors et les effets), avec 9 thèmes au choix dans le menu (aperçu de chacun) : Rétro console (police pixel « Press Start 2P », blocs en relief, fond étoilé), Moderne (couleurs plates, coins arrondis), Néon (blocs lumineux sur fond noir, soleil et grille façon années 80), Pastel, Bonbons (blocs ronds et brillants), Espace (blocs métalliques, planètes et étoiles), Glace (blocs translucides, montagnes et neige), Bois (veines du bois, fond de planches) et Pierre (blocs taillés, mur de pierres). Chaque thème a ses couleurs de pièces, son puits, ses panneaux et sa police.
 
 - **Les règles** : puits de 10 × 20 cases (plus 2 rangées cachées au-dessus), les 7 pièces tirées par sacs de 7 (chaque pièce revient au moins une fois tous les 7), rotation et décalages contre les murs selon le système officiel, ombre de la pièce, 3 pièces suivantes, réserve (une fois par pièce), délai de pose d'une demi-seconde (remis à zéro par un mouvement, 15 fois au plus).
 - **Le marathon sans fin** : le niveau N demande 5 × N lignes (5, 10, 15…). La vitesse de chute suit la formule officielle (1 seconde par rangée au niveau 1, 0,36 au niveau 5, 0,06 au niveau 10, instantanée à partir du niveau 20). Niveau de départ au choix : 1, 3, 5, 8, 10 ou 15.
@@ -816,6 +819,7 @@ Le grand classique des blocs qui tombent (façon Tetris, refait de zéro), tout 
 - **Les gestes** (le jeu se joue tout au doigt) : toucher = tourner (deux doigts : dans l'autre sens) ; glisser à gauche ou à droite = la pièce suit case par case ; glisser doucement vers le bas = descente rapide ; lancer vers le bas = chute directe ; lancer vers le haut ou toucher la case RÉSERVE = réserve. Au clavier : flèches, haut ou X, Z, espace, C, Échap.
 - **Le son** : effets façon console et la musique d'un vieil air populaire russe (domaine public), mélodie en ondes carrées et basse, qui accélère avec le niveau ; musique et effets se coupent séparément.
 - **Données** : `blocs-records` (meilleur score, niveau et lignes, parties, lignes et BLOCS au total, 5 meilleures parties), `blocs-partie` (la partie en cours, gardée à la pause, en quittant ou en fermant l'appli : on la reprend depuis le menu), `blocs-reglages` (niveau de départ, son, musique, thème), `blocs-dernier`. Le classement a deux épreuves (meilleur score, niveau atteint).
+- **Le dessin (refait en v258)** : `jeux/blocs/matieres.js` (`BLOCS_MATIERES`) : chaque case est une petite image calculée point par point avec sa bosse et son grain (`tuile`), gardée par style, couleur et taille ; un décor par thème (`fond`, peint une fois, puis `animer` pour ce qui bouge), le puits et les panneaux dans la matière du thème, les éclats des lignes et la traînée de la chute directe.
 
 ## Chef de quai
 
@@ -896,6 +900,7 @@ jeux/drawrace.html     jeu Draw Race
 jeux/drawrace/         circuits et géométrie de Draw Race
 jeux/nivoculteur/      jeu Nivoculteur (page, scripts js/, CLAUDE.md)
 jeux/fusee.html        jeu Fusée Rythme
+jeux/fusee/             ses décors et ses dessins (decor.js)
 jeux/dameuse.html      jeu Dameuse de nuit
 jeux/dameuse/          la vue 3D de la Dameuse (vue3d.js)
 jeux/freeride/         la vue 3D de Freeride (vue3d.js)
@@ -903,6 +908,7 @@ jeux/freeride.html     jeu Freeride
 jeux/tour.html         jeu Tour de contrôle
 jeux/panier.html       jeu Tir au panier
 jeux/tables.html       jeu Tables au sommet (tables de multiplication)
+jeux/tables/            la montagne peinte et le grimpeur (montagne.js)
 jeux/pepin.html        jeu Les aventures de Pépin (page et menus)
 jeux/pistes.html       jeu Plan des pistes (page et menus)
 jeux/pistes/           montagnes (cartes.js), règles (moteur.js), dessin (dessin.js) et commandes (jeu.js) de Plan des pistes
@@ -910,6 +916,7 @@ jeux/quiz.html         jeu Le Grand Quiz (échelle, série rapide, petit bac)
 jeux/telesiege.html    jeu Chef de quai (le départ d'un télésiège vu du dessus)
 jeux/telesiege/         ses dessins (dessin.js)
 jeux/blocs.html        jeu Blocs (les blocs qui tombent, marathon sans fin)
+jeux/blocs/             ses matières, décors et effets (matieres.js)
 jeux/arpenteur.html    jeu Arpenteur (sorties avec le GPS, carte, AR, Wikipédia)
 jeux/starship.html      jeu Starship : le programme (page, fenêtres)
 jeux/starship/          la gestion et le simulateur de vol (sim.js) et les écrans (jeu.js) de Starship
@@ -924,7 +931,7 @@ jeux/billard/          la physique (physique.js), le dessin (table.js) et le jeu
 jeux/arc.html          jeu Flèche d'or (tir à l'arc)
 jeux/arc/              la scène 3D (scene.js) et le jeu (jeu.js) de Flèche d'or
 jeux/rock.html         jeu Rock Altitude (guitare rythmique)
-jeux/rock/             le groupe (son.js), les morceaux (morceaux.js), les partitions (partition.js) et le manche 3D (manche.js)
+jeux/rock/             le groupe (son.js), les morceaux (morceaux.js), les partitions (partition.js), le manche 3D (manche.js) et les images de la scène (scene.js)
 jeux/commun/           Three.js (three.min.js), pour les vues 3D ; sons.js, le moteur de sons des jeux (v254)
 jeux/nuancier.html     jeu Nuancier (retrouver les couleurs de mémoire)
 jeux/panne.html        jeu Dichotomie (recherche de panne sur le réseau de canons)
