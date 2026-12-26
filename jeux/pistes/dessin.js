@@ -1,14 +1,14 @@
-/* Plan des pistes : le dessin (style minimaliste, vu du dessus).
-   Le fond (teintes d'altitude, relief léger, courbes de niveau, lacs, rochers) est dessiné une fois par cadrage dans une image ;
+/* Plan des pistes : le dessin (style minimaliste, montagne vue de face).
+   Le fond (ciel, teintes d'altitude, relief léger, courbes de niveau, lacs, rochers) est dessiné une fois par cadrage dans une image ;
    les pistes, les remontées et les skieurs sont redessinés à chaque image. */
 (R => {
   'use strict';
   const P = R.PISTES, { clamp } = R.PISTES_CARTES;
   const THEMES = {
     jour:{ bas:[214, 226, 214], mi:[232, 239, 242], haut:[253, 254, 255], ligne:'rgba(104,134,164,.26)', maitre:'rgba(88,120,152,.46)', texte:'rgba(76,108,140,.75)', ombre:.16, encre:'#22252E', papier:'#FFFFFF', lac:'#BFE0F2', lacb:'#7FB9DA', roc:'#C5CAD3', rocb:'#8C94A3', neige:'rgba(255,255,255,.9)',
-      pistes:['#2DB56C', '#2F7DE1', '#EC3B45', '#22252E'], bord:'rgba(255,255,255,.92)', alerte:'#EC3B45', accent:'#FF6A2B' },
+      pistes:['#2DB56C', '#2F7DE1', '#EC3B45', '#22252E'], bord:'rgba(255,255,255,.92)', alerte:'#EC3B45', accent:'#FF6A2B', ciel:['#C6DEEF', '#EDF5F9'], loin:['#DCE8F0', '#CFDFEA'], crete:'#8AA5BF', echelle:'rgba(52,72,98,.72)' },
     nuit:{ bas:[22, 32, 48], mi:[29, 42, 62], haut:[44, 60, 84], ligne:'rgba(150,185,225,.16)', maitre:'rgba(160,195,235,.3)', texte:'rgba(165,195,230,.6)', ombre:.3, encre:'#EEF3FA', papier:'#18222F', lac:'#1B4A66', lacb:'#3E85A8', roc:'#46506180', rocb:'#7E8AA0', neige:'rgba(14,22,34,.85)',
-      pistes:['#35C97B', '#4C95F5', '#FF5560', '#E9ECF2'], bord:'rgba(14,22,34,.9)', alerte:'#FF5560', accent:'#FF8A4C' },
+      pistes:['#35C97B', '#4C95F5', '#FF5560', '#E9ECF2'], bord:'rgba(14,22,34,.9)', alerte:'#FF5560', accent:'#FF8A4C', ciel:['#0B1220', '#1A2740'], loin:['#1B2A42', '#22344F'], crete:'#7F9BBD', echelle:'rgba(190,212,240,.75)' },
   };
   const mel = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -26,7 +26,7 @@
 
   /* ---------- Le fond ---------- */
   // Dessine la montagne M dans le contexte g (taille w × h en points), vue par cam { x, y, z } : centre et zoom
-  function fond(g, M, cam, w, h, T, pas = 4, noms = true){
+  function fond(g, M, cam, w, h, T, pas = 4, noms = false){
     const nx = Math.ceil(w / pas) + 2, ny = Math.ceil(h / pas) + 2, A = new Float32Array(nx * ny), X = i => (i * pas - w / 2) / cam.z + cam.x, Y = j => (j * pas - h / 2) / cam.z + cam.y;
     for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++) A[j * nx + i] = M.alt(X(i), Y(j));
     // teintes et relief
@@ -35,7 +35,7 @@
       const k = j * nx + i, z = A[k], t = clamp((z - M.zmin) / amp, 0, 1), gx = (A[j * nx + Math.min(nx - 1, i + 1)] - A[j * nx + Math.max(0, i - 1)]) / ech * .5, gy = (A[Math.min(ny - 1, j + 1) * nx + i] - A[Math.max(0, j - 1) * nx + i]) / ech * .5;
       let col = t < .3 ? mel(T.bas, T.mi, t / .3) : mel(T.mi, T.haut, (t - .3) / .7);
       if(z < M.mer) col = T.mer || (T.mer = T.lac.match(/\w\w/g).slice(0, 3).map(v => parseInt(v, 16)));
-      else { const l = clamp((gx * .75 + gy * .6), -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .5) : mel(col, [40, 62, 100], l); }
+      else { const l = clamp((gx * .8 + (gy + M.raide / 5) * .7) * 1.4, -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .5) : mel(col, [40, 62, 100], l); }
       const o = k * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
     }
     q.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, -pas / 2, -pas / 2, nx * pas, ny * pas);
@@ -62,11 +62,33 @@
     const contour = p => { g.beginPath(); p.forEach((v, i) => { const n = p[(i + 1) % p.length]; if(!i) g.moveTo((sx(v[0]) + sx(n[0])) / 2, (sy(v[1]) + sy(n[1])) / 2); const o = p[(i + 2) % p.length]; g.quadraticCurveTo(sx(n[0]), sy(n[1]), (sx(n[0]) + sx(o[0])) / 2, (sy(n[1]) + sy(o[1])) / 2); }); g.closePath(); };
     for(const l of M.lacs){ contour(l); g.fillStyle = T.lac; g.fill(); g.lineWidth = 2; g.strokeStyle = T.lacb; g.stroke(); }
     for(const l of M.rochers){ g.save(); contour(l); g.fillStyle = T.roc; g.fill(); g.clip(); g.strokeStyle = T.rocb; g.lineWidth = 1.2; g.beginPath(); let a = [1e9, 1e9, -1e9, -1e9]; for(const v of l) a = [Math.min(a[0], sx(v[0])), Math.min(a[1], sy(v[1])), Math.max(a[2], sx(v[0])), Math.max(a[3], sy(v[1]))]; for(let x = a[0] - (a[3] - a[1]); x < a[2]; x += 6){ g.moveTo(x, a[3]); g.lineTo(x + a[3] - a[1], a[1]); } g.stroke(); g.restore(); contour(l); g.lineWidth = 1.6; g.strokeStyle = T.rocb; g.stroke(); }
+    // le ciel au-dessus de la crête, avec deux chaînes de montagnes au loin
+    const C = []; for(let x = -4; x <= w + 4; x += 2) C.push([x, sy(M.crete((x - w / 2) / cam.z + cam.x))]);
+    const bas = Math.max(...C.map(c => c[1])), haut = sy(0);
+    g.save(); g.beginPath(); g.moveTo(-10, -10); g.lineTo(w + 10, -10); for(let i = C.length - 1; i >= 0; i--) g.lineTo(C[i][0], C[i][1]); g.closePath(); g.clip();
+    const ciel = g.createLinearGradient(0, Math.min(0, haut), 0, Math.max(40, bas)); ciel.addColorStop(0, T.ciel[0]); ciel.addColorStop(1, T.ciel[1]); g.fillStyle = ciel; g.fillRect(0, 0, w, h);
+    if(T === THEMES.nuit){ g.fillStyle = 'rgba(255,255,255,.6)'; for(let i = 0; i < 70; i++){ const a = Math.sin(i * 127.1) * 43758.5, b = Math.sin(i * 311.7) * 24634.6; g.fillRect((a - Math.floor(a)) * w, (b - Math.floor(b)) * bas, i % 5 ? 1 : 1.8, i % 5 ? 1 : 1.8); } }
+    for(let k = 0; k < 2; k++){ g.fillStyle = T.loin[k]; g.beginPath(); g.moveTo(-10, h); for(let x = -10; x <= w + 10; x += 3){ const u = (x - w / 2) / cam.z + cam.x, y = M.H * (.2 + .1 * k) + Math.abs(((u / (190 - 40 * k) + k * .37 + 20) % 1) - .5) * (150 - 40 * k) + Math.sin(u / 37 + k * 2) * 14 + Math.sin(u / 13) * 5; g.lineTo(x, sy(y)); } g.lineTo(w + 10, h); g.fill(); }
+    g.restore();
+    g.beginPath(); C.forEach((c, i) => i ? g.lineTo(c[0], c[1]) : g.moveTo(c[0], c[1])); g.lineWidth = 2; g.lineJoin = 'round'; g.strokeStyle = T.crete; g.stroke();
   }
 
   /* ---------- Pendant la partie ---------- */
   // V : { g, w, h, cam, T } ; tailles à l'écran selon le zoom
   function tailles(z){ return { piste:clamp(9 * z, 4.6, 10), noeud:clamp(15 * z, 8.5, 17), gare:clamp(10 * z, 5.5, 11), sk:clamp(5.8 * z, 3.4, 6.4), cab:clamp(z * 1.05, .76, 1.2) }; }
+  // l'échelle d'altitude, sur le bord gauche
+  function echelle(V, M, y0, y1){
+    const { g, T } = V, pas = V.cam.z * 200 / M.raide > 34 ? 200 : 400; g.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 1;
+    for(let z = Math.ceil(M.moy(M.bas) / pas) * pas; z <= M.moy(0); z += pas){ const y = versY(V, M.H - (z - M.moy(M.H)) / M.raide); if(y < y0 || y > y1) continue; g.strokeStyle = T.ciel[1]; g.lineWidth = 3; g.strokeText(z + ' m', 8, y); g.fillStyle = T.echelle; g.fillText(z + ' m', 8, y); g.fillRect(0, y - .5, 5, 1); }
+  }
+  // le profil d'une piste, vu de côté : la descente, colorée selon la pente de chaque morceau
+  function profil(g, w, h, A, M, T){
+    const n = 60, L = A.cum[A.cum.length - 1], Z = []; let z0 = -1e9, z1 = 1e9; for(let i = 0; i <= n; i++){ const q = pointA(A, L * i / n), z = M.alt(q[0], q[1]); Z.push(z); z0 = Math.max(z0, z); z1 = Math.min(z1, z); }
+    const m = 5, X = i => m + (w - 2 * m) * i / n, Y = z => m + (h - 2 * m - 2) * (1 - (z - z1) / Math.max(60, z0 - z1)), dl = L * 5 / n;
+    for(let i = 0; i < n; i++){ const a = Math.max(0, i - 2), b = Math.min(n, i + 3), p = (Z[a] - Z[b]) / ((b - a) * dl), c = T.pistes[P.couleurDe(p)];
+      g.fillStyle = c; g.globalAlpha = .2; g.beginPath(); g.moveTo(X(i), Y(Z[i])); g.lineTo(X(i + 1) + .4, Y(Z[i + 1])); g.lineTo(X(i + 1) + .4, h); g.lineTo(X(i), h); g.fill(); g.globalAlpha = 1;
+      g.strokeStyle = c; g.lineWidth = 3.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(i), Y(Z[i])); g.lineTo(X(i + 1), Y(Z[i + 1])); g.stroke(); }
+  }
   const versX = (V, x) => (x - V.cam.x) * V.cam.z + V.w / 2, versY = (V, y) => (y - V.cam.y) * V.cam.z + V.h / 2;
   function chemin(V, pts){ const g = V.g; g.beginPath(); for(let i = 0; i < pts.length; i++){ const x = versX(V, pts[i][0]), y = versY(V, pts[i][1]); i ? g.lineTo(x, y) : g.moveTo(x, y); } }
   function pointA(p, s){ const c = p.cum; let a = 0, b = c.length - 1; while(b - a > 1){ const m = (a + b) >> 1; if(c[m] <= s) a = m; else b = m; } const l = c[b] - c[a] || 1, t = clamp((s - c[a]) / l, 0, 1), u = p.pts[a], v = p.pts[b]; return [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, (v[0] - u[0]) / l, (v[1] - u[1]) / l]; }
@@ -86,17 +108,18 @@
     g.stroke(); g.restore();
   }
   const COTE = { teleski:[4, 4, 1], telesiege:[17, 9, 3], telecabine:[17, 13, 3], telepherique:[34, 20, 6] };
-  function cabine(V, x, y, ang, q, pax, t){
-    const g = V.g, [w0, h0, col] = COTE[q], k = t.cab, w = w0 * k, h = h0 * k, T = V.T;
-    if(q === 'teleski'){ if(!pax.length) return; g.fillStyle = T.pistes[pax[0].n]; g.strokeStyle = T.bord; g.lineWidth = 1; forme(g, pax[0].f, x, y, t.sk * .95); g.fill(); g.stroke(); return; }
+  function cabine(V, x, y, ang, q, pax, t, places){
+    const g = V.g, [w0, h0, c0] = COTE[q], k = t.cab, T = V.T, grand = places / P.REM[q].places[0], w = w0 * k * (1 + (grand - 1) * .28), h = h0 * k * (1 + (grand - 1) * .22), col = q === 'telesiege' && places === 4 ? 4 : c0 + (q !== 'telesiege' && grand > 1.3 ? (grand > 2 ? 3 : 1) : 0);
+    if(q === 'teleski'){ pax.forEach((s, i) => { const e = pax.length > 1 ? (i - .5) * t.sk * 2.1 : 0; g.fillStyle = T.pistes[s.n]; g.strokeStyle = T.bord; g.lineWidth = 1; forme(g, s.f, x - Math.sin(ang) * e, y + Math.cos(ang) * e, t.sk * .95); g.fill(); g.stroke(); }); return; }
     g.save(); g.translate(x, y); g.rotate(ang); g.fillStyle = T.encre; g.strokeStyle = T.bord; g.lineWidth = 1.2; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 2.6 * k); g.fill(); g.stroke();
-    const lig = Math.ceil((q === 'telesiege' ? 3 : q === 'telecabine' ? 6 : 18) / col), px = w / col, py = h / lig, r = Math.min(px, py) * .36;
+    const lig = Math.ceil(Math.max(places, pax.length) / col), px = w / col, py = h / lig, r = Math.min(px, py) * .36;
     pax.forEach((s, i) => { const cx = -w / 2 + px * (i % col + .5), cy = -h / 2 + py * (Math.floor(i / col) + .5); g.save(); g.translate(cx, cy); g.rotate(-ang); g.fillStyle = s.n === 3 ? (V.T === THEMES.nuit ? '#5B6577' : '#FFFFFF') : ['#4BE08F', '#6FB0FF', '#FF7B83'][s.n]; if(V.T === THEMES.nuit && s.n < 3) g.fillStyle = ['#0E8A4A', '#1B5FBF', '#C71F2B'][s.n]; forme(g, s.f, 0, 0, r); g.fill(); g.restore(); });
     g.restore();
   }
 
-  function partie(V, G, O){                    // O : { t (horloge), sel, apercu, effets }
-    const { g, T, cam } = V, t = tailles(cam.z), L = P.lieux(G), nuit = T === THEMES.nuit; g.lineJoin = 'round'; g.lineCap = 'round';
+  // les pistes, les câbles, les carrefours et les gares
+  function reseau(V, G, O, t){
+    const { g, T } = V;
     // les pistes : les bords clairs d'abord, puis les couleurs (les plus dures dessous)
     const ps = G.pistes.slice().sort((a, b) => (b.fan ? 1 : 0) - (a.fan ? 1 : 0) || b.coul - a.coul);
     for(const p of ps) if(!p.fan){ chemin(V, p.pts); g.lineWidth = t.piste + 3.4; g.strokeStyle = T.bord; g.stroke(); if(O.sel && O.sel.p === p.id){ g.lineWidth = t.piste + 11; g.strokeStyle = T.accent + '66'; g.stroke(); } }
@@ -104,12 +127,21 @@
     for(const q of G.rem) remontee(V, G.noeuds[q.a], G.noeuds[q.b], q.type, t, q.fan ? 'fan' : O.sel && O.sel.q === q.id ? 'sel' : '');
     // carrefours et gares
     for(const id in G.noeuds){ const n = G.noeuds[id]; if(n.lieu !== null) continue; const gare = G.rem.some(q => q.a === n.id || q.b === n.id), r = gare ? t.gare : t.piste * .42, x = versX(V, n.x), y = versY(V, n.y); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fillStyle = T.papier; g.fill(); if(gare){ g.lineWidth = Math.max(2, r * .42); g.strokeStyle = T.encre; g.stroke(); } }
+  }
+  function partie(V, G, O){                    // O : { t (horloge), sel, apercu, effets }
+    const { g, T, cam } = V, t = tailles(cam.z), L = P.lieux(G), nuit = T === THEMES.nuit; g.lineJoin = 'round'; g.lineCap = 'round';
+    // le réseau ne change pas à chaque image : on le garde tout dessiné tant que ni la vue ni les constructions ne changent
+    if(V.dpr){
+      const cle = [cam.x, cam.y, cam.z, V.w, V.h, V.dpr, nuit, O.sel ? (O.sel.p || '') + '/' + (O.sel.q || '') : '', G.pistes.map(p => p.id + (p.fan ? 'f' : '')).join(), G.rem.map(q => q.id + (q.fan ? 'f' : '')).join(), Object.keys(G.noeuds).length].join('|');
+      if(V.cle !== cle){ const c = V.toile || (V.toile = document.createElement('canvas')), l = Math.round(V.w * V.dpr), h = Math.round(V.h * V.dpr); if(c.width !== l || c.height !== h){ c.width = l; c.height = h; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, l, h); x.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); x.lineJoin = x.lineCap = 'round'; reseau({ ...V, g:x }, G, O, t); V.cle = cle; }
+      g.drawImage(V.toile, 0, 0, V.w, V.h);
+    } else reseau(V, G, O, t);
     // les skieurs sur les pistes : ils godillent un peu
     for(const k of G.glisse){ const p = G.pistes.find(q => q.id === k.p); if(!p) continue; const q = pointA(p, k.s), e = Math.sin(k.s * .16 + k.o * 6) * t.piste * .16; const x = versX(V, q[0]) - q[3] * e, y = versY(V, q[1]) + q[2] * e; g.fillStyle = T.pistes[k.sk.n]; g.strokeStyle = nuit ? '#0E1622' : '#FFFFFF'; g.lineWidth = 2; forme(g, k.sk.f, x, y, t.sk * 1.12); g.fill(); g.stroke(); }
     // les véhicules : ceux qui montent d'un côté du câble, ceux qui descendent de l'autre
     for(const q of G.rem){ const a = G.noeuds[q.a], b = G.noeuds[q.b], ux = (b.x - a.x) / q.L, uy = (b.y - a.y) / q.L, ang = Math.atan2(uy, ux), dec = q.type === 'teleski' ? 0 : t.cab * (q.type === 'telepherique' ? 11 : 7.5), cab = P.REM[q.type].cabines;
       q.v.forEach((v, i) => { const monte = cab ? i === 0 : v.u < q.L, s = cab ? v.u : v.u < q.L ? v.u : 2 * q.L - v.u, c = monte ? 1 : -1; if(q.fan && !v.pax.length) return; if(q.type === 'teleski' && !monte) return;
-        cabine(V, versX(V, a.x + ux * s) - uy * dec * c, versY(V, a.y + uy * s) + ux * dec * c, ang, q.type, v.pax, t); }); }
+        cabine(V, versX(V, a.x + ux * s) - uy * dec * c, versY(V, a.y + uy * s) + ux * dec * c, ang, q.type, v.pax, t, P.placesDe(q)); }); }
     // les lieux
     for(const n of L){ const x = versX(V, n.x), y = versY(V, n.y), neuf = n.neuf ? clamp((O.t - (O.vuNeuf && O.vuNeuf[n.id] || 0)) / .5, 0, 1) : 1, r = t.noeud * (neuf < 1 ? 1.7 - .7 * neuf : 1);
       if(neuf < 1){ g.beginPath(); g.arc(x, y, r * (1 + 3 * (1 - neuf)), 0, 6.2832); g.strokeStyle = T.accent; g.lineWidth = 3 * neuf; g.stroke(); }
@@ -121,8 +153,10 @@
       g.fillStyle = T.neige; g.beginPath(); g.roundRect(droite ? bx - pas * .25 : bx - lg - pas * .05, by - pas * .12, lg + pas * .3, ht + pas * .24, pas * .45); g.fill();
       for(let i = 0; i < nb; i++){ const s = n.att[i], cx = bx + sens * pas * (i % col + .5), cy = by + pas * (Math.floor(i / col) + .5), coince = O.bloque && O.bloque(s, n.id); g.globalAlpha = i >= cap ? .55 + .45 * Math.sin(O.t * 8) ** 2 : 1; g.fillStyle = T.pistes[s.n]; forme(g, s.f, cx, cy, t.sk * .92); g.fill(); if(coince){ g.beginPath(); g.arc(cx, cy, t.sk * 1.35, 0, 6.2832); g.lineWidth = 1; g.strokeStyle = T.pistes[s.n]; g.setLineDash([1.6, 1.8]); g.stroke(); g.setLineDash([]); } g.globalAlpha = 1; }
       if(n.att.length > 24){ g.font = '800 11px "Bricolage Grotesque", system-ui, sans-serif'; g.fillStyle = T.alerte; g.textAlign = 'center'; g.fillText('+' + (n.att.length - 24), bx + sens * lg / 2, by + ht + 9); } }
-    // les « +1 »
-    for(const e of O.effets){ const k = e.t / .7; g.globalAlpha = 1 - k; g.strokeStyle = T.pistes[e.l]; g.lineWidth = 2.2; g.beginPath(); g.arc(versX(V, e.x), versY(V, e.y), t.noeud * (1.2 + k * 1.5), 0, 6.2832); g.stroke(); g.globalAlpha = 1; }
+    // un client arrivé : un cercle, et ce qu'il a payé
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 12px "Bricolage Grotesque", system-ui, sans-serif'; g.lineWidth = 3;
+    for(const e of O.effets){ const k = e.t / .9, x = versX(V, e.x), y = versY(V, e.y); g.globalAlpha = 1 - k; g.strokeStyle = T.pistes[e.l]; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, t.noeud * (1.2 + k * 1.5), 0, 6.2832); g.stroke();
+      if(e.p){ g.lineWidth = 3; g.strokeStyle = nuit ? '#0F1826' : '#fff'; g.fillStyle = nuit ? '#7FE3AE' : '#1B8E50'; g.strokeText('+' + e.p + ' €', x, y - t.noeud * 1.7 - k * 16); g.fillText('+' + e.p + ' €', x, y - t.noeud * 1.7 - k * 16); } g.globalAlpha = 1; }
   }
   // ce que le doigt est en train de tracer
   function apercu(V, G, A, type, t0){
@@ -136,5 +170,5 @@
     for(const e of A.passages || []){ g.beginPath(); g.arc(versX(V, e.n.x), versY(V, e.n.y), t.noeud * 1.5, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = T.accent; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); }
     for(const e of [A.dep, A.arr]) if(e){ g.beginPath(); g.arc(versX(V, e.x), versY(V, e.y), t.noeud * 1.65 + Math.sin(t0 * 7) * 1.5, 0, 6.2832); g.lineWidth = 2.4; g.strokeStyle = T.accent; g.stroke(); }
   }
-  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, forme, tailles, versX, versY, COTE, cabine, remontee, pointA };
+  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, forme, tailles, versX, versY, COTE, cabine, remontee, pointA, echelle, profil };
 })(window);

@@ -17,7 +17,7 @@ function jouer(carte, graine, adresse = .8, paysage = false, max = 40, mode = 'n
   const agir = () => {
     for(let tour = 0; tour < 4; tour++){
       const c0 = cout(G), N = Object.values(G.noeuds).filter(n => n.lieu !== null || G.rem.some(q => !q.fan && (q.a === n.id || q.b === n.id))); let m = null;
-      const types = Object.keys(G.inv).filter(t => G.inv[t] > 0);
+      const types = Object.keys(P.REM).filter(t => P.prixRem(G, t, 60) < G.argent);
       for(let k = 0; k < essais; k++){
         const a = N[Math.floor(h() * N.length)], b = N[Math.floor(h() * N.length)]; if(a === b) continue; let A, f;
         if(types.length && h() < .5){ const t = types[Math.floor(h() * types.length)]; A = P.analyserRem(G, t, [a.x, a.y], [b.x, b.y], 10); f = 'poser'; }
@@ -25,15 +25,18 @@ function jouer(carte, graine, adresse = .8, paysage = false, max = 40, mode = 'n
           if(via && via !== u && via !== v && via.z < u.z && via.z > v.z){ const e = (q, w) => lacet(q, w, am * Math.hypot(q.x - w.x, q.y - w.y), Math.max(1, to >> 1), se); tr = [...e(u, via), ...e(via, v)]; } else tr = lacet(u, v, am * d, to, se);
           A = P.analyser(G, tr, 14); f = 'ouvrir'; }
         if(!A.ok) continue; const C = copie(G), B = f === 'poser' ? P.analyserRem(C, A.type, [a.x, a.y], [b.x, b.y], 10) : { ...A, dep:{ ...A.dep, n:A.dep.n && C.noeuds[A.dep.n.id], p:A.dep.p && C.pistes.find(p => p.id === A.dep.p.id) }, arr:{ ...A.arr, n:A.arr.n && C.noeuds[A.arr.n.id], p:A.arr.p && C.pistes.find(p => p.id === A.arr.p.id) }, pts:A.pts.map(q => q.slice()), passages:A.passages.map(q => ({ n:C.noeuds[q.n.id], i:q.i })) };
-        if(!B.ok || !P[f](C, B)) continue; const gain = c0 - cout(C) - (f === 'ouvrir' ? A.L * .006 : 0); if(gain > (f === 'poser' ? 1.2 : .6) && (!m || gain > m.gain)) m = { gain, f, A };
+        if(!B.ok || !P[f](C, B)) continue; const g0 = c0 - cout(C), gain = g0 - A.prix * (f === 'poser' ? .012 : .035); if(g0 > (f === 'poser' ? 1.2 : .6) && gain > 0 && (!m || gain > m.gain)) m = { gain, f, A };
       }
       if(!m) break; if(!P[m.f](G, m.A)) break;
     }
     P.naviguer(G);
+    // améliorer une remontée qui a une longue file, agrandir un accueil qui déborde
+    for(const n of Object.values(G.noeuds)){ const file = {}; for(const s of n.att){ const e = P.suivant(G, s, n.id); if(e && e.t === 'r') file[e.id] = (file[e.id] || 0) + 1; }
+      for(const id in file){ const q = G.rem.find(r => r.id === +id); if(file[id] < Math.max(5, P.placesDe(q))) continue; const l = ['places', 'vitesse'].map(k => [k, P.amelioration(G, q, k)]).filter(a => a[1] && a[1].prix < G.argent - 60).sort((a, b) => a[1].prix - b[1].prix); if(l.length) P.ameliorer(G, q.id, l[0][0]); }
+      if(n.deb > .2 && P.agrandissement(n)) P.agrandir(G, n.id); }
   };
   agir();
   while(!G.fin && G.semaine <= max){
-    if(G.choix) P.choisir(G, G.choix.includes('telecabine') ? 'telecabine' : G.choix[0]);
     P.avancer(G, .5); G._ev = [];
     if((tb += .5) > delai){ tb = 0; agir(); }
     for(const g of G.glisse) if(!isFinite(g.s)) throw new Error('glisse');
