@@ -1,51 +1,34 @@
 /* Plan des pistes : un robot qui joue des parties entières, pour régler la difficulté et chasser les erreurs.
-   Usage : node outils/pistes-robot.cjs [carte|toutes] [nombre de parties] [adresse 0 à 1] [paysage]
-   Le robot n'est pas très malin : il essaie des pistes et des remontées au hasard et garde celles qui relient le mieux les lieux.
-   L'adresse règle combien d'essais il fait et s'il réagit vite. */
+   Usage : node outils/pistes-robot.cjs [station|toutes] [nombre de parties] [adresse 0 à 1] [paysage] [détail]
+   Le robot suit les conseils du jeu (PISTES.conseil) : il éprouve donc aussi le conseiller.
+   L'adresse règle son attention : il regarde la montagne toutes les 5 à 25 secondes, et il oublie parfois d'agir. */
 require('../jeux/pistes/cartes.js'); require('../jeux/pistes/moteur.js');
 const P = globalThis.PISTES;
-const NIV = [.15, .4, .28, .17];
-function cout(G){ P.naviguer(G); let c = 0; const L = P.lieux(G), F = [...new Set(L.map(n => n.lieu))];
-  for(const n of L){ const po = n.lieu === 0 ? 2.4 : 1; for(const f of F) if(f !== n.lieu) for(let l = 0; l < 4; l++){ const d = G._dist[l * 10 + f] ? G._dist[l * 10 + f][n.id] : undefined; c += po * NIV[l] * (d === undefined ? 170 : Math.min(d, 150)); } }
-  return c / L.length; }
-const copie = G => { const C = JSON.parse(P.enregistrable(G)); C.pistes.forEach((p, i) => { p.cum = G.pistes[i].cum; }); C._M = G._M; C._ev = []; return C; };
-function lacet(a, b, amp, tours, sens){ const p = [], n = 44, dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; for(let i = 0; i <= n; i++){ const t = i / n, e = Math.sin(t * Math.PI * tours) * amp * sens * Math.min(1, t * 6, (1 - t) * 6); p.push([a.x + dx * t - dy / l * e, a.y + dy * t + dx / l * e]); } return p; }
-function jouer(carte, graine, adresse = .8, paysage = false, max = 40, mode = 'normal'){
-  const G = P.nouvelle(carte, { graine, paysage, mode, jour:'2027-01-' + (graine % 28 + 1) }); let s = graine; const h = () => { s = s * 16807 % 2147483647; return s / 2147483647; };
-  if(!s) s = 7;
-  const essais = Math.round(20 + 60 * adresse), delai = 4 + 12 * (1 - adresse); let tb = 0;
-  const agir = () => {
-    for(let tour = 0; tour < 4; tour++){
-      const c0 = cout(G), N = Object.values(G.noeuds).filter(n => n.lieu !== null || G.rem.some(q => !q.fan && (q.a === n.id || q.b === n.id))); let m = null;
-      const types = Object.keys(P.REM).filter(t => P.prixRem(G, t, 60) < G.argent);
-      for(let k = 0; k < essais; k++){
-        const a = N[Math.floor(h() * N.length)], b = N[Math.floor(h() * N.length)]; if(a === b) continue; let A, f;
-        if(types.length && h() < .5){ const t = types[Math.floor(h() * types.length)]; A = P.analyserRem(G, t, [a.x, a.y], [b.x, b.y], 10); f = 'poser'; }
-        else { const [u, v] = a.z > b.z ? [a, b] : [b, a], st = Math.floor(h() * 4), d = Math.hypot(u.x - v.x, u.y - v.y); const am = [0, .12, .2, .3][st] * (.7 + .6 * h()), to = [1, 2, 4, 6][st], se = h() < .5 ? 1 : -1, via = h() < .4 ? N[Math.floor(h() * N.length)] : null; let tr;
-          if(via && via !== u && via !== v && via.z < u.z && via.z > v.z){ const e = (q, w) => lacet(q, w, am * Math.hypot(q.x - w.x, q.y - w.y), Math.max(1, to >> 1), se); tr = [...e(u, via), ...e(via, v)]; } else tr = lacet(u, v, am * d, to, se);
-          A = P.analyser(G, tr, 14); f = 'ouvrir'; }
-        if(!A.ok) continue; const C = copie(G), B = f === 'poser' ? P.analyserRem(C, A.type, [a.x, a.y], [b.x, b.y], 10) : { ...A, dep:{ ...A.dep, n:A.dep.n && C.noeuds[A.dep.n.id], p:A.dep.p && C.pistes.find(p => p.id === A.dep.p.id) }, arr:{ ...A.arr, n:A.arr.n && C.noeuds[A.arr.n.id], p:A.arr.p && C.pistes.find(p => p.id === A.arr.p.id) }, pts:A.pts.map(q => q.slice()), passages:A.passages.map(q => ({ n:C.noeuds[q.n.id], i:q.i })) };
-        if(!B.ok || !P[f](C, B)) continue; const g0 = c0 - cout(C), gain = g0 - A.prix * (f === 'poser' ? .012 : .035); if(g0 > (f === 'poser' ? 1.2 : .6) && gain > 0 && (!m || gain > m.gain)) m = { gain, f, A };
-      }
-      if(!m) break; if(!P[m.f](G, m.A)) break;
-    }
-    P.naviguer(G);
-    // améliorer une remontée qui a une longue file, agrandir un accueil qui déborde
-    for(const n of Object.values(G.noeuds)){ const file = {}; for(const s of n.att){ const e = P.suivant(G, s, n.id); if(e && e.t === 'r') file[e.id] = (file[e.id] || 0) + 1; }
-      for(const id in file){ const q = G.rem.find(r => r.id === +id); if(file[id] < Math.max(5, P.placesDe(q))) continue; const l = ['places', 'vitesse'].map(k => [k, P.amelioration(G, q, k)]).filter(a => a[1] && a[1].prix < G.argent - 60).sort((a, b) => a[1].prix - b[1].prix); if(l.length) P.ameliorer(G, q.id, l[0][0]); }
-      if(n.deb > .2 && P.agrandissement(n)) P.agrandir(G, n.id); }
-  };
-  agir();
+// applique un conseil ; rend faux si rien n'a été fait
+function appliquer(G, c){
+  if(c.k === 'rien' || c.manque) return false;
+  if(c.k === 'piste') return !!P.ouvrir(G, P.analyser(G, c.A.pts.map(q => q.slice()), 9));
+  if(c.k === 'remontee'){ const a = G.noeuds[c.a], b = G.noeuds[c.b]; return !!P.poser(G, P.analyserRem(G, c.type, [a.x, a.y], [b.x, b.y], 6)); }
+  if(c.k === 'ameliorer') return P.ameliorer(G, c.q, c.quoi); if(c.k === 'elargir') return P.elargir(G, c.p); if(c.k === 'agrandir') return P.agrandir(G, c.n);
+  return false;
+}
+function jouer(carte, graine, adresse = .5, paysage = false, max = 40, mode = 'normal', suivi = null){
+  const G = P.nouvelle(carte, { graine, paysage, mode, jour:'2027-01-' + (graine % 28 + 1) }); let s = graine || 7; const h = () => { s = s * 16807 % 2147483647; return s / 2147483647; };
+  const delai = 5 + 20 * (1 - adresse), oubli = .45 * (1 - adresse); let tb = 0; const actes = {};
+  const agir = n => { for(let k = 0; k < n; k++){ const c = P.conseil(G); if(!appliquer(G, c)) break; actes[c.k] = (actes[c.k] || 0) + 1; } };
+  agir(6);
   while(!G.fin && G.semaine <= max){
-    P.avancer(G, .5); G._ev = [];
-    if((tb += .5) > delai){ tb = 0; agir(); }
+    P.avancer(G, .5); if(G.choix) P.choisir(G, G.choix[Math.floor(h() * G.choix.length)]);
+    if(suivi) suivi(G); G._ev = [];
+    if((tb += .5) > delai){ tb = 0; if(h() > oubli) agir(2); }
     for(const g of G.glisse) if(!isFinite(g.s)) throw new Error('glisse');
   }
-  return G;
+  G._actes = actes; return G;
 }
-module.exports = { jouer, P, lacet };
+module.exports = { jouer, P, appliquer };
 if(require.main === module){
-  const [, , c = 'toutes', n = '6', ad = '.8', pay = ''] = process.argv, med = l => l.sort((a, b) => a - b)[l.length >> 1];
-  for(const id of c === 'toutes' ? P.CARTES.map(q => q.id) : [c]){ const S = [], W = []; for(let i = 0; i < +n; i++){ const G = jouer(id, 101 + i * 37, +ad, pay === 'paysage', 40, id === 'defi' ? 'defi' : 'normal'); S.push(G.score); W.push(G.semaine); }
-    console.log(id.padEnd(9), 'score médian', med(S.slice()), '(' + Math.min(...S) + '–' + Math.max(...S) + ')', 'semaines', med(W.slice()), '(' + Math.min(...W) + '–' + Math.max(...W) + ')'); }
+  const [, , c = 'toutes', n = '6', ad = '.5', pay = '', detail = ''] = process.argv, med = l => l.sort((a, b) => a - b)[l.length >> 1];
+  for(const id of c === 'toutes' ? P.CARTES.map(q => q.id) : c.split(',')){ const S = [], W = [], A = {}; let t0 = Date.now();
+    for(let i = 0; i < +n; i++){ const bud = []; const G = jouer(id, 101 + i * 37, +ad, pay === 'paysage', 30, id === 'defi' ? 'defi' : 'normal', g => { for(const e of g._ev) if(e.k === 'semaine') bud.push(Math.round(e.bilan.reste)); }); S.push(G.score); W.push(G.semaine); for(const k in G._actes) A[k] = (A[k] || 0) + G._actes[k]; if(detail) console.log('  ', i, 'sem', G.semaine, 'clients', G.score, 'caisse', bud.join(' '), 'fin', G.fin && P.nomDe(G, G.noeuds[G.fin.n]), 'pistes', G.pistes.length, 'rem', G.rem.length, 'lieux', P.lieux(G).length); }
+    console.log(id.padEnd(14), 'clients', med(S.slice()), '(' + Math.min(...S) + '–' + Math.max(...S) + ')', 'semaines', med(W.slice()), '(' + Math.min(...W) + '–' + Math.max(...W) + ')', JSON.stringify(A), ((Date.now() - t0) / 1000).toFixed(1) + ' s'); }
 }
