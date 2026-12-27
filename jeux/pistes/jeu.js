@@ -7,7 +7,7 @@
   const fmt = n => Math.round(n).toLocaleString('fr-FR'), eur = n => fmt(n) + '\u00a0€', typo = t => t.replace(/ ([:;!?»€%])/g, '\u00a0$1').replace(/« /g, '«\u00a0'), metres = u => u * (G && G._M ? G._M.m : P.METRES), km = u => (metres(u) / 1000).toFixed(1).replace('.', ',') + ' km', dist = u => { const m = metres(u); return m < 950 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : km(u); }, plur = (n, m) => `${fmt(n)} ${m}${n > 1 ? 's' : ''}`;
   const jourJ = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const cv = $('cv'), g = cv.getContext('2d');
-  let theme = lire('pistes-theme', 'jour') === 'nuit' ? 'nuit' : 'jour', son = lire('pistes-son', true) !== false, mode = { zen:'sable', sable:'sable', defi:'defi' }[lire('pistes-mode', 'normal')] || 'normal';
+  let theme = lire('pistes-theme', 'jour') === 'nuit' ? 'nuit' : 'jour', son = lire('pistes-son', true) !== false, mode = { zen:'sable', sable:'sable', defi:'defi' }[lire('pistes-mode', 'normal')] || 'normal', dessus = lire('pistes-vue', 'face') === 'dessus';
   let G = null, vitesse = 0, vitAvant = 1, outil = 'piste', W = 0, H = 0, DPR = 1, raf = 0, avant = 0, horloge = 0, sel = null, trace = null, effets = [], vuNeuf = {}, tSauve = 0, tFiche = 0, coach = 0, dernierNav = 0, finT = 0, avis = null, bonusVu = null;
   const cam = { x:360, y:520, z:.5 }; let but = null, libreCam = false;              // la vue ; but : où elle va ; libreCam : déplacée à la main
   const V = { g, w:0, h:0, cam, T:D.THEMES[theme] };
@@ -306,7 +306,7 @@
     const vu = lire('pistes-tuto', 0); coach = vu === 3 || G.t > 1 ? 0 : vu === 2 ? 4 : 1; if(coach && P.gratuit(G)) coach = 0; taille(); if(coach) coachSuivre(); cadrer(true);
     if(!coach) info(G.t > 1 ? 'Partie reprise : appuie sur ▶' : P.gratuit(G) ? 'Tout est gratuit : amuse-toi, puis ▶' : 'Construis, puis appuie sur ▶', null, 3);
   }
-  function lancer(id, m = mode){ audio(); commencer(P.nouvelle(id, { mode:id === 'defi' ? 'defi' : m, jour:jourJ(), paysage:innerWidth > innerHeight })); sauver(); }
+  function lancer(id, m = mode){ audio(); commencer(P.nouvelle(id, { mode:id === 'defi' ? 'defi' : m, jour:jourJ(), paysage:innerWidth > innerHeight, dessus:dessus && id !== 'defi' })); sauver(); }
   function sauver(){ if(!G) return; if(G.fin){ try{ localStorage.removeItem('pistes-partie'); }catch(e){} return; } if(G.t < .5 && !G.rem.length && !G.pistes.length) return; ecrire('pistes-partie', P.enregistrable(G)); }
   function finVue(dt){ const av = finT; finT += dt; if(av < 2.2 && finT >= 2.2) finir(); }
   function finir(){
@@ -334,20 +334,22 @@
   function habiller(){ document.documentElement.dataset.theme = theme; V.T = D.THEMES[theme]; image = prepare = null; $('bTheme').textContent = theme === 'jour' ? '☀️' : '🌙'; }
 
   /* ---------- Le menu ---------- */
-  function vignette(c, toile){ const M = C.monde(c, true), w = 240, h = 160, x = toile.getContext('2d'); toile.width = w * 2; toile.height = h * 2; x.setTransform(2, 0, 0, 2, 0, 0); D.fond(x, M, { x:M.W / 2, y:M.H / 2, z:Math.max(w / M.W, h / M.H) }, w, h, V.T, 3, false); }
+  function vignette(c, toile){ const M = C.monde(c, true, false, dessus && mode !== 'defi'), w = 240, h = 160, x = toile.getContext('2d'); toile.width = w * 2; toile.height = h * 2; x.setTransform(2, 0, 0, 2, 0, 0); D.fond(x, M, { x:M.W / 2, y:M.H / 2, z:Math.max(w / M.W, h / M.H) }, w, h, V.T, 3, false); }
   // la partie en cours ; une partie d'avant la version 252 n'a plus la même montagne : on l'oublie
   function sauvee(){ const S = lire('pistes-partie', null); if(S && S.v >= 2 && S.noeuds && !(S.mode === 'defi' && S.v < 4)) return S; if(S) try{ localStorage.removeItem('pistes-partie'); }catch(e){} return null; }
   function menu(){
     sauver(); G = null; for(const id of ['eAide', 'ePause', 'eFin', 'fiche', 'coach', 'info', 'profil', 'bCadre', 'hud', 'outils', 'eBonus', 'conseil', 'bConseil']) $(id).hidden = true; avis = null; $('eMenu').hidden = false; document.documentElement.style.removeProperty('--kb-bas'); document.documentElement.classList.remove('enjeu'); $('bSon').textContent = son ? '🔊' : '🔇';
     const r = records(), S = sauvee(); let rep = '';
-    if(S){ const c = S.mode === 'defi' ? { n:'Défi du ' + S.jour.split('-').reverse().slice(0, 2).join('/') } : [...P.CARTES, ...P.ANCIENNES].find(q => q.id === S.carte) || {}; rep = `<button class="reprise" id="bReprise"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Reprendre : ${c.n}<small>Semaine ${S.semaine} · ${plur(S.score, 'client')}${S.mode === 'zen' ? ' · détente' : S.mode === 'sable' ? ' · bac à sable' : ''}</small></span></button>`; }
+    if(S){ const c = S.mode === 'defi' ? { n:'Défi du ' + S.jour.split('-').reverse().slice(0, 2).join('/') } : [...P.CARTES, ...P.ANCIENNES].find(q => q.id === S.carte) || {}; rep = `<button class="reprise" id="bReprise"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Reprendre : ${c.n}<small>Semaine ${S.semaine} · ${plur(S.score, 'client')}${S.mode === 'zen' ? ' · détente' : S.mode === 'sable' ? ' · bac à sable' : ''}${S.dessus ? ' · vue de dessus' : ''}</small></span></button>`; }
     $('zReprise').innerHTML = rep; if(rep) $('bReprise').onclick = () => { audio(); try{ commencer(P.restaurer(S)); }catch(e){ console.error(e); try{ localStorage.removeItem('pistes-partie'); }catch(x){} menu(); } };
     $('lModes').innerHTML = [['normal', 'Carrière', 'Gère ton budget. Trop de monde trop longtemps : la station ferme.'], ['sable', 'Bac à sable', 'Tout est gratuit, on ne peut pas perdre. Pas de record.'], ['defi', 'Défi du jour', 'La même montagne pour tout le monde, aujourd\'hui seulement.']].map(m => `<button data-m="${m[0]}" class="${mode === m[0] ? 'on' : ''}">${m[1]}<small>${m[2]}</small></button>`).join('');
     lister();
   }
+  $('lVue').onclick = e => { const b = e.target.closest('[data-vue]'); if(!b || (b.dataset.vue === 'dessus') === dessus) return; dessus = b.dataset.vue === 'dessus'; ecrire('pistes-vue', JSON.stringify(dessus ? 'dessus' : 'face')); lister(); };
   const points = n => `<span class="diff" aria-label="Difficulté ${n} sur 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
   let listage = 0;
   function lister(){
+    $('cVue').hidden = mode === 'defi'; document.querySelectorAll('#lVue button').forEach(b => b.classList.toggle('on', (b.dataset.vue === 'dessus') === dessus));
     const r = records(), best = meilleur(), l = mode === 'defi' ? [C.carteDefi(jourJ())] : P.CARTES, jeton = ++listage;
     const carte = c => { const i = l.indexOf(c), o = mode !== 'normal' || ouverte(c), e = mode === 'defi' ? { score:(r.defis || {})[jourJ()] || 0 } : mode === 'normal' ? (r.cartes || {})[c.id] : null; return `<button class="mont ${o ? '' : 'ferme'}" data-c="${c.id}"><canvas data-i="${i}"></canvas>${mode === 'defi' ? '<span class="enc">Aujourd\'hui</span>' : ''}<div><b>${c.n}</b><small class="alt">${fmt(c.bas)} → ${fmt(c.haut)} m ${points(c.niv)}</small><small>${o ? c.d : `S'ouvre avec ${fmt(c.besoin)} clients en une partie (ton record : ${fmt(best)}).`}</small>${e && e.score ? `<em>Record : ${plur(e.score, 'client')}</em>` : ''}</div></button>`; };
     $('lMonts').innerHTML = mode === 'defi' ? `<div class="carte"><h2>La montagne du jour</h2><div class="monts seule">${carte(l[0])}</div></div>` : ['Pyrénées', 'Alpes'].map(m => `<div class="carte"><h2>${m}</h2><div class="monts">${l.filter(c => c.massif === m).map(carte).join('')}</div></div>`).join('');

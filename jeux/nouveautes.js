@@ -3,6 +3,7 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:263, type:'maj', jeu:'Plan des pistes', ico:'🗺️', lien:'jeux/pistes.html', txt:"Les 12 stations se jouent aussi en vue de dessus, comme sur une vraie carte : sommets, crêtes et vallées, avec des pistes qui descendent dans toutes les directions. Au choix dans le menu." },
   { v:262, type:'maj', jeu:'Dameuse de nuit', ico:'🚜', lien:'jeux/dameuse.html', txt:"Une vraie carrière : 20 pistes vertes, bleues, rouges et noires, qui commencent toutes petites. On part avec trois étoiles, et les 100 % sont bien plus faciles à atteindre." },
   { v:262, type:'maj', jeu:'Dameuse de nuit', ico:'⚓', lien:'jeux/dameuse.html', txt:"Les six dameuses sont redessinées : cabine vitrée, lame creuse, chenilles détaillées, et un treuil complet avec son tambour, ses flexibles et sa flèche. Plus de neige projetée derrière la fraise, et un nouveau menu par étapes." },
   { v:261, type:'maj', jeu:'Les aventures de Pépin', ico:'🏔️', lien:'jeux/pepin.html', txt:"Un tout nouveau style de jeu de plateforme moderne en 2D : couleurs à plat, montagnes rondes, contours nets. Fini l'effet 3D, dans les 16 niveaux." },

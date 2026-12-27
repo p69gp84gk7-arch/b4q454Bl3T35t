@@ -78,7 +78,9 @@
   // La montagne prête à jouer : dimensions, alt(x, y) en mètres, crete(x) (la hauteur à l'écran de la crête), interdit(x, y), contours des lacs et rochers
   // petit : la montagne d'avant la version 253 (une partie commencée avant garde la sienne)
   // Rend aussi m : la taille d'une unité en mètres, et e : l'échelle des altitudes (1 sur les anciennes montagnes) pour les seuils en mètres
-  function monde(C, paysage, petit){
+  // dessus (v263) : la même station vue du ciel. Les sommets de `pics` sont posés dans le plan ; chacun est un cône aux arêtes irrégulières, et la vallée fait le tour.
+  function monde(C, paysage, petit, dessus){
+    if(dessus && C.bas !== undefined) return mondeDessus(C, paysage);
     const n = bruit(C.graine), n2 = bruit(C.graine + 500), W = petit ? (paysage ? 1040 : 720) : paysage ? 1840 : 1160, H = petit ? (paysage ? 740 : 1040) : paysage ? 940 : 1480, ech = petit ? 1 : 1.5;
     // une station : du bas au sommet, ses vraies altitudes ; une ancienne montagne : une pente fixe, et un départ assez bas pour ne pas dépasser 4 100 m
     const vraie = C.bas !== undefined, raide = vraie ? (C.haut - C.bas) / (H * (.985 - Math.min(...C.pics.map(p => p[1])))) : C.raide, relief = vraie ? 37 * raide : C.relief, mpu = vraie ? raide / C.pente : METRES;
@@ -108,6 +110,30 @@
     };
     let sommet = H; for(let x = 0; x <= W; x += 8) sommet = Math.min(sommet, crete(x));
     return { C, W, H, paysage:!!paysage, alt, moy, crete, sommet, interdit, lacs:lacs.map(l => l.pts), rochers:rochers.map(l => l.pts), mer:MER, bas:C.ile ? H * .925 : H, zmin:base, zmax:base + H * .9 * raide, petit:!!petit, raide, m:mpu, e:raide / 1.85, courbe:raide < 1 ? 100 : 200 };
+  }
+  function mondeDessus(C, paysage){
+    const n = bruit(C.graine), n2 = bruit(C.graine + 500), W = paysage ? 1840 : 1160, H = paysage ? 940 : 1480, D = C.haut - C.bas, porte = .53 * Math.sqrt(W * H), y0 = Math.min(...C.pics.map(p => p[1]));
+    // les sommets : en quinconce dans la moitié haute, le plus haut au milieu de la montagne ; le village est dans la vallée, en bas
+    const P = C.pics.filter(p => p[0] > -.01 && p[0] < 1.01).sort((a, b) => a[0] - b[0]).map((p, i) => ({ x:clamp(p[0], .12, .88) * W, y:H * (paysage ? .24 + (i % 2) * .16 : .2 + (i % 2) * .15 + (p[1] - y0) * .35), h:1 - (p[1] - y0) * 1.5, k:i }));
+    const brut = (x, y) => {
+      let f = 0; for(const p of P){ const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1, a = 1 + .34 * n(dx / d * 1.5 + p.k * 9 + 20, dy / d * 1.5 + 50) + .16 * n2(dx / d * 4 + p.k * 5, dy / d * 4 + 30), v = p.h - (Math.sqrt(d * d + 900) - 30) * a / porte; f += Math.exp(v * 9); }
+      return Math.max(-.2, Math.log(f + .9) / 9) + .1 * (1 - y / H);
+    };
+    // on règle l'échelle pour que le plus bas et le plus haut du cadre soient les vraies altitudes
+    let lo = 9, hi = -9; for(let y = 20; y < H; y += 30) for(let x = 20; x < W; x += 30){ const v = brut(x, y); lo = Math.min(lo, v); hi = Math.max(hi, v); } for(const p of P) hi = Math.max(hi, brut(p.x, p.y));
+    const ech = D / (hi - lo), raide = ech / porte * .92, relief = 26 * raide, alt = (x, y) => C.bas + (brut(x, y) - lo) * ech + relief * (n(x / 120, y / 120) * .7 + n2(x / 52, y / 52) * .3 + n(x / 24 + 9, y / 24) * .09 + n2(x / 12, y / 12) * .03);
+    const tache = (d, k) => {                                        // les lacs et les barres de rocher, remis dans le plan (un peu plus ronds)
+      let cx = d[0] * W, cy = H * (.2 + d[1] * .72); const rx = d[2] * 1.15, ry = d[3] * 1.75, ca = Math.cos(d[4] * 4 + k), sa = Math.sin(d[4] * 4 + k), bord = a => 1 + .22 * n(Math.cos(a) * 1.3 + k * 9 + 40, Math.sin(a) * 1.3 + 70) + .08 * n2(Math.cos(a) * 3 + k * 5, Math.sin(a) * 3 + 20);
+      const dedans = (x, y, m = 0) => { const dx = x - cx, dy = y - cy, u = (dx * ca + dy * sa) / (rx + m), v = (dy * ca - dx * sa) / (ry + m); return Math.hypot(u, v) < bord(Math.atan2(v, u)); }, pts = [];
+      for(let i = 0; i < 56; i++){ const a = i / 56 * 2 * Math.PI, q = bord(a), u = Math.cos(a) * rx * q, v = Math.sin(a) * ry * q; pts.push([cx + u * ca - v * sa, cy + u * sa + v * ca]); }
+      return { dedans, pts };
+    };
+    const lacs = C.lacs.map((d, k) => tache(d, k)), rochers = C.rochers.map((d, k) => tache(d, k + 20)), interdit = (x, y, m = 0) => { for(const l of lacs) if(l.dedans(x, y, m)) return 'lac'; for(const l of rochers) if(l.dedans(x, y, m)) return 'rocher'; return null; };
+    const T = []; for(let y = 15; y < H; y += 26) for(let x = 15; x < W; x += 26) T.push(alt(x, y)); T.sort((a, b) => a - b);
+    const rang = z => { let a = 0, b = T.length; while(a < b){ const m = (a + b) >> 1; if(T[m] < z) a = m + 1; else b = m; } return a / T.length; };
+    // les sommets, à marquer sur la carte : on monte jusqu'au point le plus haut du coin
+    const sommets = P.map(p => { let x = p.x, y = p.y; for(let k = 0; k < 60; k++){ let m = [x, y, alt(x, y)]; for(let a = 0; a < 8; a++){ const X = x + Math.cos(a * .785) * 7, Y = y + Math.sin(a * .785) * 7, z = alt(X, Y); if(z > m[2]) m = [X, Y, z]; } if(m[0] === x && m[1] === y) break; x = m[0]; y = m[1]; } return { x, y, z:alt(x, y) }; });
+    return { C, W, H, dessus:true, paysage:!!paysage, alt, moy:() => C.bas, crete:() => -1e9, sommet:0, interdit, lacs:lacs.map(l => l.pts), rochers:rochers.map(l => l.pts), mer:-1e9, bas:H, zmin:C.bas, zmax:C.bas + D * .96, petit:false, raide, m:raide / C.pente * 1.16, e:raide / 1.85, courbe:raide < 1.6 ? 100 : 200, rang, sommets };
   }
   R.PISTES_CARTES = { CARTES, ANCIENNES, carteDefi, monde, tirage, bruit, METRES, clamp };
 })(typeof window !== 'undefined' ? window : globalThis);
