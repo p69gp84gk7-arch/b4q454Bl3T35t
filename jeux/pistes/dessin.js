@@ -38,7 +38,7 @@
       const k = j * nx + i, z = A[k], t = clamp((z - M.zmin) / amp, 0, 1), gx = (A[j * nx + Math.min(nx - 1, i + 1)] - A[j * nx + Math.max(0, i - 1)]) / ech * .5, gy = (A[Math.min(ny - 1, j + 1) * nx + i] - A[Math.max(0, j - 1) * nx + i]) / ech * .5;
       let col = t < .3 ? mel(T.bas, T.mi, t / .3) : mel(T.mi, T.haut, (t - .3) / .7);
       if(z < M.mer) col = T.mer || (T.mer = T.lac.match(/\w\w/g).slice(0, 3).map(v => parseInt(v, 16)));
-      else { const l = clamp((gx * 1.05 + (gy + M.raide / M.m) * .75) * 1.7, -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .62) : mel(col, [40, 62, 100], l); }
+      else { const l = clamp((gx * 1.05 + (gy + (M.dessus ? 0 : M.raide / M.m)) * (M.dessus ? 1.05 : .75)) * 1.7, -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .62) : mel(col, [40, 62, 100], l); }
       const o = k * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
     } if(j % 12 === 11) yield; }
     q.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, -pas / 2, -pas / 2, nx * pas, ny * pas); yield;
@@ -63,7 +63,12 @@
     g.lineWidth = 1.25; g.strokeStyle = T.maitre; g.stroke(voies[S]);
     if(M.mer > -1e8){ g.lineWidth = 2.5; g.strokeStyle = T.lacb; g.stroke(rive); }
     // l'altitude écrite sur les courbes marquées, toujours aux mêmes endroits de la montagne
-    if(noms){ const long = 520, niv = ecart(S) < 62 ? 2 * S : S, x0 = X(0), x1 = X(nx - 1); g.font = '700 9.5px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.4; g.lineJoin = 'round';
+    if(noms && M.dessus){ // vue du ciel : on part d'une grille de points, et on glisse dans la pente jusqu'à la courbe marquée la plus proche ; toujours les mêmes endroits
+      const niv = ecart(S) < 46 ? 2 * S : S, pasL = 250, mis = []; g.font = '700 9.5px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.4; g.lineJoin = 'round';
+      for(let a = Math.floor(X(0) / pasL); a * pasL < X(nx - 1); a++) for(let b = Math.floor(Y(0) / pasL); b * pasL < Y(ny - 1); b++){ let x = (a + .5 + (b % 2) * .4) * pasL, y = (b + .5) * pasL, gx = 0, gy = 0; const v = Math.round(M.alt(x, y) / niv) * niv; for(let q = 0; q < 7; q++){ gx = (M.alt(x + 7, y) - M.alt(x - 7, y)) / 14; gy = (M.alt(x, y + 7) - M.alt(x, y - 7)) / 14; const d = gx * gx + gy * gy || 1e-6, k = clamp((v - M.alt(x, y)) / d, -40 / Math.sqrt(d), 40 / Math.sqrt(d)); x += gx * k * .8; y += gy * k * .8; }
+        if(Math.abs(M.alt(x, y) - v) > S * .06 || M.interdit(x, y, 16) || x < 0 || y < 0 || x > M.W || y > M.H) continue; const px = (x - cam.x) * cam.z + w / 2, py = (y - cam.y) * cam.z + h / 2; if(px < 24 || px > w - 24 || py < 10 || py > h - 10 || mis.some(m => Math.hypot(m[0] - px, m[1] - py) < 74)) continue; mis.push([px, py]);
+        let an = Math.atan2(gx, -gy); if(an > Math.PI / 2) an -= Math.PI; if(an < -Math.PI / 2) an += Math.PI; const t = clamp((v - M.zmin) / amp, 0, 1), f = t < .3 ? mel(T.bas, T.mi, t / .3) : mel(T.mi, T.haut, (t - .3) / .7); g.save(); g.translate(px, py); g.rotate(an); g.strokeStyle = `rgb(${f.map(Math.round).join(',')})`; g.strokeText(v, 0, 0); g.fillStyle = T.texte; g.fillText(v, 0, 0); g.restore(); } }
+    else if(noms){ const long = 520, niv = ecart(S) < 62 ? 2 * S : S, x0 = X(0), x1 = X(nx - 1); g.font = '700 9.5px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.4; g.lineJoin = 'round';
       for(let v = Math.ceil(Math.max(M.moy(Y(ny)) - S, M.zmin, M.mer + 60) / niv) * niv; v < M.moy(Y(0)) + S; v += niv) for(let k = Math.floor(x0 / long) - 1; k * long < x1; k++){
         const x = (k + (v / S * .382) % 1) * long, px = (x - cam.x) * cam.z + w / 2; if(px < 66 || px > w - 24) continue; let y = M.H - (v - M.moy(M.H)) / M.raide; for(let q = 0; q < 6; q++) y += (M.alt(x, y) - v) / M.raide * .8;
         const py = (y - cam.y) * cam.z + h / 2; if(py < 10 || py > h - 10 || M.interdit(x, y, 16)) continue; let a = Math.atan2(-(M.alt(x + 9, y) - M.alt(x - 9, y)), M.alt(x, y + 9) - M.alt(x, y - 9)); if(a > Math.PI / 2) a -= Math.PI; if(a < -Math.PI / 2) a += Math.PI;
@@ -73,6 +78,9 @@
     const contour = p => { g.beginPath(); p.forEach((v, i) => { const n = p[(i + 1) % p.length]; if(!i) g.moveTo((sx(v[0]) + sx(n[0])) / 2, (sy(v[1]) + sy(n[1])) / 2); const o = p[(i + 2) % p.length]; g.quadraticCurveTo(sx(n[0]), sy(n[1]), (sx(n[0]) + sx(o[0])) / 2, (sy(n[1]) + sy(o[1])) / 2); }); g.closePath(); };
     for(const l of M.lacs){ contour(l); g.fillStyle = T.lac; g.fill(); g.lineWidth = 2; g.strokeStyle = T.lacb; g.stroke(); }
     for(const l of M.rochers){ g.save(); contour(l); g.fillStyle = T.roc; g.fill(); g.clip(); g.strokeStyle = T.rocb; g.lineWidth = 1.2; g.beginPath(); let a = [1e9, 1e9, -1e9, -1e9]; for(const v of l) a = [Math.min(a[0], sx(v[0])), Math.min(a[1], sy(v[1])), Math.max(a[2], sx(v[0])), Math.max(a[3], sy(v[1]))]; for(let x = a[0] - (a[3] - a[1]); x < a[2]; x += 6){ g.moveTo(x, a[3]); g.lineTo(x + a[3] - a[1], a[1]); } g.stroke(); g.restore(); contour(l); g.lineWidth = 1.6; g.strokeStyle = T.rocb; g.stroke(); }
+    if(M.dessus){ // vu du ciel : les sommets, avec leur altitude
+      g.textAlign = 'center'; g.textBaseline = 'middle'; for(const s of M.sommets){ const x = sx(s.x), y = sy(s.y), r = noms ? clamp(9 * cam.z, 4.5, 8) : 4; g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y + r * .8); g.lineTo(x - r, y + r * .8); g.closePath(); g.fillStyle = T.crete; g.fill(); g.lineWidth = 1.6; g.strokeStyle = T.bord; g.stroke(); if(noms){ g.font = '800 11px "Bricolage Grotesque", system-ui, sans-serif'; g.lineWidth = 3.6; g.strokeStyle = `rgb(${T.haut.join(',')})`; const n = Math.round(s.z / 5) * 5 + ' m'; g.strokeText(n, x, y - r - 9); g.fillStyle = T.echelle; g.fillText(n, x, y - r - 9); } }
+      return; }
     // le ciel au-dessus de la crête, avec deux chaînes de montagnes au loin
     const C = []; for(let x = -4; x <= w + 4; x += 2) C.push([x, sy(M.crete((x - w / 2) / cam.z + cam.x))]);
     const bas = Math.max(...C.map(c => c[1])), haut = sy(0);
@@ -90,6 +98,7 @@
   function tailles(z){ return { piste:clamp(9 * z, 4.6, 10), noeud:clamp(15 * z, 8.5, 17), gare:clamp(10 * z, 5.5, 11), sk:clamp(5.8 * z, 3.4, 6.4), cab:clamp(z * 1.05, .76, 1.2) }; }
   // l'échelle d'altitude, sur le bord gauche
   function echelle(V, M, y0, y1){
+    if(M.dessus) return;                                                   // vue du ciel : les altitudes sont sur les courbes et les sommets
     const { g, T } = V, S = M.courbe, pas = V.cam.z * S / M.raide > 34 ? S : 2 * S; g.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 1;
     for(let z = Math.ceil(M.moy(M.bas) / pas) * pas; z <= M.moy(0); z += pas){ const y = versY(V, M.H - (z - M.moy(M.H)) / M.raide); if(y < y0 || y > y1) continue; g.strokeStyle = T.ciel[1]; g.lineWidth = 3; g.strokeText(z + ' m', 8, y); g.fillStyle = T.echelle; g.fillText(z + ' m', 8, y); g.fillRect(0, y - .5, 5, 1); }
   }

@@ -110,17 +110,17 @@ function annoncer(txt, sous = '', duree = 1.4){ $('annonce').innerHTML = esc(txt
 const texte = (txt, c = '#1D2A20', gros = false) => P.textes.push({ txt, c, gros, vie:1.4 });
 const tirerVent = ([a, b]) => (Math.random() < .5 ? -1 : 1) * Math.round((a + Math.random() * (b - a)) * 10) / 10;
 
-function lancer(mode, cfg){
-  dernierLancement = [mode, cfg];
+function lancer(mode, cfg, etape = null){
+  dernierLancement = [mode, cfg, etape];
   const A = ARCS[arcId];
-  P = { mode, cfg, A, arc:arcId, score:0, phase:'pret', t:0, yaw:0, pitch:0, tension:0, plein:false, tPlein:0, vols:[], fleche:0, volee:0, scores:[], textes:[],
+  P = { mode, cfg, etape, A, arc:arcId, score:0, phase:'pret', t:0, yaw:0, pitch:0, tension:0, plein:false, tPlein:0, vols:[], fleche:0, volee:0, scores:[], textes:[],
     fin:false, pause:false, dernier:performance.now(), tirs:0, dix:0, nx:0, serie:0, combo:1, ph:[0, 1, 2, 3, 4].map(() => Math.random() * 6.28), aide:true };
   ['eMenu', 'eAide', 'eFin', 'ePause', 'eVolee'].forEach(id => $(id).hidden = true);
   $('hud').hidden = false;
   audio(); sons.annonce();
   if(!S3 || !S3.init($('cv3d'))){ alert('La 3D ne marche pas sur cet appareil : le tir à l\'arc ne peut pas s\'afficher.'); quitter(); return; }
   S3.taille(W, Hh);
-  if(mode === 'concours'){ P.nV = 3; P.nF = 3; nouvelleVolee(); annoncer(`Concours ${cfg.d} m`, '3 volées de 3 flèches', 1.8); }
+  if(mode === 'concours'){ P.nV = 3; P.nF = 3; nouvelleVolee(); annoncer(`${cfg.libre ? 'Entraînement' : 'Concours'} ${cfg.d} m`, '3 volées de 3 flèches', 1.8); }
   else if(mode === 'defi'){ P.nV = 3; P.nF = 3; nouvelleVolee(); annoncer('Défi du jour', cfg.volees.map(v => v.d + ' m').join(' · '), 1.8); }
   else if(mode === 'parcours'){ P.postes = postesParcours(cfg); P.nV = P.postes.length; P.nF = 2; nouveauPoste(); annoncer(cfg.n, `${cfg.postes} animaux, distances inconnues`, 1.8); }
   else { P.temps = MOBILES.duree; P.mob = []; P.tMob = 0; P.prochainPlateau = 2.5; P.nV = 1; const i = S3.stand(); P.oeil = i.oeil; P.vent = tirerVent([0, 2]); P.glissante = { g:S3.mobile('glissante'), type:'glissante' }; P.mob.push(P.glissante); viserVers(0, P.oeil, -20); annoncer('Cibles mobiles', '60 secondes !', 1.6); }
@@ -594,7 +594,8 @@ function finir(){
     etoiles = nbEtoiles(P.score, SEUILS);
     for(let v = 0; v < P.nV; v++){ const s = P.scores.slice(v * 3, v * 3 + 3); lignes.push([`Volée ${v + 1}${P.mode === 'defi' ? ` (${P.cfg.volees[v].d} m)` : ''}`, `${s.map(x => x || 'M').join(' · ')} = ${s.reduce((a, b) => a + b, 0)}`]); }
     lignes.push(['X (en plein centre)', P.nx]);
-    if(P.mode === 'concours'){
+    if(P.cfg.libre){ titre = `Entraînement ${P.cfg.d} m · ${ARCS[P.arc].n}`; etoiles = -1; recTxt = 'Sans record : juste pour le plaisir'; }
+    else if(P.mode === 'concours'){
       const k = String(P.cfg.d), r = rec.concours[k] || { score:0, etoiles:0, parties:0 }, nv = P.score > r.score;
       r.parties++; if(nv) r.score = P.score; r.etoiles = Math.max(r.etoiles, etoiles); rec.concours[k] = r;
       titre = `Concours ${P.cfg.d} m · ${ARCS[P.arc].n}`; recTxt = nv && r.parties > 1 ? '🏆 Nouveau record !' : r.parties > 1 ? `Record : ${r.score} points` : '';
@@ -621,10 +622,13 @@ function finir(){
     rec.dernier = { mode:'mobiles', n:'Cibles mobiles', score:P.score, etoiles };
     lignes.push(['Étoiles à', MOBILES.seuils.join(', ') + ' points']);
   }
-  rec.parties++; rec.fleches += P.tirs; rec.dix += P.dix; rec.x += P.nx; rec.dernier.arc = P.arc;
+  rec.parties++; rec.fleches += P.tirs; rec.dix += P.dix; rec.x += P.nx; if(rec.dernier && !P.cfg.libre) rec.dernier.arc = P.arc;
   const apres = etoilesTot();
   for(const [id, A] of Object.entries(ARCS)) if(A.etoiles > avant && A.etoiles <= apres) recTxt += (recTxt ? ' · ' : '') + `🔓 Nouvel arc : ${A.n} !`;
   ecrire('arc-records', rec);
+  // en carrière : la suite, si elle est ouverte
+  const e = P.etape; $('bSuivante').hidden = !(e != null && e < CARRIERE.length - 1 && AltMenu.avance(etapes()).ouverte(e + 1)); $('bRejouer').className = $('bSuivante').hidden ? 'gros' : 'sec';
+  if(e != null){ titre = `Carrière, étape ${e + 1} · ${titre}`; if(!etoiles) recTxt = `Une étoile à ${P.mode === 'mobiles' ? MOBILES.seuils[0] : P.mode === 'parcours' ? Math.ceil(P.nV * 5) : SEUILS[0]} points`; }
   $('fTitre').textContent = titre;
   $('fEtoiles').textContent = etoiles < 0 ? '' : '★'.repeat(etoiles) + '☆'.repeat(3 - etoiles);
   $('fScore').innerHTML = `${P.score}<small>points</small>`;
@@ -643,27 +647,42 @@ function pause(){ if(!P || P.fin) return; P.pause = true; doigt = null; if(P.pha
 function reprendre(){ if(!P) return; P.pause = false; P.dernier = performance.now(); $('ePause').hidden = true; }
 
 /* ---------- Le menu ---------- */
-const etoilesTxt = n => `<span class="et">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>`;
+/* La carrière : les concours et les parcours, l'un après l'autre. Les étoiles gagnées débloquent aussi les arcs. */
+const CARRIERE = [['concours', 0], ['parcours', 0], ['concours', 1], ['mobiles'], ['concours', 2], ['parcours', 1], ['concours', 3]];
+const etapes = () => CARRIERE.map(([m, i]) => {
+  if(m === 'mobiles') return { n:'Cibles mobiles', d:'60 secondes de ballons et de plateaux', et:rec.mobiles.etoiles || 0, ico:'🎈', c:'#E23B3B', but:`${rec.mobiles.score} pts`, deja:rec.mobiles.parties > 0 };
+  if(m === 'concours'){ const c = CONCOURS[i], r = rec.concours[c.d] || {}; return { n:`Concours à ${c.d} mètres`, d:`Cible de ${Math.round(c.D * 100)} cm · vent jusqu'à ${virg(c.vent[1])} m/s`, et:r.etoiles || 0, ico:'🎯', c:'#E8A817', but:`${r.score} / 90`, deja:i > 0 && (rec.concours[CONCOURS[i - 1].d] || {}).etoiles > 0 }; }
+  const p = PARCOURS[i], r = rec.parcours[p.id] || {}; return { n:p.n, d:p.d, et:r.etoiles || 0, ico:p.ico, c:p.c, but:`${r.score} / ${p.postes * 10}`, deja:i > 0 && (rec.parcours[PARCOURS[i - 1].id] || {}).etoiles > 0 };
+});
+const lancerEtape = e => { const [m, i] = CARRIERE[e]; lancer(m, m === 'concours' ? CONCOURS[i] : m === 'parcours' ? PARCOURS[i] : MOBILES, e); };
+const prochaine = () => { const a = AltMenu.avance(etapes()); return a.suivante < 0 ? CARRIERE.length - 1 : a.suivante; };
+/* L'entraînement : la distance et le vent au choix, trois volées, sans record */
+const DISTANCES = [18, 25, 30, 35, 40, 50, 60, 70], VENTS = [{ n:'Sans vent', d:'pour apprendre', v:[0, 0] }, { n:'Petit vent', d:'jusqu\'à 2 m/s', v:[.5, 2] }, { n:'Vent', d:'de 2 à 4 m/s', v:[2, 4] }, { n:'Grand vent', d:'de 4 à 7 m/s', v:[4, 7] }];
+let libre = Object.assign({ d:25, vent:1 }, lire('arc-libre', {}));
+const cfgLibre = () => ({ d:libre.d, D:libre.d < 20 ? .4 : libre.d < 30 ? .6 : libre.d < 50 ? .8 : 1.22, vent:VENTS[libre.vent].v, libre:true });
+let AM = null;
 function menu(){
   normRec();
   const tot = etoilesTot();
   if(etoilesTot() < ARCS[arcId].etoiles) arcId = 'droit';
-  $('totEt').textContent = `★ ${tot}`;
-  $('arcs').innerHTML = Object.entries(ARCS).map(([id, A]) => `<button data-arc="${id}" class="${id === arcId ? 'actif' : ''}" ${tot < A.etoiles ? 'disabled' : ''}>${A.ico} ${A.n}<small>${tot < A.etoiles ? `🔒 ${A.etoiles} ★` : `${A.v} m/s`}</small></button>`).join('');
+  $('arcs').innerHTML = Object.entries(ARCS).map(([id, A]) => `<button data-arc="${id}" class="${id === arcId ? 'actif' : ''}" ${tot < A.etoiles ? 'disabled' : ''}>${A.ico}<br>${A.n}<small>${tot < A.etoiles ? `🔒 ${A.etoiles} ★` : `${A.v} m/s`}</small></button>`).join('');
   $('arcTxt').textContent = ARCS[arcId].d;
   $('gyroEtat').textContent = gyro ? 'Oui' : 'Non'; $('bGyro').classList.toggle('vedette', gyro);
-  const d = defiDuJour(), rd = rec.defi && rec.defi.jour === jour() ? rec.defi : null;
-  $('lDefi').innerHTML = `<button class="ligne vedette" data-defi="1"><span class="ico" style="background:#FFF0C2">📅</span><span><b>${esc(d.date)}</b><small>${d.volees.map(v => v.d + ' m').join(' · ')} · 3 volées de 3 flèches</small></span><span class="rec">${rd ? etoilesTxt(rd.etoiles) + `<small>${rd.score} pts</small>` : '<small>à faire</small>'}</span></button>`;
-  $('lConcours').innerHTML = CONCOURS.map((c, i) => {
-    const r = rec.concours[c.d], ouvert = i === 0 || (rec.concours[CONCOURS[i - 1].d] || {}).etoiles > 0;
-    return `<button class="ligne" data-concours="${i}" ${ouvert ? '' : 'disabled'}><span class="ico" style="background:#FFF0C2">🎯</span><span><b>${c.d} mètres</b><small>${ouvert ? `Cible de ${Math.round(c.D * 100)} cm · vent jusqu'à ${c.vent[1]} m/s` : `🔒 1 étoile à ${CONCOURS[i - 1].d} m pour ouvrir`}</small></span><span class="rec">${r ? etoilesTxt(r.etoiles) + `<small>${r.score} / 90</small>` : '<small>à faire</small>'}</span></button>`;
-  }).join('');
-  $('lParcours').innerHTML = PARCOURS.map((p, i) => {
-    const r = rec.parcours[p.id], ouvert = i === 0 || (rec.parcours[PARCOURS[i - 1].id] || {}).etoiles > 0;
-    return `<button class="ligne" data-parcours="${i}" ${ouvert ? '' : 'disabled'}><span class="ico" style="background:${p.c}22">${p.ico}</span><span><b>${esc(p.n)}</b><small>${ouvert ? esc(p.d) : `🔒 1 étoile au ${esc(PARCOURS[i - 1].n)} pour ouvrir`}</small></span><span class="rec">${r ? etoilesTxt(r.etoiles) + `<small>${r.score} / ${p.postes * 10}</small>` : '<small>à faire</small>'}</span></button>`;
-  }).join('');
-  const rm = rec.mobiles;
-  $('lMobiles').innerHTML = `<button class="ligne" data-mobiles="1"><span class="ico" style="background:#FDE3E3">🎈</span><span><b>60 secondes</b><small>Ballons, plateaux et cible qui glisse · combo jusqu'à ×3</small></span><span class="rec">${rm.parties ? etoilesTxt(rm.etoiles) + `<small>${rm.score} pts</small>` : '<small>à faire</small>'}</span></button>`;
+  $('lDist').innerHTML = DISTANCES.map(d => `<button data-dist="${d}" class="${d === libre.d ? 'actif' : ''}">${d} m<small>${d < 30 ? 'près' : d < 50 ? 'moyen' : d < 70 ? 'loin' : 'très loin'}</small></button>`).join('');
+  $('lVents').innerHTML = VENTS.map((v, i) => `<button data-vent="${i}" class="${i === libre.vent ? 'actif' : ''}">${v.n}<small>${v.d}</small></button>`).join('');
+  AltMenu.carriere($('lCarriere'), etapes(), lancerEtape);
+  if(!AM) AM = AltMenu.creer({ boite:$('eMenu').querySelector('.boite'), garder:['.tete', '#mTitre'], style:{ acc:'#D99A0C', surAcc:'#2A1B00', carte:'rgba(255,255,255,.94)', bord:'rgba(29,42,32,.14)', encre:'#1D2A20', doux:'#5C6E60', ombre:'0 4px 14px rgba(29,42,32,.08)', fond:'linear-gradient(100deg, #FFD534, #F0AE1E)' },
+    rapide:{ nom:'Partie rapide', ico:'🎈', txt:() => `60 secondes de cibles mobiles<br>${rec.mobiles.parties ? `record à battre : ${rec.mobiles.score} points` : 'ballons, plateaux et cible qui glisse'}`, go:() => lancer('mobiles', MOBILES) },
+    cartes:[
+      { ico:'🏅', nom:'Carrière', txt:() => { const L = etapes(), a = AltMenu.avance(L); return `★ ${a.total} / ${a.max}<br>${a.suivante < 0 ? 'toutes les étoiles !' : `étape ${a.suivante + 1} : ${esc(L[a.suivante].n)}`}`; }, parcours:'carriere' },
+      { ico:'📅', nom:'Défi du jour', txt:() => { const d = defiDuJour(), r = rec.defi && rec.defi.jour === jour() ? rec.defi : null; return `${d.volees.map(v => v.d + ' m').join(' · ')}<br>${r ? `${'★'.repeat(r.etoiles)}${'☆'.repeat(3 - r.etoiles)} ${r.score} points` : 'à faire'}`; }, go:() => lancer('defi', defiDuJour()) },
+      { ico:'🎯', nom:'Entraînement', txt:'La distance et le vent que vous voulez, sans record', parcours:'libre' },
+      { ico:'🏹', nom:'Mon arc', txt:() => { const s = Object.values(ARCS).find(A => A.etoiles > etoilesTot()); return `${esc(ARCS[arcId].n)}<br>${s ? `${esc(s.n)} à ${s.etoiles} ★` : 'tous les arcs sont à vous'}`; }, parcours:'arc' } ],
+    parcours:{
+      carriere:{ nom:() => { const a = AltMenu.avance(etapes()); return `★ ${a.total} / ${a.max}`; }, etapes:[{ titre:'Carrière d\'archer', sous:'Des concours et des parcours en montagne. Une étoile ouvre l\'étape suivante, et les étoiles débloquent les arcs.', blocs:['#lCarriere'] }], fin:{ nom:() => `▶ ${esc(etapes()[prochaine()].n)}`, go:() => lancerEtape(prochaine()) } },
+      libre:{ nom:'Entraînement', etapes:[{ titre:'Quelle distance ?', sous:'Trois volées de trois flèches, sans record.', blocs:['#lDist'], suivant:'le vent' }, { titre:'Quel vent ?', sous:() => `À ${libre.d} mètres. Plus il souffle, plus il faut viser à côté.`, blocs:['#lVents'] }], fin:{ nom:'▶ Tirer', go:() => lancer('concours', cfgLibre()) } },
+      arc:{ nom:'Mon arc', etapes:[{ titre:'Quel arc ?', sous:() => `Vous avez ${etoilesTot()} ★ : les étoiles de la carrière débloquent les arcs.`, blocs:['#cArc'] }], fin:{ nom:'C\'est choisi', go:() => AM.accueil() } } } });
+  else if(AM.ou) AM.maj(); else AM.accueil();
   $('bSon').textContent = son ? '🔊' : '🔇';
   $('eMenu').hidden = false;
   dessinerFondMenu();
@@ -672,17 +691,16 @@ $('eMenu').addEventListener('click', async e => {
   const b = e.target.closest('button'); if(!b || b.disabled) return;
   if(b.id === 'bGyro'){ if(!gyro){ if(!(await activerGyro())) return; gyro = true; } else gyro = false; ecrire('arc-gyro', gyro); menu(); return; }
   if(b.dataset.arc){ arcId = b.dataset.arc; rec.arc = arcId; ecrire('arc-records', rec); menu(); return; }
-  if(b.dataset.defi) lancer('defi', defiDuJour());
-  else if(b.dataset.concours) lancer('concours', CONCOURS[+b.dataset.concours]);
-  else if(b.dataset.parcours) lancer('parcours', PARCOURS[+b.dataset.parcours]);
-  else if(b.dataset.mobiles) lancer('mobiles', MOBILES);
+  if(b.dataset.dist){ libre.d = +b.dataset.dist; ecrire('arc-libre', libre); menu(); }
+  else if(b.dataset.vent){ libre.vent = +b.dataset.vent; ecrire('arc-libre', libre); menu(); }
 });
 $('bSon').onclick = () => { son = !son; ecrire('arc-son', son); $('bSon').textContent = son ? '🔊' : '🔇'; if(son) audio(); };
 $('bAide').onclick = () => { $('eMenu').hidden = true; $('eAide').hidden = false; };
 $('bAideRetour').onclick = () => { $('eAide').hidden = true; $('eMenu').hidden = false; };
 $('bPause').onclick = pause; $('bReprendre').onclick = reprendre; $('bQuitter').onclick = quitter;
-$('bRecommencer').onclick = () => { $('ePause').hidden = true; if(dernierLancement) lancer(dernierLancement[0], dernierLancement[0] === 'defi' ? defiDuJour() : dernierLancement[1]); };
-$('bRejouer').onclick = () => { $('eFin').hidden = true; if(dernierLancement) lancer(dernierLancement[0], dernierLancement[0] === 'defi' ? defiDuJour() : dernierLancement[1]); };
+$('bRecommencer').onclick = () => { $('ePause').hidden = true; if(dernierLancement) lancer(dernierLancement[0], dernierLancement[0] === 'defi' ? defiDuJour() : dernierLancement[1], dernierLancement[2]); };
+$('bRejouer').onclick = () => { $('eFin').hidden = true; if(dernierLancement) lancer(dernierLancement[0], dernierLancement[0] === 'defi' ? defiDuJour() : dernierLancement[1], dernierLancement[2]); };
+$('bSuivante').onclick = () => { $('eFin').hidden = true; lancerEtape(dernierLancement[2] + 1); };
 $('bMenu').onclick = quitter;
 // le fond du menu : le pas de tir à 30 m
 function dessinerFondMenu(){
