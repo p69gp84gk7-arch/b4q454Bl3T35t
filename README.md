@@ -143,6 +143,20 @@ Chaque joueur peut avoir un **compte** (pseudo + code secret à 4 chiffres). Une
 
 `jeux/commun/menu.js` (`AltMenu`, v262) : un menu d'accueil commun aux jeux qui ont beaucoup de réglages. Un gros bouton « Partie rapide », des cartes (carrière, défi du jour…), une rangée de petits boutons ; une carte lance une partie ou ouvre un **parcours**, une suite d'étapes avec Retour, une barre de progression et un bouton Suivant qui reste en bas de l'écran. Les blocs de réglages restent écrits dans la page du jeu : le menu les range (`.am-reserve`) et sort ceux de l'étape, donc leurs boutons et leurs identifiants ne changent pas. Les textes des cartes sont des fonctions relues par `menu.maj()`. Chaque jeu donne ses couleurs (`style`). L'en-tête du fichier décrit tous les réglages.
 
+Depuis la version 264, neuf jeux l'utilisent. Une carrière est une liste d'étapes ouvertes l'une après l'autre, avec des étoiles (`AltMenu.avance` et `AltMenu.carriere`) ; à la fin d'une étape réussie, un bouton mène à la suivante.
+
+| Jeu | Partie rapide | Carrière | Les autres cartes |
+| --- | --- | --- | --- |
+| Draw Race | la course avec les derniers réglages | le championnat (étape voiture, puis réglages ; repris directement s'il est en cours) | Course, Contre la montre, Défis, À plusieurs, Défi du jour, Élimination, Endurance ; Mes circuits, Garage, Réglages |
+| Dameuse de nuit | une petite piste au hasard | 20 pistes (`dameuse-records`) | Piste au choix, Défi du jour, Mon garage |
+| Freeride | une descente au hasard | La saison : 14 épreuves (`SAISON`), étoiles lues dans `freeride-records` | Défi du jour, Descentes, Snowpark, Slalom, Fuir l'avalanche ; Mon skieur, Commandes |
+| Fusée Rythme | un morceau au hasard | Le voyage : les 14 morceaux par tempo ; ★★ à 93 % de points évités, ★★★ à 98 % (`pct` dans `fusee-records`) | Un morceau du jeu, Ma musique, Ma fusée |
+| Géographie | la partie avec les derniers réglages | Le tour du monde : 12 étapes (`TOUR`, `geo-tour`) ; ★ à 50 %, ★★ à 75 %, ★★★ à 95 % (Placer : 40, 60, 80 %) | Partie au choix, Défis du jour, Mes résultats ; Joueur et sauvegarde |
+| Tour de contrôle | un aérodrome au hasard | 10 prises de service (`CARRIERE`) ; ★ à 8, 18 et 30 appareils posés, d'après `tour-records` | Partie au choix, Mes records |
+| Rock Altitude | un morceau au hasard | La tournée : les 8 morceaux, 5 étoiles chacun | Un morceau au choix, Mes musiques ; Difficulté, Réglage du son |
+| Chef de quai | la journée avec les derniers réglages | La saison : 12 journées (`SAISON`, étoiles dans `telesiege-records`, clé `saison`) | Journée au choix, L'atelier |
+| Flèche d'or | 60 secondes de cibles mobiles | 7 étapes, concours et parcours mêlés (`CARRIERE`) ; ce qui était déjà ouvert avant le reste | Défi du jour, Entraînement (distance et vent au choix, sans record, `arc-libre`), Mon arc |
+
 ## Classement et statistiques
 
 Page `jeux/classement.html`, ouverte par le bouton **🏆 Classement** dans le bandeau du compte sur l'accueil (il faut être connecté).
@@ -229,7 +243,7 @@ Au-dessus du carrousel des circuits, on choisit entre les circuits officiels de 
 
 Les circuits sont gardés dans `drawrace-perso` ; chacun est construit dans chaque catégorie (`construirePerso` ; en Rallye avec le sol choisi). Ils se jouent avec toutes les voitures, dans tous les modes sauf le Championnat et le Défi du jour ; ils ont leurs records, fantômes et étoiles (ils ne vont pas au classement de tous les joueurs). ✏️ Retoucher un circuit le fait repartir de zéro (records, fantômes, étoiles, temps cible : `oublierCircuit`), 🗑 Supprimer aussi.
 
-Sept modes de jeu, au choix en haut du menu (les réglages affichés changent avec le mode, `regles()` donne ceux de la course) :
+Sept modes de jeu, chacun avec sa carte sur l'accueil du jeu et ses propres étapes (`creerMenu`, `choisirMode` ; `regles()` donne les réglages de la course) :
 
 - **Arcade** : une course, de 1 à 4 joueurs sur le même appareil, contre des adversaires. Tout se règle : circuit, nombre de tours, difficulté, météo.
 - **Championnat** : un joueur seul contre 5 pilotes, course après course.
@@ -274,7 +288,7 @@ Le jeu se joue le téléphone à l'horizontale (un message le demande en vertica
 
 ### Rallye
 
-Deuxième catégorie, au choix tout en haut du menu (🏎 Formule ou 🚙 Rallye), avec les mêmes modes (Arcade, Championnat), la même difficulté et la même météo.
+Deuxième catégorie, à l'étape « Quelle voiture ? » (🏎 Formule ou 🚙 Rallye), avec les mêmes modes (Arcade, Championnat), la même difficulté et la même météo.
 
 - **Voitures de rallye** vues de dessus : caisse courte et large, livrée à bandes sur le capot, toit avec son numéro, grand aileron, rampe de quatre phares, bavettes.
 - **12 circuits** fermés façon rallye (`jeux/drawrace/rallye.js`), inspirés des grands rallyes : Le Chili (gravier), La Suède (neige), Les Mille Lacs (gravier très rapide), Le Safari (terre rouge), Le Portugal (terre), La Sardaigne (gravier), Le Pays de Galles (terre et gravier), Le Japon (goudron), La Catalogne (goudron et terre), Monte-Carlo (épingles, goudron et plaques de neige), L'Acropole (gravier, virages lents), La Corse (goudron, virages sans fin).

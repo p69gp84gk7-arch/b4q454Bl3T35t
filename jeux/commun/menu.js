@@ -10,17 +10,23 @@
      rapide: { nom, txt, go, ico },
      cartes: [{ ico, nom, txt, parcours:'course' | go:fonction, si:fonction }],
      bas:    [{ ico, nom, parcours | go }],
-     parcours: { course:{ nom:'Course', etapes:[{ titre, sous, blocs:['#a', '#b'], suivant:'le circuit', entrer }], fin:{ nom, go } } },
+     parcours: { course:{ nom:'Course', etapes:[{ titre, sous, blocs:['#a', '#b'], suivant:'le circuit', entrer, pret:fonction }], fin:{ nom, go } } },
    });
    nom et txt peuvent être des fonctions : elles sont relues à chaque affichage (menu.maj()).
-   menu.accueil(), menu.ouvrir(parcours, étape), menu.maj(), menu.suivant(), menu.ou → { parcours, etape } ou null. */
+   menu.accueil(), menu.ouvrir(parcours, étape), menu.maj(), menu.suivant(), menu.ou → { parcours, etape } ou null.
+
+   Une carrière : des étapes ouvertes l'une après l'autre (il faut une étoile pour ouvrir la suivante).
+   const A = AltMenu.avance([{ n, d, et, max, ico, c, but, deja }]) → { suivante (−1 : tout est au maximum), total, max, faites, ouverte(i) }
+   AltMenu.carriere(element, liste, i => lancer(liste[i])) dessine la liste. */
 window.AltMenu = (() => {
   'use strict';
   const CSS = `
 .am{ --am-r:18px; display:flex; flex-direction:column; gap:12px; color:var(--am-encre); min-height:0; }
 .am[hidden], .am-reserve{ display:none !important; }
-.am button{ font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+:where(.am) button{ font:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
 .am-rapide{ display:flex; align-items:center; gap:15px; width:100%; text-align:left; border:0; border-radius:22px; padding:17px 18px; color:var(--am-sur) !important; background:var(--am-fond2, var(--am-acc)); box-shadow:0 10px 24px color-mix(in srgb, var(--am-acc) 32%, transparent); }
+.am-rapide b, .am-carte b{ font-family:inherit; }
+.am-corps > [data-sec]:only-child > h2:first-child{ display:none; }
 .am-rapide i{ font-style:normal; flex:none; width:52px; height:52px; border-radius:50%; background:rgba(255,255,255,.22); display:grid; place-items:center; font-size:1.6rem; line-height:1; }
 .am-rapide b{ display:block; font-size:1.36rem; font-weight:800; line-height:1.1; letter-spacing:-.01em; } .am-rapide small{ display:block; font-size:.88rem; line-height:1.32; opacity:.94; margin-top:3px; font-weight:500; }
 .am-cartes{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
@@ -36,6 +42,13 @@ window.AltMenu = (() => {
 .am-pied{ position:sticky; bottom:0; padding:8px 0 2px; margin-top:auto; z-index:2; } .am-go{ width:100%; border:0; border-radius:17px; min-height:56px; padding:14px; font-weight:800 !important; font-size:1.1rem !important; color:var(--am-sur) !important; background:var(--am-fond2, var(--am-acc)); box-shadow:0 6px 18px color-mix(in srgb, var(--am-acc) 34%, transparent); }
 .am-go[disabled]{ opacity:.45; }
 @media (min-width:700px), (orientation:landscape) and (min-width:600px){ .am-cartes{ grid-template-columns:repeat(3, 1fr); } }
+.am-etapes{ display:flex; flex-direction:column; gap:8px; }
+.am-etape{ width:100%; display:flex; align-items:center; gap:12px; text-align:left; border:1.5px solid var(--am-bord); background:var(--am-carte); border-radius:15px; padding:10px 12px; min-height:58px; }
+.am-etape > i{ font-style:normal; flex:none; width:40px; height:40px; border-radius:50%; display:grid; place-items:center; font-size:1.2rem; font-weight:800; line-height:1; background:color-mix(in srgb, var(--c, var(--am-acc)) 20%, transparent); }
+.am-etape b{ display:block; font-size:1.02rem; font-weight:800; line-height:1.15; } .am-etape small{ display:block; font-size:.79rem; line-height:1.3; color:var(--am-doux); margin-top:2px; font-weight:500; }
+.am-etape .am-et{ margin-left:auto; flex:none; text-align:right; font-size:.98rem; letter-spacing:.04em; white-space:nowrap; color:var(--am-acc); } .am-etape .am-et small{ letter-spacing:0; }
+.am-etape.ici{ border-color:var(--am-acc); box-shadow:0 0 0 1px var(--am-acc) inset; } .am-etape[disabled]{ opacity:.5; cursor:default; }
+@media (orientation:landscape) and (max-height:480px){ .am-go{ min-height:46px; padding:9px; } .am-rapide{ padding:12px 16px; } .am-rapide i{ width:44px; height:44px; } .am-titre{ font-size:1.4rem !important; } }
 @media (prefers-reduced-motion:no-preference){ .am-vue, .am-home{ animation:am-entre .22s ease-out; } @keyframes am-entre{ from{ opacity:0; transform:translateY(8px); } } }`;
   let pose = false;
   const val = v => typeof v === 'function' ? v() : v == null ? '' : v;
@@ -72,13 +85,28 @@ window.AltMenu = (() => {
       vue.querySelector('.am-ret').onclick = retour; const go = vue.querySelector('.am-go');
       if(fin){ const f = e.fin || p.fin; if(f){ go.innerHTML = val(f.nom); go.onclick = () => f.go(); } else go.parentElement.hidden = true; }
       else { go.innerHTML = `Suivant${e.suivant ? ' : ' + e.suivant : ''} ›`; go.onclick = () => ouvrir(id, n + 1); }
+      if(e.pret) go.disabled = !e.pret();
       if(e.entrer) e.entrer(); defil(); if(o.change) o.change(ou);
     }
     function retour(){ if(!ou) return; if(ou.etape > 0) ouvrir(ou.parcours, ou.etape - 1); else accueil(); }
-    function maj(){ if(!ou) dessinerAccueil(); else { const p = o.parcours[ou.parcours], E = p.etapes.filter(e => !e.si || e.si()), e = E[ou.etape]; if(!e) return; vue.querySelector('.am-sous').innerHTML = val(e.sous); vue.querySelector('.am-sous').hidden = !val(e.sous); const f = e.fin || p.fin; if(ou.etape === E.length - 1 && f) vue.querySelector('.am-go').innerHTML = val(f.nom); } }
+    function maj(){ if(!ou) dessinerAccueil(); else { const p = o.parcours[ou.parcours], E = p.etapes.filter(e => !e.si || e.si()), e = E[ou.etape]; if(!e) return; vue.querySelector('.am-ou').innerHTML = `${val(p.nom)}${E.length > 1 ? ` · étape ${ou.etape + 1} sur ${E.length}` : ''}`; vue.querySelector('.am-titre').innerHTML = val(e.titre); vue.querySelector('.am-sous').innerHTML = val(e.sous); vue.querySelector('.am-sous').hidden = !val(e.sous); const f = e.fin || p.fin; if(ou.etape === E.length - 1 && f) vue.querySelector('.am-go').innerHTML = val(f.nom); if(e.pret) vue.querySelector('.am-go').disabled = !e.pret(); } }
     addEventListener('keydown', e => { if(e.code === 'Escape' && ou && B.offsetParent !== null){ e.stopPropagation(); retour(); } });
     accueil();
     return { accueil, ouvrir, maj, retour, suivant:() => ou && ouvrir(ou.parcours, ou.etape + 1), get ou(){ return ou; } };
   }
-  return { creer };
+  // Où en est une carrière : la prochaine étape à jouer (la première sans étoile, sinon la première à améliorer)
+  function avance(L){
+    const ouverte = i => i === 0 || L[i].et > 0 || L[i - 1].et > 0 || !!L[i].deja;   // deja : ouverte par l'ancien menu
+    let s = L.findIndex((x, i) => ouverte(i) && !x.et); if(s < 0) s = L.findIndex(x => x.et < (x.max || 3));
+    return { suivante:s, ouverte, total:L.reduce((a, x) => a + (x.et || 0), 0), max:L.reduce((a, x) => a + (x.max || 3), 0), faites:L.filter(x => x.et > 0).length };
+  }
+  function carriere(box, L, go){
+    const A = avance(L), esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+    box.classList.add('am-etapes');
+    box.innerHTML = L.map((x, i) => { const o = A.ouverte(i), m = x.max || 3;
+      return `<button type="button" class="am-etape${i === A.suivante ? ' ici' : ''}" data-am="${i}"${o ? '' : ' disabled'} style="${x.c ? `--c:${x.c}` : ''}"><i>${o ? x.ico || i + 1 : '🔒'}</i><span><b>${i + 1}. ${esc(x.n)}</b><small>${o ? esc(x.d) : 'Une étoile à l\'étape ' + i + ' pour ouvrir'}</small></span><span class="am-et">${x.et ? '★'.repeat(x.et) + '☆'.repeat(m - x.et) : o ? '<small>à faire</small>' : ''}${x.et && x.but ? `<small>${esc(x.but)}</small>` : ''}</span></button>`; }).join('');
+    box.onclick = e => { const b = e.target.closest('[data-am]'); if(b && !b.disabled) go(+b.dataset.am); };
+    return A;
+  }
+  return { creer, avance, carriere };
 })();
