@@ -1,4 +1,5 @@
-/* Escale : la scène 3D (Three.js), en style « dessin animé » (ombrage en tons, contours foncés), comme les autres jeux 3D.
+/* Escale : la scène 3D (Three.js), façon maquette (v265) : formes aux arêtes rondes, couleurs tendres, ombres douces, sans contours noirs,
+   vue de loin avec un objectif long (peu de perspective). Les gens viennent de commun/gens.js, le mobilier du terminal de escale/meubles.js.
    Repère (en mètres) : x le long de la piste, z vers la ville, y vers le haut. Le plan vient de ESCALE_MONDE.plan ;
    à chaque image, la scène place les avions et les véhicules d'après l'état de la simulation (A.vols, A.unites) et l'heure (A.t). */
 window.ESCALE_3D = (() => {
@@ -7,22 +8,45 @@ window.ESCALE_3D = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, u) => a + (b - a) * u;
   const alea = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  let T3 = null, R = null, scene = null, cam = null, ok = false, DEGRADE = null, CONTOUR = null, MAT = null, MATB = null, L = 1, H = 1;
+  let T3 = null, R = null, scene = null, cam = null, ok = false, MAT = null, MATB = null, GENS = null, L = 1, H = 1;
   let monde = null, cleMonde = '', ciel = null, soleil = null, hemi = null, vitres = null, lampes = null, neige = null, toit = null;
   let plafonniers = null, lampesTerm = [];                           // l'éclairage de l'aérogare, la nuit
-  let interieur = null, cleInt = '', foule = null, tetes = null, jambes = null, cheveux = null, sacs = null, tSim = null, coupe = false;
+  let interieur = null, cleInt = '', foule = null, sieges = [], personnel = [], tSim = null, coupe = false;
   const agents = [], files = { check:[], secu:[], pass:[] };
   let cuveG = null, cleCuve = '', jaugeCuve = null, citernes = [];
   const avions = new Map(), vehicules = new Map(), modeles = new Map(), passerelles = [];
   const vue = { x:0, z:-95, dist:380, cap:Math.PI + .45, incl:.9, suivi:null };
 
-  const toon = o => new T3.MeshToonMaterial(Object.assign({ gradientMap:DEGRADE }, o));
+  // une matière douce, avec un fin liseré de lumière sur les bords
+  const toon = o => GENS.doux(new T3.MeshLambertMaterial(o), .12);
+  // les couleurs du catalogue, un peu adoucies (moins criardes, plus claires)
+  const HSL = {};
+  function tendre(c, o){ o.set(c); o.getHSL(HSL); if(HSL.s > .04) o.setHSL(HSL.h, Math.min(.82, HSL.s * .8), HSL.l < .5 ? HSL.l * .86 + .1 : HSL.l * .92 + .07); else if(HSL.l < .5) o.lerp(BLEUTE, .22); return o; }
+  let BLEUTE = null;
+  // une boîte aux arêtes cassées : 6 faces, 12 arêtes, 8 coins (44 triangles), avec des normales qui font rond
+  function boite(w, h, d, b){
+    const x = w / 2, y = h / 2, z = d / 2, S = [], pos = [], nor = [], idx = [];
+    if(b <= 0){ return new T3.BoxGeometry(w, h, d); }
+    const v = (sx, sy, sz, axe) => { const k = pos.length / 3; pos.push(sx * (axe === 0 ? x : x - b), sy * (axe === 1 ? y : y - b), sz * (axe === 2 ? z : z - b)); const n = [sx * (axe === 0 ? 1 : .22), sy * (axe === 1 ? 1 : .22), sz * (axe === 2 ? 1 : .22)], l = Math.hypot(...n); nor.push(n[0] / l, n[1] / l, n[2] / l); S.push([sx, sy, sz, axe]); return k; };
+    const V = {}; for(const sx of [-1, 1]) for(const sy of [-1, 1]) for(const sz of [-1, 1]) for(let a = 0; a < 3; a++) V[[sx, sy, sz, a]] = v(sx, sy, sz, a);
+    const tri = (a, b2, c) => { const p = k => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], A = p(a), B = p(b2), C = p(c), u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], w2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], n = [u[1] * w2[2] - u[2] * w2[1], u[2] * w2[0] - u[0] * w2[2], u[0] * w2[1] - u[1] * w2[0]], m = [A[0] + B[0] + C[0], A[1] + B[1] + C[1], A[2] + B[2] + C[2]]; if(n[0] * m[0] + n[1] * m[1] + n[2] * m[2] >= 0) idx.push(a, b2, c); else idx.push(a, c, b2); };
+    const quad = (a, b2, c, e) => { tri(a, b2, c); tri(a, c, e); };
+    for(const s1 of [-1, 1]){ quad(V[[s1, -1, -1, 0]], V[[s1, 1, -1, 0]], V[[s1, 1, 1, 0]], V[[s1, -1, 1, 0]]); quad(V[[-1, s1, -1, 1]], V[[1, s1, -1, 1]], V[[1, s1, 1, 1]], V[[-1, s1, 1, 1]]); quad(V[[-1, -1, s1, 2]], V[[1, -1, s1, 2]], V[[1, 1, s1, 2]], V[[-1, 1, s1, 2]]); }
+    for(const a of [-1, 1]) for(const c of [-1, 1]){ quad(V[[a, c, -1, 0]], V[[a, c, 1, 0]], V[[a, c, 1, 1]], V[[a, c, -1, 1]]); quad(V[[a, -1, c, 0]], V[[a, 1, c, 0]], V[[a, 1, c, 2]], V[[a, -1, c, 2]]); quad(V[[-1, a, c, 1]], V[[1, a, c, 1]], V[[1, a, c, 2]], V[[-1, a, c, 2]]); }
+    for(const a of [-1, 1]) for(const b2 of [-1, 1]) for(const c of [-1, 1]) tri(V[[a, b2, c, 0]], V[[a, b2, c, 1]], V[[a, b2, c, 2]]);
+    const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T3.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+  }
+  // f : boite [l, h, p, arrondi], cyl [r haut, r bas, h, côtés], cone [r, h, côtés], boule [r, côtés], tore [R, r, arc]
   function geom(f, d, e = 0){
     switch(f){
-      case 'boite': return new T3.BoxGeometry(d[0] + 2 * e, d[1] + 2 * e, d[2] + 2 * e);
-      case 'cyl': return new T3.CylinderGeometry(d[0] + e, d[1] + e, d[2] + 2 * e, d[3] || 12);
+      case 'boite': { const m = Math.min(d[0], d[1], d[2]); return boite(d[0] + 2 * e, d[1] + 2 * e, d[2] + 2 * e, d[3] ?? (m < .13 ? 0 : Math.min(.24, m * .2))); }
+      case 'cyl': return new T3.CylinderGeometry(d[0] + e, d[1] + e, d[2] + 2 * e, d[3] ? Math.max(d[3], d[0] > .5 ? 18 : 8) : 16);
       case 'cone': return new T3.ConeGeometry(d[0] + e, d[1] + 2 * e, d[2] || 10);
-      case 'boule': return new T3.IcosahedronGeometry(d[0] + e, d[1] ?? 1);
+      case 'boule': { const n = d[1] >= 5 ? d[1] : d[0] > 3 ? 14 : 12; return new T3.SphereGeometry(d[0] + e, n, d[1] >= 5 ? Math.ceil(n * .7) : d[0] > 3 ? 9 : 8); }
+      // un toit à deux pentes [largeur, hauteur, profondeur] ; une voûte de hangar [demi-largeur, longueur, hauteur]
+      case 'toit': { const [w, h, l] = d, x = w / 2, z = l / 2, P = [[-x, 0, -z], [x, 0, -z], [x, 0, z], [-x, 0, z], [-x, h, 0], [x, h, 0]], F = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [0, 3, 4], [2, 1, 5], [0, 1, 2], [0, 2, 3]], g = new T3.BufferGeometry(); g.setAttribute('position', new T3.Float32BufferAttribute(F.flat().flatMap(i => P[i]), 3)); g.computeVertexNormals(); return g; }
+      case 'voute': { const g = new T3.CylinderGeometry(d[0], d[0], d[1], 22, 1, false, -Math.PI / 2, Math.PI); g.rotateX(-Math.PI / 2); g.rotateZ(0); g.scale(1, d[2] / d[0], 1); return g; }
+      case 'tore': return new T3.TorusGeometry(d[0], d[1], 7, 18, d[2] || Math.PI * 2);
     }
   }
   // gonfler une géométrie le long de ses normales (pour le contour des formes faites à la main)
@@ -40,7 +64,7 @@ window.ESCALE_3D = (() => {
       const q = new T3.Quaternion().setFromEuler(new T3.Euler(...(p.r || [0, 0, 0]), 'YXZ'));
       const mat = new T3.Matrix4().compose(new T3.Vector3(...(p.p || [0, 0, 0])), q, new T3.Vector3(...(p.s || [1, 1, 1])));
       g.applyMatrix4(mat);
-      const a = g.attributes.position.array, n = g.attributes.normal.array, cs = g.attributes.color && !e ? g.attributes.color.array : null; c.set(p.c ?? 0xffffff);
+      const a = g.attributes.position.array, n = g.attributes.normal.array, cs = g.attributes.color && !e ? g.attributes.color.array : null; if(p.vif) c.set(p.c); else tendre(p.c ?? 0xffffff, c);
       // une pièce en miroir (échelle négative) : on remet les triangles dans le bon sens
       const miroir = mat.determinant() < 0, ordre = miroir ? [0, 2, 1] : [0, 1, 2];
       for(let t = 0; t < a.length; t += 9) for(const k of ordre){ const i = t + k * 3; pos.push(a[i], a[i + 1], a[i + 2]); nor.push(n[i], n[i + 1], n[i + 2]); if(cs) col.push(cs[i], cs[i + 1], cs[i + 2]); else col.push(c.r, c.g, c.b); }
@@ -50,12 +74,9 @@ window.ESCALE_3D = (() => {
     out.setAttribute('position', new T3.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new T3.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new T3.Float32BufferAttribute(col, 3));
     return out;
   }
-  function objet(pieces, e = .08, contour = true){
-    const gr = new T3.Group(); gr.add(new T3.Mesh(fusion(pieces), MAT));
-    if(contour) gr.add(new T3.Mesh(fusion(pieces, e), CONTOUR));
-    return gr;
-  }
-  function plat(w, d, couleur, y = 0){ const m = new T3.Mesh(new T3.PlaneGeometry(w, d), toon({ color:couleur })); m.rotation.x = -Math.PI / 2; m.position.y = y; return m; }
+  const maille = (g, m) => { const o = new T3.Mesh(g, m || MAT); o.castShadow = o.receiveShadow = true; return o; };
+  function objet(pieces){ const gr = new T3.Group(); gr.add(maille(fusion(pieces))); return gr; }
+  function plat(w, d, couleur, y = 0){ const m = new T3.Mesh(new T3.PlaneGeometry(w, d), toon({ color:couleur })); m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true; return m; }
 
   function init(canvas){
     if(ok) return true;
@@ -63,21 +84,25 @@ window.ESCALE_3D = (() => {
       T3 = window.THREE; if(!T3) return false;
       R = new T3.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
       R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
-      const d = new Uint8Array([105, 105, 105, 255, 180, 180, 180, 255, 255, 255, 255, 255]);
-      DEGRADE = new T3.DataTexture(d, 3, 1, T3.RGBAFormat); DEGRADE.minFilter = DEGRADE.magFilter = T3.NearestFilter; DEGRADE.needsUpdate = true;
-      CONTOUR = new T3.MeshBasicMaterial({ color:0x1B2333, side:T3.BackSide });
+      R.shadowMap.enabled = true; R.shadowMap.type = T3.PCFSoftShadowMap;
+      BLEUTE = new T3.Color(0x5B6B86); GENS = window.AltGens(T3);
       MAT = toon({ vertexColors:true });
       MATB = new T3.MeshBasicMaterial({ vertexColors:true });
-      cam = new T3.PerspectiveCamera(42, 1, 2, 9000);
+      cam = new T3.PerspectiveCamera(20, 1, 20, 16000);
       scene = new T3.Scene();
-      ciel = new T3.Color(0x8FCBF3); scene.background = ciel; scene.fog = new T3.Fog(0xCFE6F7, 1400, 5200);
-      hemi = new T3.HemisphereLight(0xF2F8FF, 0x6B7F5A, .75); scene.add(hemi);
-      soleil = new T3.DirectionalLight(0xFFF4DE, .7); soleil.position.set(-.5, 1, .35); scene.add(soleil);
+      ciel = new T3.Color(0x8FCBF3); scene.background = ciel; scene.fog = new T3.Fog(0xCFE6F7, 2600, 9500);
+      hemi = new T3.HemisphereLight(0xF4F9FF, 0xB3A994, .75); scene.add(hemi);
+      soleil = new T3.DirectionalLight(0xFFF1D6, .7); soleil.position.set(-.5, 1, .35); soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048); soleil.shadow.bias = -.0006; soleil.shadow.normalBias = .12; soleil.shadow.radius = 3; scene.add(soleil, soleil.target);
       ok = true;
     }catch(e){ console.error(e); ok = false; }
+    if(ok) DEH = window.ESCALE_DEHORS(T3, { fusion, maille, MAT });
+    if(ok) MEUB = window.ESCALE_MEUBLES(M, { e:ECH_P, FILE_PAS_X, FILE_PAS_Z, FILE_RANGEES, baseFile });
     return ok;
   }
-  function taille(w, h){ if(!ok) return; L = w; H = h; R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 50 : 38; cam.updateProjectionMatrix(); }
+  let MEUB = null, DEH = null, VERRE = null, pays = null, voituresR = null, halos = null;
+  // l'objectif est long (peu de perspective) : la caméra recule d'autant (OPT), pour montrer la même largeur qu'avant à la même « distance »
+  let OPT = 2;
+  function taille(w, h){ if(!ok) return; L = w; H = h; R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 26 : 19; OPT = Math.tan((w < h ? 50 : 38) * Math.PI / 360) / Math.tan(cam.fov * Math.PI / 360); cam.updateProjectionMatrix(); }
 
   /* ---------- Les textures dessinées ---------- */
   function texte(txt, w, h, fond, coul, taillePx){
@@ -86,89 +111,60 @@ window.ESCALE_3D = (() => {
     x.fillStyle = coul; x.font = `800 ${taillePx}px "Bricolage Grotesque", system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, h / 2 + 2);
     const t = new T3.CanvasTexture(c); t.anisotropy = 4; return t;
   }
-  function texturePiste(longueur){
-    const c = document.createElement('canvas'); c.width = 2048; c.height = 128; const x = c.getContext('2d'), sx = 2048 / longueur;
-    x.fillStyle = '#3A3F47'; x.fillRect(0, 0, 2048, 128);
-    // un peu de texture : des traces de pneus près des seuils
-    for(let i = 0; i < 260; i++){ x.fillStyle = `rgba(20,22,26,${Math.random() * .25})`; const px = (Math.random() < .5 ? hasardEntre(80, 380) : hasardEntre(longueur - 380, longueur - 80)) * sx; x.fillRect(px, 40 + Math.random() * 48, 6 + Math.random() * 30, 2 + Math.random() * 4); }
-    x.fillStyle = '#F4F4F0';
-    // les seuils (touches de piano), les numéros, l'axe en tirets, les bords, les zones de toucher
-    for(const bout of [0, 1]){
-      const x0 = bout ? 2048 - 8 * sx - 30 * sx : 8 * sx;
-      for(let k = 0; k < 8; k++) x.fillRect(x0, 10 + k * 14.5, 30 * sx, 8);
-      x.save(); x.translate(bout ? 2048 - 70 * sx : 70 * sx, 64); x.rotate(bout ? -Math.PI / 2 : Math.PI / 2); x.font = '900 46px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(bout ? '27' : '09', 0, 0); x.restore();
-      for(const d of [150, 190]){ const px = bout ? 2048 - d * sx : d * sx; x.fillRect(px, 26, 18 * sx, 12); x.fillRect(px, 90, 18 * sx, 12); }
-    }
-    for(let px = 110 * sx; px < 2048 - 110 * sx; px += 36 * sx) x.fillRect(px, 62, 20 * sx, 4);
-    x.fillRect(0, 3, 2048, 3); x.fillRect(0, 122, 2048, 3);
-    const t = new T3.CanvasTexture(c); t.anisotropy = 8; return t;
-  }
-  const hasardEntre = (a, b) => a + Math.random() * (b - a);
-
   /* ---------- Construire l'aéroport ---------- */
   function construire(A){
     const P = M.plan(A), D = M.AEROPORTS[A.id], cle = A.id + ':' + A.portes.map(g => g.taille + (g.passerelle ? 'p' : '')).join(',')
       + '|' + (P.hangars || []).map(x => x.k + ((A.hangars || {})[x.k] ? '1' : '0')).join(',') + '|p' + M.nbPistes(A) + 'e' + (A.pisteExt || 0) + '|t' + A.terminal.l + 'x' + A.terminal.h + '|i' + (A.immo || []).map(b => b.type + b.parcelle).join(',');
     if(cle === cleMonde) return; cleMonde = cle;
-    if(monde){ scene.remove(monde); monde.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }
+    if(monde){ scene.remove(monde); if(pays) monde.remove(pays.groupe); monde.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }
     for(const [, a] of avions){ scene.remove(a.obj); scene.remove(a.ombre); } avions.clear();
     for(const [, v] of vehicules) scene.remove(v.obj); vehicules.clear();
     passerelles.length = 0;
     monde = new T3.Group(); scene.add(monde);
-    const rnd = alea(A.id.length * 977 + 13);
-    const decor = D.decor, couleurSol = decor === 'montagne' ? 0x8DB574 : decor === 'mer' ? 0x9CC37A : 0x86AE6C;
-    // le sol
-    const sol = plat(9000, 9000, couleurSol, -.2); monde.add(sol);
-    // l'aire de l'aéroport (herbe plus claire, tondue)
-    const aire = plat(P.piste.x1 - P.piste.x0 + 500, 700 + (M.nbPistes(A) - 1) * M.ECART_PISTES, decor === 'montagne' ? 0x9CC484 : 0xA7CB86, -.1);
-    aire.position.set(0, -.1, -130 - (M.nbPistes(A) - 1) * M.ECART_PISTES / 2); monde.add(aire);
-    // la piste
-    for(let k = 0; k < M.nbPistes(A); k++){
-      const pi = P.pistes[k];
-      const piste = new T3.Mesh(new T3.PlaneGeometry(pi.x1 - pi.x0, pi.largeur), new T3.MeshToonMaterial({ map:texturePiste(pi.x1 - pi.x0), gradientMap:DEGRADE }));
-      piste.rotation.x = -Math.PI / 2; piste.position.set(0, .05, pi.z); monde.add(piste);
-    }
-    // les voies de circulation (asphalte) et leurs lignes jaunes
-    const asphalte = [], jaune = [];
-    const voie = (x1, z1, x2, z2, l = 23) => { const dx = x2 - x1, dz = z2 - z1, lg = Math.hypot(dx, dz), a = Math.atan2(dx, dz); asphalte.push({ f:'boite', d:[l, .1, lg + l], p:[(x1 + x2) / 2, .02, (z1 + z2) / 2], r:[0, a, 0], c:0x50555E }); jaune.push({ f:'boite', d:[.5, .02, lg], p:[(x1 + x2) / 2, .1, (z1 + z2) / 2], r:[0, a, 0], c:0xF2C230 }); };
-    voie(P.piste.x0 + 20, M.TAXI_Z, P.piste.x1 - 20, M.TAXI_Z);
-    for(const b of P.bretelles) voie(b, P.pistes[M.nbPistes(A) - 1].z + 10, b, M.TAXI_Z);
-    voie(P.piste.x0 + 20, P.pistes[M.nbPistes(A) - 1].z + 10, P.piste.x0 + 20, M.TAXI_Z);
-    for(const l of P.liens) voie(l, M.TAXI_Z, l, M.VOIE_P);
-    // l'aire de stationnement (béton clair), la voie des postes, la route de service
-    // le béton va jusqu'au dernier hangar : sans cela, ils seraient posés sur l'herbe
-    const ax0 = P.liens[0] - 30, ax1 = Math.max(P.depot.x + 70, ...(P.hangars || []).map(g => g.x + 32));
-    asphalte.push({ f:'boite', d:[ax1 - ax0, .08, M.FACADE_Z - M.VOIE_P + 22], p:[(ax0 + ax1) / 2, .01, (M.FACADE_Z + M.VOIE_P - 22) / 2], c:0x9DA2A8 });
-    jaune.push({ f:'boite', d:[P.liens[1] - P.liens[0], .02, .5], p:[(P.liens[0] + P.liens[1]) / 2, .11, M.VOIE_P], c:0xF2C230 });
-    jaune.push({ f:'boite', d:[P.depot.x - P.liens[0], .02, .35], p:[(P.liens[0] + P.depot.x) / 2, .11, M.SERVICE_Z - 4], c:0xFFFFFF });
-    jaune.push({ f:'boite', d:[P.depot.x - P.liens[0], .02, .35], p:[(P.liens[0] + P.depot.x) / 2, .11, M.SERVICE_Z + 4], c:0xFFFFFF });
-    // les postes : la ligne d'entrée, les limites, le numéro
+    const rnd = alea(A.id.length * 977 + 13), decor = D.decor, nP = M.nbPistes(A), zLoin = P.pistes[P.pistes.length - 1].z, T = P.terminal, tl = T.x1 - T.x0, tz = T.z1 - T.z0, cx = (T.x0 + T.x1) / 2, cz = (T.z0 + T.z1) / 2;
+    // le paysage (le relief est gardé tant que l'aéroport ne change pas de taille)
+    const clePays = [A.id, ...DEH.cadre(P, zLoin)].join('|'); if(!pays || pays.cle !== clePays){ if(pays) pays.groupe.traverse(o => { if(o.geometry) o.geometry.dispose(); }); const t0 = performance.now(); pays = DEH.paysage(decor, P, zLoin, alea(A.id.length * 977 + 5)); pays.cle = clePays; pays.ms = Math.round(performance.now() - t0); } monde.add(pays.groupe);
+    // la pelouse tondue de l'aéroport, les pistes, les voies
+    monde.add(DEH.pelouse(P.piste.x1 - P.piste.x0 + 170, -zLoin + 60, .0, (P.piste.x0 + P.piste.x1) / 2, (zLoin - 40 - 100) / 2 + 20, decor === 'mer' ? '#BAD193' : '#AFD190'));
+    for(let k = 0; k < nP; k++){ const pi = P.pistes[k], b = DEH.goudron(pi.x1 - pi.x0 + 26, pi.largeur + 16, .035, 0, pi.z), m = DEH.piste(pi.x1 - pi.x0, pi.largeur); m.position.z = pi.z; monde.add(b, m); }
+    const asphalte = [], peints = [], choses = [];
+    const ligne = (x1, z1, x2, z2, c = 0xEBC15A, l = .5, y = .13) => { const dx = x2 - x1, dz = z2 - z1, lg = Math.hypot(dx, dz); if(lg > .1) peints.push({ f:'boite', d:[l, .02, lg, 0], p:[(x1 + x2) / 2, y, (z1 + z2) / 2], r:[0, Math.atan2(dx, dz), 0], c }); };
+    const voie = (x1, z1, x2, z2, l = 23) => { const dx = x2 - x1, dz = z2 - z1, lg = Math.hypot(dx, dz), a = Math.atan2(dx, dz), nx = Math.cos(a) * (l / 2 - 1), nz = -Math.sin(a) * (l / 2 - 1);
+      asphalte.push({ f:'boite', d:[l + 5, .06, lg + l + 5, 0], p:[(x1 + x2) / 2, .02, (z1 + z2) / 2], r:[0, a, 0], c:0xB9BFC4 }, { f:'boite', d:[l, .08, lg + l, 0], p:[(x1 + x2) / 2, .03, (z1 + z2) / 2], r:[0, a, 0], c:0x9299A3 }); ligne(x1, z1, x2, z2); void nx; void nz; };
+    voie(P.piste.x0 + 20, M.TAXI_Z, P.piste.x1 - 20, M.TAXI_Z); for(const b of P.bretelles) voie(b, P.pistes[nP - 1].z + 26, b, M.TAXI_Z); voie(P.piste.x0 + 20, P.pistes[nP - 1].z + 26, P.piste.x0 + 20, M.TAXI_Z); for(const l of P.liens) voie(l, M.TAXI_Z, l, M.VOIE_P);
+    // le point d'arrêt avant la piste : deux lignes jaunes en travers
+    for(const b of P.bretelles) for(const d of [0, 1.6]) ligne(b - 11, M.PISTE_Z + 34 + d, b + 11, M.PISTE_Z + 34 + d, 0xEBC15A, .55, .15);
+    // l'aire de stationnement : de grandes dalles de béton (jusqu'au dernier hangar)
+    const ax0 = P.liens[0] - 30, ax1 = Math.max(P.depot.x + 70, ...(P.hangars || []).map(g => g.x + 32)), azl = M.FACADE_Z - M.VOIE_P + 22; monde.add(DEH.beton(ax1 - ax0, azl, .1, (ax0 + ax1) / 2, (M.FACADE_Z + M.VOIE_P - 22) / 2));
+    ligne(P.liens[0], M.VOIE_P, P.liens[1], M.VOIE_P); for(const d of [-4, 4]) ligne(P.liens[0], M.SERVICE_Z + d, P.depot.x, M.SERVICE_Z + d, 0xFFFFFF, .3); for(let x = P.liens[0] + 4; x < P.depot.x; x += 9) ligne(x, M.SERVICE_Z, x + 4, M.SERVICE_Z, 0xFFFFFF, .22);
+    // les postes : la ligne d'entrée, une zone d'arrêt hachurée, les limites en pointillés rouges, le numéro, des cônes et des chariots
     P.postes.forEach((p, i) => {
-      jaune.push({ f:'boite', d:[.5, .02, p.nezZ - M.VOIE_P], p:[p.cx, .11, (p.nezZ + M.VOIE_P) / 2], c:0xF2C230 });
-      jaune.push({ f:'boite', d:[.35, .02, 90], p:[p.cx - p.w / 2, .11, M.FACADE_Z - 45], c:0xE04A3A });
-      const n = new T3.Mesh(new T3.PlaneGeometry(14, 7), new T3.MeshBasicMaterial({ map:texte(A.portes[i].nom, 128, 64, '#F2C230', '#1B2333', 40) }));
-      n.rotation.x = -Math.PI / 2; n.rotation.z = Math.PI; n.position.set(p.cx, .14, M.VOIE_P + 14); monde.add(n);
+      ligne(p.cx, p.nezZ, p.cx, M.VOIE_P); ligne(p.cx - 4, p.nezZ, p.cx + 4, p.nezZ); ligne(p.cx - 2.4, p.nezZ - 5, p.cx + 2.4, p.nezZ - 5, 0xEBC15A, .3);
+      for(let k = 0; k < 9; k++){ ligne(p.cx - p.w / 2, M.FACADE_Z - 4 - k * 9.6, p.cx - p.w / 2, M.FACADE_Z - 9.6 - k * 9.6, 0xE0675A, .4); if(i === P.postes.length - 1) ligne(p.cx + p.w / 2, M.FACADE_Z - 4 - k * 9.6, p.cx + p.w / 2, M.FACADE_Z - 9.6 - k * 9.6, 0xE0675A, .4); }
+      for(let k = 0; k < 6; k++) ligne(p.cx - p.w / 2 + 3 + k * 2.2, M.FACADE_Z - 9, p.cx - p.w / 2 + 6.4 + k * 2.2, M.FACADE_Z - 14, 0xE0675A, .35);
+      const n = new T3.Mesh(new T3.PlaneGeometry(13, 6.5), new T3.MeshBasicMaterial({ map:texteCache(A.portes[i].nom, '#F1C968', '#3A4256', 256), transparent:true })); n.rotation.x = -Math.PI / 2; n.rotation.z = Math.PI; n.position.set(p.cx, .16, M.VOIE_P + 14); monde.add(n);
+      for(const [dx, dz] of [[-p.w / 2 + 2.5, -30], [-p.w / 2 + 2.5, -44], [p.w / 2 - 3, -36]]) choses.push({ f:'cone', d:[.62, 1.5, 10], p:[p.cx + dx, .9, M.FACADE_Z + dz], c:0xF28F3F }, { f:'boite', d:[1.3, .14, 1.3], p:[p.cx + dx, .17, M.FACADE_Z + dz], c:0xF28F3F }, { f:'cyl', d:[.36, .44, .3, 10], p:[p.cx + dx, .95, M.FACADE_Z + dz], c:0xFFFFFF });
+      const bx = p.cx - p.w / 2 + 5.5; for(let k = 0; k < 2; k++) choses.push({ f:'boite', d:[2.6, .3, 4], p:[bx, .7, M.FACADE_Z - 19 - k * 5], c:0x9AA6B4 }, { f:'boite', d:[2.4, 1.5, 3.4, .25], p:[bx, 1.6, M.FACADE_Z - 19 - k * 5], c:k ? 0x5F90C9 : 0xDCE2E8 }, ...[-1, 1].flatMap(s => [-1.3, 1.3].map(z => ({ f:'cyl', d:[.34, .34, .3, 9], p:[bx + s * 1.1, .4, M.FACADE_Z - 19 - k * 5 + z], r:[0, 0, Math.PI / 2], c:0x3A4150 }))));
     });
-    jaune.push({ f:'boite', d:[.35, .02, 90], p:[P.postes[P.postes.length - 1].cx + P.postes[P.postes.length - 1].w / 2, .11, M.FACADE_Z - 45], c:0xE04A3A });
-    monde.add(new T3.Mesh(fusion(asphalte), MAT), new T3.Mesh(fusion(jaune), MATB));
-    // l'aérogare : un long bâtiment, une façade vitrée côté pistes, le toit et ses machines
-    const T = P.terminal, tl = T.x1 - T.x0, tz = T.z1 - T.z0, cx = (T.x0 + T.x1) / 2, cz = (T.z0 + T.z1) / 2;
-    // le bâtiment : le sol, les pignons et les piliers restent ; le toit (et ses machines) s'enlève quand on zoome, pour voir dedans
-    const bat = [
-      { f:'boite', d:[tl, .5, tz], p:[cx, .25, cz], c:0xDCE1E7 },
-      { f:'boite', d:[1.2, 15, tz], p:[T.x0 + .6, 7.5, cz], c:0xE6E8EC }, { f:'boite', d:[1.2, 15, tz], p:[T.x1 - .6, 7.5, cz], c:0xE6E8EC },
-      { f:'boite', d:[tl, 2, 10], p:[cx, 4.5, T.z1 + 5], c:0xBFC5CC },                   // l'auvent côté ville
-    ];
-    for(let k = 1; k < Math.floor(tl / 30); k++) bat.push({ f:'boite', d:[1, 11.5, 1], p:[T.x0 + k * tl / Math.floor(tl / 30), 6, T.z0 + .6], c:0xC9CED6 }, { f:'boite', d:[1, 11.5, 1], p:[T.x0 + k * tl / Math.floor(tl / 30), 6, T.z1 - .6], c:0xC9CED6 });
-    monde.add(objet(bat, .2));
-    const toitP = [
-      { f:'boite', d:[tl, 3.6, tz], p:[cx, 13.4, cz], c:0xE6E8EC },
-      { f:'boite', d:[tl + 4, 1.6, tz + 4], p:[cx, 15.6, cz], c:0x9AA2AE },
-      { f:'boite', d:[tl * .6, 5, tz * .5], p:[cx - tl * .1, 18, cz + 4], c:0xD5D9DF },
-      { f:'boite', d:[tl * .6 + 1.4, .9, tz * .5 + 1.4], p:[cx - tl * .1, 20.8, cz + 4], c:0x8C949F },
-    ];
-    for(let k = 0; k < Math.floor(tl / 40); k++) toitP.push({ f:'boite', d:[6, 2.4, 5], p:[T.x0 + 20 + k * 40 + rnd() * 10, 17.6, cz + (rnd() - .5) * 20], c:0xB4BBC4 });
-    toit = objet(toitP, .25); monde.add(toit);
+    // de grands mâts d'éclairage au bord de l'aire
+    for(let x = ax0 + 16; x < ax1 - 40; x += 78) choses.push(...DEH.projecteur(x, M.FACADE_Z - 3, 21));
+    { const as = new T3.Mesh(fusion(asphalte), MAT); as.receiveShadow = true; monde.add(as, new T3.Mesh(fusion(peints), MATB), objet(choses)); }
+    // l'aérogare : dalle, socle, colonnes blanches ; les murs sont en verre, le toit s'enlève quand on zoome
+    const bat = [{ f:'boite', d:[tl + 5, .52, tz + 5, .1], p:[cx, .26, cz], c:0xE9E4DA }, { f:'boite', d:[tl + 2, 1.1, .8], p:[cx, 1, T.z1 - .2], c:0xF6F2EA }, { f:'boite', d:[tl + 2, .7, .6], p:[cx, .85, T.z0], c:0xF6F2EA }];
+    for(const x of [T.x0, T.x1]) bat.push({ f:'boite', d:[.8, 1.1, tz], p:[x, 1, cz], c:0xF6F2EA });
+    const nc = Math.max(2, Math.floor(tl / 23)), ncz = Math.max(2, Math.round(tz / 22)), colonne = (x, z) => bat.push({ f:'cyl', d:[.62, .5, 11.6, 12], p:[x, 6.3, z], c:0xFBF9F4 }, { f:'cyl', d:[1.5, .62, 1.3, 14], p:[x, 12, z], c:0xFBF9F4 });
+    for(let k = 0; k <= nc; k++){ colonne(T.x0 + k * tl / nc, T.z0 + .3); colonne(T.x0 + k * tl / nc, T.z1 - .3); } for(let k = 1; k < ncz; k++){ colonne(T.x0, T.z0 + k * tz / ncz); colonne(T.x1, T.z0 + k * tz / ncz); }
+    // l'auvent côté ville et ses poteaux, le trottoir, les bacs à fleurs, les bancs
+    bat.push({ f:'boite', d:[tl + 6, .9, 11, .4], p:[cx, 7.4, T.z1 + 5.6], c:0xFBF9F4 }, { f:'boite', d:[tl + 6.4, .35, 1], p:[cx, 7.4, T.z1 + 11], c:0xE5806B }, { f:'boite', d:[tl + 40, .3, 13, .1], p:[cx, .15, T.z1 + 6.4], c:0xDED9CE });
+    for(let x = T.x0 + 6; x < T.x1; x += 16) bat.push({ f:'cyl', d:[.22, .22, 7, 9], p:[x, 3.7, T.z1 + 10.4], c:0xBCC6D1 }, { f:'boite', d:[3.4, .8, 1.1, .2], p:[x + 7, .7, T.z1 + 11.4], c:0xE3C39B }, ...[-1, 0, 1].map(k => ({ f:'boule', d:[.62], p:[x + 7 + k, 1.3, T.z1 + 11.4], c:[0x7DB56C, 0xE9A0A8, 0x98C97F][k + 1] })));
+    monde.add(objet(bat));
+    const toitP = [{ f:'boite', d:[tl + 7, 1.8, tz + 8, .8], p:[cx, 13.6, cz], c:0xFBF9F4 }, { f:'boite', d:[tl + 7.4, .5, tz + 8.4, .2], p:[cx, 12.9, cz], c:0xE5806B }, { f:'boite', d:[tl + 1, .5, tz + 1, .1], p:[cx, 14.7, cz], c:0xE7E9EA }];
+    // des verrières, des panneaux solaires, un jardin sur le toit, les machines
+    const nv = Math.max(2, Math.floor(tl / 26)); for(let k = 0; k < nv; k++){ const x = T.x0 + (k + .5) * tl / nv; toitP.push({ f:'boite', d:[tl / nv * .62, 1.5, 7, .5], p:[x, 15.5, cz + tz * .2], c:0xFBF9F4 }, { f:'boite', d:[tl / nv * .56, .6, 6, .2], p:[x, 16.2, cz + tz * .2], c:0x9FCDE6 }); }
+    for(let i = 0; i < Math.floor(tl * .42 / 4.6); i++) for(let k = 0; k < 4; k++) toitP.push({ f:'boite', d:[4, .16, 2.6, 0], p:[T.x1 - 6 - i * 4.6, 15.6, cz - tz * .1 - k * 4.4], r:[.32, 0, 0], c:(i + k) % 5 ? 0x4F6FA3 : 0x5F80B5 });
+    toitP.push({ f:'boite', d:[tl * .3, .5, tz * .3, .2], p:[T.x0 + tl * .2, 15.1, cz - tz * .22], c:0xA9CE8B }); for(let k = 0; k < 16; k++) toitP.push({ f:'boule', d:[.9 + rnd() * .8], p:[T.x0 + tl * (.07 + rnd() * .26), 15.9, cz - tz * (.1 + rnd() * .24)], c:[0x7DB56C, 0x98C97F, 0x5E9C60][k % 3] });
+    for(let k = 0; k < Math.floor(tl / 34); k++) toitP.push({ f:'boite', d:[5.4, 2.2, 4, .3], p:[T.x0 + 14 + k * 34 + rnd() * 8, 16, T.z1 - 8], c:0xDCE2E8 }, { f:'cyl', d:[1.2, 1.2, .5, 14], p:[T.x0 + 14 + k * 34 + rnd() * 8, 17.2, T.z1 - 8], c:0xA3AEBB });
+    toit = objet(toitP); monde.add(toit);
     /* L'éclairage de l'aérogare. La nuit, quand on zoome et que le toit s'enlève, l'intérieur
        n'était éclairé que par le peu de lune qui reste : on ne voyait plus ni les comptoirs ni la
        foule. Deux choses, donc : des bandeaux lumineux suspendus au plafond, qu'on voit dès que le
@@ -189,53 +185,45 @@ window.ESCALE_3D = (() => {
       pl.position.set(T.x0 + (k + .5) * tl / nLampes, 11, cz);
       monde.add(pl); lampesTerm.push(pl);
     }
-    // la façade vitrée (elle s'allume la nuit, et devient transparente quand on regarde dedans)
-    vitres = new T3.MeshToonMaterial({ color:0x3E8EDB, gradientMap:DEGRADE, emissive:0x000000, transparent:true, opacity:1, side:T3.DoubleSide });
-    const ctex = document.createElement('canvas'); ctex.width = 512; ctex.height = 64; const xt = ctex.getContext('2d'); xt.fillStyle = '#fff'; xt.fillRect(0, 0, 512, 64); xt.fillStyle = 'rgba(30,50,80,.55)'; for(let k = 0; k < 512; k += 16) xt.fillRect(k, 0, 2, 64); xt.fillRect(0, 30, 512, 2);
-    const tv = new T3.CanvasTexture(ctex); tv.wrapS = T3.RepeatWrapping; tv.repeat.set(tl / 60, 1); vitres.map = tv;
-    const facade = new T3.Mesh(new T3.PlaneGeometry(tl - 2, 11), vitres); facade.rotation.y = Math.PI; facade.position.set(cx, 6, T.z0 - .1); monde.add(facade);
-    const facade2 = new T3.Mesh(new T3.PlaneGeometry(tl - 2, 11), vitres); facade2.position.set(cx, 6, T.z1 + .1); monde.add(facade2);
-    // le nom de l'aéroport sur le toit
-    const nom = new T3.Mesh(new T3.PlaneGeometry(Math.min(tl * .55, 160), 18), new T3.MeshBasicMaterial({ map:texte(D.nom.toUpperCase(), 1024, 128, null, '#1B4E8C', 96), transparent:true }));
-    nom.rotation.x = -Math.PI / 2; nom.rotation.z = Math.PI; nom.position.set(cx + tl * .18, 16.5, cz - 6); toit.add(nom);
+    // les façades vitrées (elles s'allument la nuit, et deviennent transparentes quand on regarde dedans)
+    vitres = new T3.MeshLambertMaterial({ color:0xA9D4EC, emissive:0x000000, transparent:true, opacity:1, side:T3.DoubleSide });
+    { const ct = document.createElement('canvas'); ct.width = 512; ct.height = 128; const x = ct.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(1, '#DDEAF2'); x.fillStyle = gr; x.fillRect(0, 0, 512, 128); x.fillStyle = 'rgba(255,255,255,.5)'; for(let k = 0; k < 4; k++){ x.beginPath(); x.moveTo(k * 128 + 20, 128); x.lineTo(k * 128 + 70, 0); x.lineTo(k * 128 + 96, 0); x.lineTo(k * 128 + 46, 128); x.fill(); } x.fillStyle = 'rgba(88,112,140,.55)'; for(let k = 0; k < 512; k += 64) x.fillRect(k, 0, 3, 128); x.fillRect(0, 62, 512, 2.5); x.fillRect(0, 0, 512, 3); const tv = new T3.CanvasTexture(ct); tv.wrapS = T3.RepeatWrapping; tv.repeat.set(tl / 46, 1); tv.anisotropy = 4; vitres.map = tv; }
+    for(const [w, x, z, r] of [[tl, cx, T.z0, Math.PI], [tl, cx, T.z1 - .2, 0], [tz, T.x0, cz, -Math.PI / 2], [tz, T.x1, cz, Math.PI / 2]]){ const f = new T3.Mesh(new T3.PlaneGeometry(w - 1, 11.4), vitres); f.rotation.y = r; f.position.set(x, 6.9, z); f.renderOrder = 4; monde.add(f); }
+    // le nom de l'aéroport, sur le toit
+    const nomA = new T3.Mesh(new T3.PlaneGeometry(Math.min(tl * .5, 120), Math.min(tl * .5, 120) / 8), new T3.MeshBasicMaterial({ map:texte(D.nom.toUpperCase(), 1024, 128, null, '#E5806B', 104), transparent:true })); nomA.rotation.x = -Math.PI / 2; nomA.rotation.z = Math.PI; nomA.position.set(cx - tl * .2, 15.05, cz + tz * .42); toit.add(nomA);
     cleInt = ''; agents.length = 0; files.check.length = files.secu.length = files.pass.length = 0; tSim = null; coupe = null;
     // les portes : passerelle (rotonde et couloir) ou escalier
     P.postes.forEach((p, i) => {
       if(!A.portes[i].passerelle) return;
-      const rot = objet([{ f:'cyl', d:[3.2, 3.2, 6.5, 14], p:[0, 3.25, 0], c:0xC9CED6 }, { f:'boite', d:[5, 3, 5], p:[0, 7.5, 0], c:0x9AA2AE }], .15);
+      const rot = objet([{ f:'cyl', d:[1.1, 1.5, 4.4, 14], p:[0, 2.2, 0], c:0xBCC6D1 }, { f:'cyl', d:[3, 3, 3.6, 22], p:[0, 5.6, 0], c:0xFBF9F4 }, { f:'cyl', d:[3.05, 3.05, 1.3, 22], p:[0, 5.8, 0], c:0x9FCDE6 }, { f:'cyl', d:[3.3, 3.3, .5, 22], p:[0, 7.5, 0], c:0xE5806B }]);
       rot.position.set(p.cx + 9, 0, M.FACADE_Z - 4); monde.add(rot);
-      const couloir = objet([{ f:'boite', d:[3.2, 3.2, 1], p:[0, 0, .5], c:0xDADDE2 }, { f:'boite', d:[3.25, .5, 1], p:[0, 1.5, .5], c:0x2F6FB5 }], .1);
+      const couloir = objet([{ f:'boite', d:[3, 3, 1, 0], p:[0, 0, .5], c:0xFBF9F4 }, { f:'boite', d:[3.06, 1.1, .84, 0], p:[0, .25, .5], c:0x9FCDE6 }, { f:'boite', d:[3.2, .35, 1, 0], p:[0, 1.6, .5], c:0xE5806B }]);
       couloir.position.set(p.cx + 9, 5.2, M.FACADE_Z - 4); monde.add(couloir);
-      const pied = objet([{ f:'boite', d:[.8, 5, .8], p:[0, -2.5, 0], c:0x6E7681 }, { f:'boite', d:[3, .8, 1.5], p:[0, -5, 0], c:0x3A3F47 }], .08);
+      const pied = objet([{ f:'cyl', d:[.36, .36, 5, 10], p:[0, -2.5, 0], c:0xBCC6D1 }, { f:'boite', d:[3, .7, 1.3], p:[0, -4.6, 0], c:0xEBC15A }, ...[-1, 1].map(q => ({ f:'cyl', d:[.55, .55, .5, 12], p:[q * 1.4, -4.7, 0], r:[0, 0, Math.PI / 2], c:0x3A4150 }))]);
       monde.add(pied);
       passerelles.push({ porte:i, couloir, pied, x0:p.cx + 9, z0:M.FACADE_Z - 4, sorti:0 });
     });
-    // la tour de contrôle
-    const tour = objet([{ f:'cyl', d:[3.2, 4.2, 38, 12], p:[0, 19, 0], c:0xE9ECEF }, { f:'cyl', d:[7, 5.5, 4, 12], p:[0, 40, 0], c:0x56C1E8 }, { f:'cyl', d:[7.6, 7.6, 1.2, 12], p:[0, 42.6, 0], c:0x5C6672 }, { f:'cyl', d:[.25, .25, 7, 6], p:[2, 46, 0], c:0x5C6672 }, { f:'boite', d:[12, 4, 12], p:[0, 2, 0], c:0xD5D9DF }], .2);
-    tour.position.set(P.tour.x, 0, P.tour.z); monde.add(tour);
-    // le dépôt des véhicules (un hangar), la station de carburant
-    const dep = objet([{ f:'boite', d:[46, 12, 30], p:[0, 6, 18], c:0xD9C9A3 }, { f:'boite', d:[48, 1.2, 32], p:[0, 12.6, 18], c:0x7F8C8D }, { f:'boite', d:[20, 9, .4], p:[0, 4.5, 2.9], c:0x5C6672 }], .2);
-    dep.position.set(P.depot.x, 0, P.depot.z + 10); monde.add(dep);
-    // les hangars : construits, ils ont leur enseigne et leur porte ; pas encore construits, c'est
-    // un terrain vague avec un panneau de chantier, pour qu'on voie la place qui les attend
+    // la tour de contrôle, le dépôt des véhicules
+    const tour = objet(DEH.tour()); tour.position.set(P.tour.x, 0, P.tour.z); monde.add(tour);
+    const dep = objet(DEH.depot()); dep.position.set(P.depot.x, .1, P.depot.z + 10); monde.add(dep);
+    // les hangars : construits, ils ont leur enseigne et leur porte ; sinon un terrain de chantier avec un panneau
     for(const hg of P.hangars || []){
-      const H = M.HANGARS[hg.k], bati = !!(A.hangars || {})[hg.k];
-      const b = bati
-        ? objet([{ f:'boite', d:[44, 11, 26], p:[0, 5.5, 0], c:0xCFCFC4 }, { f:'boite', d:[46, 1.1, 28], p:[0, 11.6, 0], c:0x6F7A86 },
-                 { f:'boite', d:[18, 8.5, .4], p:[0, 4.2, -13.1], c:0x4E5862 }, { f:'boite', d:[44, .1, 10], p:[0, .05, -18], c:0x8A9096 }], .2)
-        : objet([{ f:'boite', d:[44, .1, 26], p:[0, .05, 0], c:0x9A9478 }, { f:'boite', d:[.6, 4, .6], p:[-6, 2, -13], c:0x7A6A4A }, { f:'boite', d:[.6, 4, .6], p:[6, 2, -13], c:0x7A6A4A }], .2);
-      b.position.set(hg.x, 0, hg.z); monde.add(b);
-      const pan = new T3.Mesh(new T3.PlaneGeometry(26, 6.5), new T3.MeshBasicMaterial({ map:texteCache(H.ico + ' ' + H.nom, bati ? '#14233A' : '#9A6B1F', bati ? '#FFB703' : '#FFF3D6', 1024), side:T3.DoubleSide, transparent:true }));
-      pan.position.set(hg.x, bati ? 14.5 : 5.2, hg.z - 13.4); monde.add(pan);
+      const H = M.HANGARS[hg.k], bati = !!(A.hangars || {})[hg.k], b = objet(DEH.hangar(hg.k, bati)); b.position.set(hg.x, .1, hg.z); monde.add(b);
+      const pan = new T3.Mesh(new T3.PlaneGeometry(21, 3), new T3.MeshBasicMaterial({ map:texteCache(H.ico + ' ' + H.nom, bati ? '#FBF9F4' : '#EBC15A', '#3A4256', 1024), side:T3.DoubleSide, transparent:true })); pan.rotation.y = Math.PI; pan.position.set(hg.x, bati ? 9.9 : 4.6, hg.z - 14.6); monde.add(pan);
     }
     cleCuve = '';                                                    // les cuves sont construites dans majCuve (selon leur niveau)
-    // côté ville : la route, le parking et ses voitures
-    const route = []; route.push({ f:'boite', d:[tl + 300, .1, 16], p:[cx, .02, T.z1 + 20], c:0x4A4F57 }, { f:'boite', d:[tl + 60, .1, 70], p:[cx, .02, T.z1 + 70], c:0x5A5F67 });
-    for(let k = 0; k < tl + 60; k += 6) route.push({ f:'boite', d:[.25, .02, 12], p:[T.x0 - 30 + k, .1, T.z1 + 58], c:0xFFFFFF }, { f:'boite', d:[.25, .02, 12], p:[T.x0 - 30 + k, .1, T.z1 + 82], c:0xFFFFFF });
-    monde.add(new T3.Mesh(fusion(route), MAT));
-    const voitures = []; const cv = [0xD7263D, 0x1B98E0, 0xF2F2EE, 0x2E294E, 0x8C949F, 0xF18F01, 0x111111];
-    for(let k = 0; k < tl + 60 - 6; k += 6) for(const zz of [52, 64, 76, 88]) if(rnd() < .7){ const c = cv[Math.floor(rnd() * cv.length)]; voitures.push({ f:'boite', d:[2.1, 1.3, 4.4], p:[T.x0 - 27 + k, .75, T.z1 + zz], c }, { f:'boite', d:[1.8, .8, 2.2], p:[T.x0 - 27 + k, 1.7, T.z1 + zz + .2], c:0x2A3442 }); }
-    if(voitures.length) monde.add(new T3.Mesh(fusion(voitures), MAT));
+    // côté ville : l'avenue, le parking arboré et ses voitures, les réverbères
+    const zR = T.z1 + 21, zP = T.z1 + 70, xg = T.x0 - 34, xd = T.x1 + 34, route = [], ville = []; monde.add(DEH.goudron(tl + 760, 17, .06, cx, zR), DEH.goudron(xd - xg, 66, .07, cx, zP));
+    const trait = (w, d, x, z, c = 0xFFFFFF) => route.push({ f:'boite', d:[w, .02, d, 0], p:[x, .12, z], c }); for(let x = cx - tl / 2 - 370; x < cx + tl / 2 + 370; x += 9) trait(4, .24, x, zR); for(const s2 of [-1, 1]) route.push({ f:'boite', d:[tl + 760, .22, 1.2, 0], p:[cx, .08, zR + s2 * 9], c:0xDED9CE });
+    for(const x of [T.x0 + tl * .28, T.x0 + tl * .72]) for(let k = 0; k < 7; k++) trait(5, 1.1, x, zR - 7 + k * 2.3);
+    for(const x of [xg + 8, xd - 8]) monde.add(DEH.goudron(9, 32, .065, x, T.z1 + 42));
+    const teintesV = [0xE5806B, 0x5F90C9, 0xF6F2EA, 0x3E4F6E, 0xA3AEBB, 0xEBC15A, 0x5F9E76, 0xF6F2EA];
+    for(let r = 0; r < 4; r++){ const z = zP - 23 + r * 15.4; for(let x = xg + 8; x < xd - 5; x += 3.1){ trait(.16, 5.2, x, z); if(rnd() < .62) ville.push(...DEH.tourne(DEH.voiture(teintesV[Math.floor(rnd() * 8)], true), x + 1.55, z, rnd() < .5 ? 0 : Math.PI, .1)); } }
+    for(const z of [zP - 15.3, zP + 15.4]){ route.push({ f:'boite', d:[xd - xg - 18, .3, 2.4, .1], p:[cx, .2, z], c:0xBFD9A2 }); for(let x = xg + 16; x < xd - 12; x += 14) ville.push(...DEH.arbreP(x, z, .85 + rnd() * .3, .2)); }
+    for(let x = xg; x < xd; x += 26) ville.push(...DEH.reverbere(x, zR + 10.2)); for(const x of [xg - 3, xd + 3]) for(let z = zP - 28; z < zP + 34; z += 12) ville.push(...DEH.arbreP(x, z, 1));
+    { const ro = new T3.Mesh(fusion(route), MAT); ro.receiveShadow = true; monde.add(ro, objet(ville)); }
+    // les voitures qui passent dans l'avenue
+    voituresR = new T3.InstancedMesh(fusion(DEH.voiture(0xF6F2EA)), MAT, 12); voituresR.castShadow = true; voituresR.frustumCulled = false; voituresR.userData = { x0:cx - tl / 2 - 370, l:tl + 740, z:zR, u:Array.from({ length:12 }, (_, k) => ({ p:rnd(), v:9 + rnd() * 6, s:k % 2 ? 1 : -1 })) }; { const c2 = new T3.Color(); for(let k = 0; k < 12; k++) voituresR.setColorAt(k, c2.set(teintesV[k % 8]).lerp(new T3.Color(0xFFFFFF), .15)); } monde.add(voituresR);
     // les feux de piste (ils brillent la nuit)
     const pts = [];
     for(let k = 0; k < M.nbPistes(A); k++) for(let x = P.pistes[k].x0; x <= P.pistes[k].x1; x += 30){ pts.push(x, .6, P.pistes[k].z - 23, x, .6, P.pistes[k].z + 23); }
@@ -244,76 +232,14 @@ window.ESCALE_3D = (() => {
     const colL = []; for(let k = 0; k < pts.length / 3; k++){ const piste_ = pts[k * 3 + 2] < M.TAXI_Z - 20; colL.push(piste_ ? 1 : .2, piste_ ? .95 : .45, piste_ ? .8 : 1); }
     gl.setAttribute('color', new T3.Float32BufferAttribute(colL, 3));
     lampes = new T3.Points(gl, new T3.PointsMaterial({ size:2.4, vertexColors:true, transparent:true, opacity:.2, sizeAttenuation:true, depthWrite:false })); monde.add(lampes);
-    // le décor autour
-    decorer(D.decor, P, rnd);
+    // les halos des lampes, la nuit : au pied des mâts et des réverbères
+    { const h = []; for(let x = ax0 + 16; x < ax1 - 40; x += 78) h.push([x, M.FACADE_Z - 22, 34]); for(let x = xg; x < xd; x += 26) h.push([x, zR + 6, 12]); for(let x = T.x0 + 10; x < T.x1; x += 24) h.push([x, T.z0 - 9, 17]); const ch = document.createElement('canvas'); ch.width = ch.height = 64; const q = ch.getContext('2d'), gr = q.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,226,160,.8)'); gr.addColorStop(1, 'rgba(255,226,160,0)'); q.fillStyle = gr; q.fillRect(0, 0, 64, 64); halos = new T3.InstancedMesh(new T3.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new T3.MeshBasicMaterial({ map:new T3.CanvasTexture(ch), transparent:true, opacity:0, depthWrite:false, blending:T3.AdditiveBlending }), h.length); const m4 = new T3.Matrix4(); h.forEach(([x, z, r], i) => halos.setMatrixAt(i, m4.makeScale(r, 1, r).setPosition(x, .3, z))); halos.frustumCulled = false; halos.renderOrder = 2; monde.add(halos); }
     // l'immobilier de l'aéroport
-    for(const b of A.immo || []){ const pl = P.parcelles[b.parcelle]; if(!pl) continue; const g = objet(immoPieces(b.type), .1); g.position.set(pl.x, 0, pl.z); monde.add(g); }
+    for(const b of A.immo || []){ const pl = P.parcelles[b.parcelle]; if(!pl) continue; const g = objet(DEH.immo(b.type)); g.position.set(pl.x, .1, pl.z); g.rotation.y = Math.PI; monde.add(g); monde.add(DEH.beton(54, 46, .08, pl.x, pl.z)); }
     // la neige qui tombe
     const ng = new T3.BufferGeometry(), np = []; for(let k = 0; k < 2500; k++) np.push((Math.random() - .5) * 1600, Math.random() * 300, (Math.random() - .5) * 1600 - 120);
     ng.setAttribute('position', new T3.Float32BufferAttribute(np, 3));
     neige = new T3.Points(ng, new T3.PointsMaterial({ color:0xFFFFFF, size:1.6, transparent:true, opacity:.9, depthWrite:false })); neige.visible = false; monde.add(neige);
-  }
-
-  // les bâtiments de l'immobilier de l'aéroport (autour de leur parcelle, au sol)
-  function immoPieces(type){
-    const p = [], fen = (x0, y0, z, nx, ny, dx, dy, c = 0x2A3F5F) => { for(let i = 0; i < nx; i++) for(let j = 0; j < ny; j++) p.push({ f:'boite', d:[dx * .55, dy * .55, .4], p:[x0 + i * dx, y0 + j * dy, z], c }); };
-    switch(type){
-      case 'station':
-        p.push({ f:'boite', d:[34, .8, 22], p:[0, 5.4, 0], c:0xE63946 }, { f:'boite', d:[34.5, .4, 22.5], p:[0, 5.9, 0], c:0xFFFFFF });
-        for(const [x, z] of [[-14, -8], [14, -8], [-14, 8], [14, 8]]) p.push({ f:'cyl', d:[.5, .5, 5, 8], p:[x, 2.5, z], c:0x8C949F });
-        for(const x of [-8, 0, 8]) p.push({ f:'boite', d:[1.4, 2.4, 1], p:[x, 1.2, 0], c:0xF2C230 }, { f:'boite', d:[1.1, .6, .1], p:[x, 2, .55], c:0x14233A });
-        p.push({ f:'boite', d:[14, 4, 8], p:[-8, 2, -16], c:0xE9EDF2 }, { f:'boite', d:[14.5, .6, 8.5], p:[-8, 4.3, -16], c:0xE63946 }); break;
-      case 'parking':
-        for(let k = 0; k < 4; k++){ p.push({ f:'boite', d:[44, .8, 34], p:[0, 3.6 + k * 3.6, 0], c:0xA7ADB6 }, { f:'boite', d:[44, 1, .5], p:[0, 4.3 + k * 3.6, 17], c:0xC9CED6 }); for(let c = 0; c < 6; c++) p.push({ f:'boite', d:[2.1, 1.3, 4.4], p:[-17 + c * 6.6, 4.6 + k * 3.6, -8], c:[0xD7263D, 0x1B98E0, 0xF2F2EE, 0x2E294E][(c + k) % 4] }); }
-        for(const x of [-20, -7, 7, 20]) for(const z of [-14, 14]) p.push({ f:'boite', d:[1.2, 15, 1.2], p:[x, 7.5, z], c:0x8C949F });
-        p.push({ f:'boite', d:[10, 3, .6], p:[0, 16, 17], c:0x1B4E8C }, { f:'boite', d:[8, 1.4, .7], p:[0, 16, 17], c:0xFFFFFF }); break;
-      case 'hotel':
-        p.push({ f:'boite', d:[34, 30, 20], p:[0, 15, 0], c:0xE9E4D8 }, { f:'boite', d:[36, 3, 22], p:[0, 31, 0], c:0x1B4E8C }, { f:'boite', d:[20, 5, 14], p:[0, 2.5, 18], c:0xBFD9EA }, { f:'boite', d:[22, .6, 16], p:[0, 5.2, 18], c:0x1B4E8C });
-        fen(-14, 6, 10.3, 8, 6, 4, 4.4); fen(-14, 6, -10.3, 8, 6, 4, 4.4); p.push({ f:'boite', d:[10, 1.6, .5], p:[0, 33, 11.4], c:0xFFB703 }); break;
-      case 'bureaux':
-        p.push({ f:'boite', d:[26, 52, 26], p:[0, 26, 0], c:0x3A6EA5 }); for(let k = 0; k < 13; k++) p.push({ f:'boite', d:[26.6, .8, 26.6], p:[0, 2 + k * 4, 0], c:0xDDE7F3 });
-        p.push({ f:'boite', d:[18, 4, 18], p:[0, 54, 0], c:0x5C6672 }, { f:'cyl', d:[.2, .2, 10, 6], p:[0, 61, 0], c:0xD7263D }); break;
-      case 'fret':
-        for(const z of [-14, 14]){ p.push({ f:'boite', d:[46, 9, 20], p:[0, 4.5, z], c:0xB9BEC6 }, { f:'boite', d:[47, 1, 21], p:[0, 9.4, z], c:0x5C6672 }); for(let k = 0; k < 4; k++) p.push({ f:'boite', d:[7, 6, .5], p:[-16 + k * 10.5, 3, z + (z > 0 ? -10.3 : 10.3)], c:0x2A6F4D }); }
-        p.push({ f:'boite', d:[3, 3, 9], p:[22, 1.8, 0], c:0xF18F01 }, { f:'boite', d:[3, 4.6, 12], p:[22, 3, 12], c:0xFFFFFF }); break;
-      case 'tour':
-        p.push({ f:'cyl', d:[2.6, 3.4, 44, 12], p:[0, 22, 0], c:0xD9DEE4 }, { f:'cyl', d:[11, 7, 4, 18], p:[0, 46, 0], c:0x5C6672 }, { f:'cyl', d:[10.5, 10.5, 3, 18], p:[0, 49, 0], c:0xBFE3F0 }, { f:'cyl', d:[11, 11, .6, 18], p:[0, 50.7, 0], c:0x1B4E8C }, { f:'cyl', d:[.25, .25, 14, 6], p:[0, 58, 0], c:0xD7263D });
-        for(const [x, z] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) p.push({ f:'boite', d:[1.4, 6, 1.4], p:[x, 3, z], c:0xB9BEC6 }); break;
-    }
-    return p;
-  }
-  function decorer(decor, P, rnd){
-    const arbres = [], loin = [];
-    const arbre = (x, z, s, sapin) => sapin ? arbres.push({ f:'cone', d:[3 * s, 11 * s, 7], p:[x, 6 * s, z], c:0x2F6B3F }, { f:'cyl', d:[.6 * s, .6 * s, 2 * s, 5], p:[x, .8 * s, z], c:0x6B4A2F })
-      : arbres.push({ f:'boule', d:[4 * s, 0], p:[x, 5 * s, z], c:0x4E8F3E }, { f:'cyl', d:[.6 * s, .7 * s, 3 * s, 5], p:[x, 1.5 * s, z], c:0x6B4A2F });
-    // on dégage aussi la place de la seconde piste, construite ou non : sinon des arbres
-    // pousseraient là où elle doit s'ouvrir, et ils y resteraient
-    const zLoin = P.pistes[P.pistes.length - 1].z;
-    const libre = (x, z) => !(z > zLoin - 60 && z < 160 && x > P.piste.x0 - 120 && x < P.piste.x1 + 120);
-    for(let k = 0; k < 420; k++){ const x = (rnd() - .5) * 2600, z = (rnd() - .5) * 1800 - 100; if(libre(x, z)) arbre(x, z, .8 + rnd() * .8, decor === 'montagne' || (decor === 'ville' && rnd() < .3)); }
-    if(decor === 'montagne'){
-      // les montagnes enneigées tout autour
-      for(let k = 0; k < 16; k++){
-        const a = k / 16 * Math.PI * 2 + rnd() * .2, d = 1900 + rnd() * 700, h = 380 + rnd() * 520, r = 420 + rnd() * 280, x = Math.cos(a) * d, z = Math.sin(a) * d - 200;
-        loin.push({ f:'cone', d:[r, h, 7], p:[x, h / 2 - 5, z], c:0x6E7F8F }, { f:'cone', d:[r * .42, h * .42, 7], p:[x, h - h * .21 - 4, z], c:0xF7FAFC });
-      }
-    } else if(decor === 'mer'){
-      // la mer au-delà de la piste, la plage, les palmiers
-      const mer = plat(9000, 3000, 0x2C8FC9, -.05); mer.position.z = P.piste.z - 1700; monde.add(mer);
-      const plage = plat(9000, 90, 0xEBD9A8, -.08); plage.position.z = P.piste.z - 240; monde.add(plage);
-      for(let x = -2200; x < 2200; x += 60 + rnd() * 60){ const z = P.piste.z - 210 + rnd() * 40; arbres.push({ f:'cyl', d:[.5, .7, 12, 5], p:[x, 6, z], r:[0, 0, .15], c:0x8B6B43 }, { f:'cone', d:[6, 3, 6], p:[x + .9, 12.5, z], c:0x3E9B4F }); }
-      for(let k = 0; k < 6; k++){ const x = (rnd() - .5) * 3000, z = P.piste.z - 700 - rnd() * 900; loin.push({ f:'boite', d:[14, 3, 5], p:[x, 1.5, z], c:0xFFFFFF }, { f:'boite', d:[1.2, 9, 1.2], p:[x, 7, z], c:0xD7DDE4 }); }
-    } else {
-      // la ville : des immeubles derrière l'aérogare
-      for(let k = 0; k < 220; k++){
-        const x = (rnd() - .5) * 3400, z = 330 + rnd() * 1300, h = 15 + rnd() * rnd() * 140, w = 22 + rnd() * 30, cs = [0xC7CCD3, 0xA9B4C2, 0xD9CBB5, 0x8E9AAF, 0xBFC9D6];
-        loin.push({ f:'boite', d:[w, h, w * (.7 + rnd() * .6)], p:[x, h / 2, z], c:cs[Math.floor(rnd() * cs.length)] });
-      }
-      const tours = [[300, 620, 260], [-420, 700, 220], [80, 900, 300]];
-      for(const [x, z, h] of tours) loin.push({ f:'boite', d:[34, h, 34], p:[x, h / 2, z], c:0x6C8EBF }, { f:'cyl', d:[1, 1, 30, 6], p:[x, h + 15, z], c:0x8C949F });
-    }
-    if(arbres.length) monde.add(objet(arbres, .2));
-    if(loin.length) monde.add(objet(loin, 1.5));
   }
 
   /* ---------- Les avions ---------- */
@@ -451,7 +377,7 @@ window.ESCALE_3D = (() => {
       if(nbRang === 1) for(const dx of [-.3, .3]) roue(sd * r * .7 + dx, -r * 1.35, zAile + corde * .4, .3);                              // deux roues côte à côte
       else for(const k of [-1, 0, 1]) roue(sd * r * .7, -r * 1.35, zAile + corde * .4 + k * wr * 2.5, .55);                              // le bogie : trois essieux
     }
-    const geo = fusion(p), geoC = fusion(p.filter(x => !x.nc), .09);
+    const geo = fusion(p);
     // les hélices (elles tournent)
     let helices = null;
     if(A.moteurs === 'helices'){
@@ -459,7 +385,7 @@ window.ESCALE_3D = (() => {
       const hp = []; for(let b = 0; b < 6; b++) hp.push({ f:'boite', d:[.25, r * 1.5, .08], p:[0, 0, 0], r:[0, 0, b * Math.PI / 3], c:0x22262E });
       helices = { geo:fusion(hp), pos:[1, -1].map(s => [s * (r + (env / 2) * .22), yAile - r * .15, zAile + corde / 2 + corde * .55 + corde * .52]) };
     }
-    const m = { geo, geoC, helices, r, lg, pieds:r * 1.35 + wr };        // pieds : la hauteur des roues sous l'axe du fuselage (l'avion se pose dessus)
+    const m = { geo, helices, r, lg, pieds:r * 1.35 + wr };        // pieds : la hauteur des roues sous l'axe du fuselage (l'avion se pose dessus)
     modeles.set(cle, m);
     return m;
   }
@@ -467,7 +393,7 @@ window.ESCALE_3D = (() => {
     const liv = P.livrees[v.comp] ? P.livrees[v.comp].choisie : 'base';
     const md = modeleAvion(v.avion, v.comp, liv);
     const g = new T3.Group(), corps = new T3.Group();
-    corps.add(new T3.Mesh(md.geo, MAT), new T3.Mesh(md.geoC, CONTOUR));
+    corps.add(maille(md.geo));
     const helices = creerHelices(md); if(helices) corps.add(helices);
     g.add(corps);
     // l'ombre (un disque sombre posé au sol)
@@ -484,7 +410,7 @@ window.ESCALE_3D = (() => {
   function creerHelices(md){
     if(!md.helices) return null;
     const g = new T3.Group();
-    for(const p of md.helices.pos){ const h = new T3.Mesh(md.helices.geo, MAT); h.position.set(...p); g.add(h); }
+    for(const p of md.helices.pos){ const h = maille(md.helices.geo); h.position.set(...p); g.add(h); }
     return g;
   }
   /* ---------- Les véhicules ---------- */
@@ -517,9 +443,9 @@ window.ESCALE_3D = (() => {
       const [zs, xl, rr] = ROUES_V[u.type] || [[2, -1.6], 1.15, .5];
       for(const z of zs) for(const sd of [-1, 1]) nc.push({ f:'cyl', d:[rr, rr, .5, 12], p:[sd * xl, rr, z], r:[0, 0, Math.PI / 2], c:0x1E2430 }, { f:'cyl', d:[rr * .55, rr * .55, .56, 10], p:[sd * xl, rr, z], r:[0, 0, Math.PI / 2], c:0xC9CED6 });
       const tout = pc.concat(nc, det);
-      geoVeh[u.type] = { g:fusion(tout), c:fusion(pc, .07) };
+      geoVeh[u.type] = fusion(tout);
     }
-    const g = new T3.Group(); g.add(new T3.Mesh(geoVeh[u.type].g, MAT), new T3.Mesh(geoVeh[u.type].c, CONTOUR));
+    const g = new T3.Group(); g.add(maille(geoVeh[u.type]));
     scene.add(g); return { obj:g };
   }
   // où se met chaque véhicule autour de l'avion (côté droit de l'avion, vu de la piste ; l'avion a le nez vers l'aérogare)
@@ -532,12 +458,7 @@ window.ESCALE_3D = (() => {
     if(cleCuve !== A.id + n){
       cleCuve = A.id + n;
       if(cuveG){ monde.remove(cuveG); cuveG.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }
-      const p = [{ f:'boite', d:[n * 17 + 12, .3, 30], p:[(n - 1) * 8.5, .15, 2], c:0xA9B0B8 }];
-      for(let k = 0; k < n; k++) p.push({ f:'cyl', d:[7, 7, 9, 16], p:[k * 17, 4.5, 0], c:0xF2F2EE }, { f:'cyl', d:[7.2, 7.2, .8, 16], p:[k * 17, 9.2, 0], c:0xC9CED6 }, { f:'boite', d:[14.5, .4, .4], p:[k * 17, 4.6, 7.1], c:0xF2C230 });
-      p.push({ f:'boite', d:[n * 17, .8, .8], p:[(n - 1) * 8.5, .6, 9], c:0x8C949F });                // le tuyau
-      p.push({ f:'boite', d:[720, .12, 9], p:[350, .06, 19], c:0x5A5F67 });                       // la route des camions-citernes
-      p.push({ f:'boite', d:[3.2, 12.4, 1], p:[-9, 6.2, 6], c:0x3A3F47 });                          // le support de la jauge
-      cuveG = objet(p, .2); cuveG.position.set(x0, 0, z0); monde.add(cuveG);
+      cuveG = objet(DEH.cuves(n)); const rt = DEH.goudron(720, 9, .07, 350, 19); cuveG.add(rt); cuveG.position.set(x0, 0, z0); monde.add(cuveG);
       jaugeCuve = new T3.Mesh(new T3.BoxGeometry(2.2, 11.6, .4), new T3.MeshBasicMaterial({ color:0xFB8500 })); jaugeCuve.geometry.translate(0, 5.8, 0);
       jaugeCuve.position.set(-9, .4, 6.6); cuveG.add(jaugeCuve);
     }
@@ -578,8 +499,7 @@ window.ESCALE_3D = (() => {
       if(!a){ a = creerAvion(v, P); avions.set(v.id, a); }
       a.obj.position.set(pos.x, pos.y, pos.z); a.obj.rotation.set(0, Math.PI / 2 - pos.cap, 0);
       a.corps.rotation.x = -(pos.tangage || 0);
-      a.ombre.position.set(pos.x, .15, pos.z); a.ombre.rotation.z = -pos.cap; a.ombre.material.opacity = .12 * clamp(1 - pos.y / 120, 0, 1);
-      if(a.helices){ a.helices.visible = true; }
+      a.ombre.position.set(pos.x, .15, pos.z); a.ombre.rotation.z = -pos.cap; a.ombre.visible = pos.y > 3; a.ombre.material.opacity = .14 * clamp(1 - pos.y / 160, 0, 1);
       a.obj.userData.etat = v.etat;
     }
     for(const [id, a] of avions) if(!vus.has(id)){ scene.remove(a.obj); scene.remove(a.ombre); avions.delete(id); }
@@ -599,6 +519,8 @@ window.ESCALE_3D = (() => {
       const pos = positionVehicule(A, Pl, u, t);
       o.obj.position.set(pos.x, 0, pos.z); o.obj.rotation.y = Math.PI / 2 - pos.cap;
     }
+    // les voitures de l'avenue (elles s'arrêtent avec le temps)
+    if(voituresR && vue.z > -260){ const V = voituresR.userData, dT = Math.min(1.4, Math.max(0, t - (V.t ?? t)) * 1.2); V.t = t; const m4 = new T3.Matrix4(); V.u.forEach((q, k) => { q.p = (q.p + q.v * q.s * dT / V.l + 1) % 1; m4.makeRotationY(q.s > 0 ? Math.PI / 2 : -Math.PI / 2).setPosition(V.x0 + q.p * V.l, .1, V.z + (q.s > 0 ? 4 : -4)); voituresR.setMatrixAt(k, m4); }); voituresR.instanceMatrix.needsUpdate = true; }
     for(const [id, o] of vehicules) if(!A.unites.some(u => u.id === id)){ scene.remove(o.obj); vehicules.delete(id); }
     for(const [, a] of avions) if(a.helices) for(const h of a.helices.children) h.rotation.z += dtReel * 30;
     majInterieur(A, Pl, dtReel);
@@ -660,7 +582,7 @@ window.ESCALE_3D = (() => {
   // et les petites cases (un quart de case) pour les petits objets
   const ALLEE = 3.6;
   // le sol de chaque zone : Départs (rose), réserve (bleu), Arrivées (vert d'eau), commerces (crème)
-  const COUL_SOL = { dep:[0xF3E0E0, 0xEBCFCF], res:[0xDCE7FA, 0xCBDAF5], arr:[0xD3EDE8, 0xC2E3DC], com:[0xF7EFD6, 0xEFE5C3] };
+  
   const COUL_ZONE = { dep:0xE5383B, res:0x2F6FE0, arr:0x2A9D8F, com:0xFFB703 };
   // tourner de rot quarts de tour (vu de dessus, comme une rotation Y de Three.js) : un point (x, z), ou toutes les pièces d'un objet
   const tournerXZ = (x, z, rot) => { const t = (rot || 0) * Math.PI / 2, c = Math.round(Math.cos(t)), s = Math.round(Math.sin(t)); return { x:x * c + z * s, z:-x * s + z * c }; };
@@ -675,419 +597,86 @@ window.ESCALE_3D = (() => {
     return { T, l, h, cd0, ca0, cr, pw, pd, N, cw:pw * (N - 2) / N, cd:pd * (N - 2) / N, zone:(x, y = 0) => y >= 1 ? 'com' : x < cd0 ? 'dep' : x < ca0 ? 'res' : 'arr', centre:(x, y) => ({ x:T.x1 - MARGE_X - (x + .5) * pw, z:T.z1 - MARGE_Z - (y + .5) * pd }),
       sub:(x, y) => ({ x:T.x1 - MARGE_X - (x + .5) * pw / N, z:T.z1 - MARGE_Z - (y + .5) * pd / N }), epetit:pw / N / 2.6 * 1.05 };
   }
-  // les petits objets (autour de leur centre)
-  function petitObjet(type, e){
-    switch(type){
-      case 'plante': return plante(0, 0, e * 1.1);
-      case 'banc': return [{ f:'boite', d:[2.6 * e, .18 * e, .8 * e], p:[0, .5 * e, 0], c:0x8B5A3C }, { f:'boite', d:[2.6 * e, .6 * e, .14 * e], p:[0, .85 * e, -.36 * e], c:0x8B5A3C },
-        { f:'boite', d:[.14 * e, .5 * e, .7 * e], p:[-1.1 * e, .25 * e, 0], c:0x3A3F47 }, { f:'boite', d:[.14 * e, .5 * e, .7 * e], p:[1.1 * e, .25 * e, 0], c:0x3A3F47 }];
-      case 'poubelle': return poubelle(0, 0, e);
-      case 'ecran': return ecran(0, 0, e);
-      case 'distributeur': return [{ f:'boite', d:[1.2 * e, 2.2 * e, .9 * e], p:[0, 1.1 * e, 0], c:0xD7263D }, { f:'boite', d:[.8 * e, 1.3 * e, .05], p:[-.12 * e, 1.35 * e, .46 * e], c:0x8ECAE6 }, { f:'boite', d:[.2 * e, .5 * e, .06], p:[.42 * e, 1.3 * e, .46 * e], c:0x14233A }];
-      case 'palmier': return [{ f:'cyl', d:[.5 * e, .4 * e, .6 * e, 8], p:[0, .3 * e, 0], c:0xB07D62 }, { f:'cyl', d:[.14 * e, .2 * e, 2 * e, 6], p:[0, 1.5 * e, 0], r:[.08, 0, 0], c:0x8B6B43 }, ...[0, 1, 2, 3, 4].map(k => ({ f:'boite', d:[1.5 * e, .06 * e, .3 * e], p:[Math.cos(k * 1.26) * .6 * e, 2.6 * e, Math.sin(k * 1.26) * .6 * e], r:[0, -k * 1.26, -.35], c:0x3E8E41 }))];
-      case 'canape': return [{ f:'boite', d:[2.6 * e, .6 * e, 1 * e], p:[0, .4 * e, 0], c:0x3D405B }, { f:'boite', d:[2.6 * e, .8 * e, .3 * e], p:[0, .9 * e, -.4 * e], c:0x3D405B }, { f:'boite', d:[.3 * e, .6 * e, 1 * e], p:[-1.15 * e, .75 * e, 0], c:0x2F3150 }, { f:'boite', d:[.3 * e, .6 * e, 1 * e], p:[1.15 * e, .75 * e, 0], c:0x2F3150 }];
-      case 'fauteuil': return [{ f:'boite', d:[1 * e, .5 * e, 1 * e], p:[0, .4 * e, 0], c:0xE07A5F }, { f:'boite', d:[1 * e, .8 * e, .25 * e], p:[0, .85 * e, -.4 * e], c:0xE07A5F }, { f:'cyl', d:[.08 * e, .08 * e, .3 * e, 6], p:[0, .15 * e, 0], c:0x3A3F47 }];
-      case 'poubelletri': return [0, 1, 2].map(k => ({ f:'boite', d:[.5 * e, .9 * e, .6 * e], p:[(k - 1) * .6 * e, .45 * e, 0], c:[0x2BA84A, 0x1B98E0, 0xF2C230][k] }));
-      case 'cafe_auto': return [{ f:'boite', d:[1.1 * e, 2 * e, .9 * e], p:[0, 1 * e, 0], c:0x5C3D2E }, { f:'boite', d:[.8 * e, .6 * e, .05], p:[0, 1.5 * e, .46 * e], c:0x14233A }, { f:'boite', d:[.3 * e, .3 * e, .2], p:[0, .7 * e, .5 * e], c:0xE9EDF2 }];
-      case 'photomaton': return [{ f:'boite', d:[1.4 * e, 2.3 * e, 1.2 * e], p:[0, 1.15 * e, 0], c:0x3A6EA5 }, { f:'boite', d:[1 * e, 1.3 * e, .05], p:[0, 1.2 * e, .62 * e], c:0xBFD9EA }, { f:'boite', d:[1.4 * e, .3 * e, 1.3 * e], p:[0, 2.4 * e, 0], c:0xF2C230 }];
-      case 'kiosque': return [{ f:'boite', d:[2.2 * e, 1.3 * e, 1.4 * e], p:[0, .65 * e, 0], c:0xE76F51 }, { f:'boite', d:[2.6 * e, .15 * e, 1.8 * e], p:[0, 2.3 * e, 0], c:0x3A3F47 }, { f:'boite', d:[.1, 1 * e, .1], p:[-1.2 * e, 1.8 * e, .8 * e], c:0x8C949F }, { f:'boite', d:[.1, 1 * e, .1], p:[1.2 * e, 1.8 * e, .8 * e], c:0x8C949F }];
-      case 'info': return [{ f:'cyl', d:[.1 * e, .1 * e, 1.6 * e, 6], p:[0, .8 * e, 0], c:0x8C949F }, { f:'boite', d:[1 * e, .8 * e, .12 * e], p:[0, 1.8 * e, 0], r:[-.25, 0, 0], c:0x1B4E8C }, { f:'boite', d:[.8 * e, .5 * e, .05], p:[0, 1.8 * e, .08 * e], r:[-.25, 0, 0], c:0x8ECAE6 }];
-      case 'chariots': return [0, 1, 2, 3].map(k => ({ f:'boite', d:[.8 * e, .6 * e, 1.1 * e], p:[0, .5 * e + k * .05, -.7 * e + k * .5 * e], c:0xB9BEC6 }));
-      case 'sculpture': return [{ f:'boite', d:[1 * e, .7 * e, 1 * e], p:[0, .35 * e, 0], c:0x8C949F }, { f:'boule', d:[.55 * e, 1], p:[0, 1.2 * e, 0], c:0xD4AF37 }, { f:'boite', d:[.3 * e, 1.1 * e, .3 * e], p:[.1 * e, 1.9 * e, 0], r:[0, .5, .4], c:0xD4AF37 }];
-      case 'lampadaire': return [{ f:'cyl', d:[.07 * e, .09 * e, 2.4 * e, 6], p:[0, 1.2 * e, 0], c:0x3A3F47 }, { f:'boule', d:[.35 * e, 1], p:[0, 2.55 * e, 0], c:0xFFE9A8 }];
-      case 'horlogep': return [{ f:'cyl', d:[.1 * e, .1 * e, 2.2 * e, 6], p:[0, 1.1 * e, 0], c:0x3A3F47 }, { f:'cyl', d:[.6 * e, .6 * e, .12 * e, 16], p:[0, 2.4 * e, 0], r:[Math.PI / 2, 0, 0], c:0xFFFFFF }, { f:'boite', d:[.05, .45 * e, .05], p:[0, 2.5 * e, .08 * e], c:0x1B1B1B }];
-      case 'jeuxenfants': return [{ f:'cyl', d:[.9 * e, .9 * e, .12 * e, 14], p:[0, .08 * e, 0], c:0xF2C230 }, { f:'cyl', d:[.1 * e, .1 * e, 1.7 * e, 6], p:[0, .9 * e, 0], c:0xE5383B }, ...[0, 1, 2].map(k => ({ f:'boite', d:[.45 * e, .45 * e, .6 * e], p:[Math.cos(k * 2.1) * .6 * e, .65 * e, Math.sin(k * 2.1) * .6 * e], c:[0x1B98E0, 0x2BA84A, 0xE5383B][k] }))];
-      case 'borne': return [{ f:'cyl', d:[.25 * e, .3 * e, 1.3 * e, 8], p:[0, .65 * e, 0], c:0xE9EDF2 }, { f:'boite', d:[.6 * e, .45 * e, .2 * e], p:[0, 1.45 * e, 0], c:0x14233A }, { f:'boite', d:[.45 * e, .25 * e, .05], p:[0, 1.47 * e, .11 * e], c:0x51CF66 }];
-      case 'eau': return [{ f:'boite', d:[.8 * e, 1.1 * e, .6 * e], p:[0, .55 * e, 0], c:0xF4F4F0 }, { f:'boite', d:[.7 * e, .12 * e, .5 * e], p:[0, 1.16 * e, 0], c:0x8C949F }, { f:'cyl', d:[.08 * e, .08 * e, .3 * e, 6], p:[0, 1.35 * e, -.1 * e], c:0x1B98E0 }];
-    }
-    return [];
-  }
   const clair = c => new T3.Color(c).lerp(new T3.Color(0xFFFFFF), .55).getHex();
   // la file d'attente devant les comptoirs et les portiques : des rangées en serpentin (5 personnes par rangée)
   const FILE_PAS_X = 1.8, FILE_PAS_Z = 1.95, FILE_RANGEES = 4;
   const baseFile = (type, cd) => -cd * (type === 'comptoir' ? .3 : .2) + 2 * ECH_P;
   const posFile = (type, cd, rangee, k) => ({ x:(rangee % 2 ? -1 : 1) * (k - 2) * FILE_PAS_X, z:baseFile(type, cd) + rangee * FILE_PAS_Z });
-  // les petits éléments qui reviennent partout
-  const PEAU = 0xE0AC69;
-  const agent = (x, z, c, e) => [{ f:'cyl', d:[.14 * e, .13 * e, .75 * e, 6], p:[x - .15 * e, .38 * e, z], c:0x2A3442 }, { f:'cyl', d:[.14 * e, .13 * e, .75 * e, 6], p:[x + .15 * e, .38 * e, z], c:0x2A3442 },
-    { f:'cyl', d:[.3 * e, .37 * e, .85 * e, 8], p:[x, 1.2 * e, z], c }, { f:'cyl', d:[.1 * e, .09 * e, .75 * e, 5], p:[x - .43 * e, 1.15 * e, z], c }, { f:'cyl', d:[.1 * e, .09 * e, .75 * e, 5], p:[x + .43 * e, 1.15 * e, z], c },
-    { f:'boule', d:[.25 * e, 1], p:[x, 1.88 * e, z], c:PEAU }, { f:'cyl', d:[.28 * e, .3 * e, .12 * e, 8], p:[x, 2.07 * e, z], c }, { f:'boite', d:[.3 * e, .05 * e, .22 * e], p:[x, 2.0 * e, z + .22 * e], c }];
-  const poteau = (x, z, e) => [{ f:'cyl', d:[.09 * e, .09 * e, 1 * e, 6], p:[x, .5 * e, z], c:0xB9BEC6 }, { f:'cyl', d:[.25 * e, .25 * e, .08, 8], p:[x, .04, z], c:0x5C6672 }];
-  const sangle = (x1, x2, z, e, c = 0x1B4E8C) => ({ f:'boite', d:[Math.abs(x2 - x1), .16 * e, .05], p:[(x1 + x2) / 2, .85 * e, z], c });
-  const poubelle = (x, z, e) => [{ f:'cyl', d:[.35 * e, .3 * e, .9 * e, 8], p:[x, .45 * e, z], c:0x5C6672 }, { f:'cyl', d:[.37 * e, .37 * e, .1 * e, 8], p:[x, .92 * e, z], c:0x2BA84A }];
-  const ecran = (x, z, e, c = 0x14233A) => [{ f:'cyl', d:[.1 * e, .1 * e, 2.6 * e, 6], p:[x, 1.3 * e, z], c:0x8C949F }, { f:'boite', d:[2.2 * e, 1.2 * e, .15 * e], p:[x, 2.9 * e, z], c }, { f:'boite', d:[1.9 * e, .14 * e, .05], p:[x, 3.15 * e, z + .1 * e], c:0xFFB703 }, { f:'boite', d:[1.9 * e, .1 * e, .05], p:[x, 2.85 * e, z + .1 * e], c:0x8ECAE6 }, { f:'boite', d:[1.9 * e, .1 * e, .05], p:[x, 2.6 * e, z + .1 * e], c:0x8ECAE6 }];
-  const plante = (x, z, e) => [{ f:'cyl', d:[.45 * e, .35 * e, .7 * e, 8], p:[x, .35 * e, z], c:0xB07D62 }, { f:'boule', d:[.75 * e, 1], p:[x, 1.25 * e, z], c:0x4E8F3E }];
-  // des cloisons autour de la case, avec une ouverture au milieu de certains côtés (vers la ville +z, vers les pistes -z, sur les côtés x)
-  function cloisons(w, d, h, c, ouv, larg = .4, vitre = null){
-    const p = [], ep = .25;
-    const cote = (cx, cz, long, axeX, ouvert) => {
-      const seg = ouvert ? (long * (1 - larg)) / 2 : long;
-      const parts = ouvert ? [-(long - seg) / 2, (long - seg) / 2] : [0];
-      for(const o of parts){
-        const x = axeX ? cx + o : cx, z = axeX ? cz : cz + o;
-        p.push({ f:'boite', d:axeX ? [seg, h * .35, ep] : [ep, h * .35, seg], p:[x, h * .175, z], c });                           // le soubassement
-        p.push({ f:'boite', d:axeX ? [seg, h * .65, ep * .4] : [ep * .4, h * .65, seg], p:[x, h * .675, z], c:vitre ?? c });       // la vitre (ou le mur)
-        p.push({ f:'boite', d:axeX ? [seg, .15, ep * 1.2] : [ep * 1.2, .15, seg], p:[x, h, z], c:0x5C6672 });                   // le cadre en haut
-      }
-    };
-    cote(0, d / 2, w, true, ouv.includes('+z')); cote(0, -d / 2, w, true, ouv.includes('-z'));
-    cote(w / 2, 0, d, false, ouv.includes('+x')); cote(-w / 2, 0, d, false, ouv.includes('-x'));
-    return p;
-  }
-  // l'enseigne au-dessus de l'entrée (une bande de couleur, un pictogramme en relief)
-  const enseigne = (z, w, h, c, e) => [{ f:'boite', d:[w * .42, .9 * e, .35], p:[0, h + .5 * e, z], c }, { f:'boite', d:[w * .42 - .6, .25 * e, .38], p:[0, h + .5 * e, z], c:0xFFFFFF }];
-  // le mobilier de chaque construction (autour du centre de sa case, -z vers les pistes, +z vers la ville)
-  function mobilier(type, niv, cw, cd){
-    const p = [], e = ECH_P, w = cw * .86, d = cd * .86, n = Math.max(2, Math.floor(w / (4 * e))), H = 2.6 * e, coul = M.MODULES[type].coul;
-    const files = (t, col) => {
-      // les barrières à sangle qui dessinent le serpentin de la file
-      const xMax = 2 * FILE_PAS_X + FILE_PAS_X * .6;
-      for(let r = 0; r <= FILE_RANGEES; r++){
-        const z = baseFile(t, cd) + (r - .5) * FILE_PAS_Z, gauche = r % 2 === 0;
-        const x1 = r === 0 || r === FILE_RANGEES ? -xMax : gauche ? -xMax + FILE_PAS_X * 1.1 : -xMax, x2 = r === 0 || r === FILE_RANGEES ? xMax : gauche ? xMax : xMax - FILE_PAS_X * 1.1;
-        if(r === 0) continue;
-        p.push(...poteau(x1, z, e), ...poteau(x2, z, e), sangle(x1, x2, z, e, col));
-      }
-      p.push(...poteau(-xMax, baseFile(t, cd) - .5 * FILE_PAS_Z, e), ...poteau(xMax, baseFile(t, cd) - .5 * FILE_PAS_Z, e));
-    };
-    switch(type){
-      case 'comptoir': {
-        // les comptoirs, les agents derrière, le tapis des bagages, le mur aux couleurs, la file à sangles
-        const zC = -cd * .3 + .3;
-        for(let k = 0; k < n; k++){
-          const x = -w / 2 + (k + .5) * w / n;
-          p.push({ f:'boite', d:[w / n * .62, 1.1 * e, 1.1 * e], p:[x, .55 * e, zC], c:0xE9EDF2 }, { f:'boite', d:[w / n * .62, .15, 1.2 * e], p:[x, 1.12 * e, zC], c:0x4F7CAC });
-          p.push({ f:'boite', d:[.7 * e, .5 * e, .05], p:[x - .4 * e, 1.5 * e, zC + .2 * e], r:[-.3, 0, 0], c:0x1E2A38 }, { f:'boite', d:[.9 * e, .3 * e, .9 * e], p:[x + w / n * .4, .15 * e, zC + .2 * e], c:0x5C6672 });
-          p.push(...agent(x, zC - 1.2 * e, 0x1B4E8C, e));
-          p.push({ f:'boite', d:[.6 * e, .9 * e, .12], p:[x, 3.1 * e, zC - .1], c:0x14233A }, { f:'boite', d:[.5 * e, .2 * e, .14], p:[x, 3.3 * e, zC - .1], c:0x51CF66 });
-        }
-        p.push({ f:'boite', d:[w, .5 * e, 1.1 * e], p:[0, .25 * e, zC - 2.3 * e], c:0x3A3F47 }, { f:'boite', d:[w, 3.4 * e, .3], p:[0, 1.7 * e, zC - 3 * e], c:0x2F5E8E }, { f:'boite', d:[w * .5, .6 * e, .32], p:[0, 3 * e, zC - 2.98 * e], c:0xFFB703 });
-        files('comptoir', 0x1B4E8C);
-        p.push(...ecran(w / 2 - 1.5 * e, d * .4, e), ...plante(-w / 2 + 1.2 * e, d * .4, e), ...poubelle(-w / 2 + 3 * e, d * .42, e));
-        break;
-      }
-      case 'securite': {
-        // les portiques, les tapis à rayons X et les bacs, les agents, la cloison vitrée côté pistes, la file
-        const zS = -cd * .2;
-        const voies = Math.min(3, niv + 1);
-        for(let k = 0; k < voies; k++){
-          const x = (k - (voies - 1) / 2) * Math.min(w / voies, 7 * e);
-          p.push({ f:'boite', d:[.3, 2.4 * e, .4], p:[x - 1 * e, 1.2 * e, zS], c:0x7A5C99 }, { f:'boite', d:[.3, 2.4 * e, .4], p:[x + 1 * e, 1.2 * e, zS], c:0x7A5C99 }, { f:'boite', d:[2.3 * e, .4, .45], p:[x, 2.4 * e, zS], c:0x7A5C99 });
-          p.push({ f:'boite', d:[1.3 * e, 1.2 * e, 1.6 * e], p:[x + 2.3 * e, .9 * e, zS], c:0xD9DEE4 }, { f:'boite', d:[.9 * e, .5 * e, 4.6 * e], p:[x + 2.3 * e, .45 * e, zS], c:0x3A3F47 });
-          for(let b = 0; b < 3; b++) p.push({ f:'boite', d:[.8 * e, .15 * e, .6 * e], p:[x + 2.3 * e, .78 * e, zS + 1.5 * e - b * .9 * e], c:0x8C949F });
-          p.push(...agent(x - 2 * e, zS - 1.2 * e, 0x2A2D43, e), ...agent(x + 3.6 * e, zS - .6 * e, 0x2A2D43, e));
-        }
-        p.push(...cloisons(w, d, H, 0xE6E8EC, ['+z', '-z'], .7, 0xBFD9EA));
-        files('securite', 0x7A5C99);
-        p.push({ f:'boite', d:[w * .4, .8 * e, .3], p:[0, H + .5 * e, d / 2], c:0x7A5C99 }, { f:'boite', d:[w * .4 - .6, .22 * e, .32], p:[0, H + .5 * e, d / 2], c:0xFFFFFF });
-        break;
-      }
-      case 'passeports': {
-        // des cabines vitrées de la police aux frontières, une cloison, la file à sangles
-        const zS = -cd * .2, nb = Math.min(4, 1 + niv);
-        for(let k = 0; k < nb; k++){
-          const x = (k - (nb - 1) / 2) * Math.min(w / nb, 4.2 * e);
-          p.push({ f:'boite', d:[2.4 * e, 1.2 * e, 2 * e], p:[x, .6 * e, zS - .4 * e], c:0x3D5A80 }, { f:'boite', d:[2.4 * e, 1.3 * e, .12], p:[x, 1.85 * e, zS + .6 * e], c:0xBFD9EA }, { f:'boite', d:[2.5 * e, .2 * e, 2.1 * e], p:[x, 2.6 * e, zS - .4 * e], c:0x2A3F5F });
-          p.push({ f:'boite', d:[.8 * e, .3 * e, .12], p:[x, 2.85 * e, zS + .62 * e], c:0x51CF66 }, ...agent(x, zS - .9 * e, 0x14233A, e));
-        }
-        p.push(...cloisons(w, d, 2 * e, 0x98A8BC, ['+z', '-z'], .7));
-        files('passeports', 0x3D5A80);
-        p.push({ f:'boite', d:[w * .45, .8 * e, .3], p:[0, 2 * e + .5 * e, d / 2], c:0x3D5A80 }, { f:'boite', d:[w * .45 - .6, .22 * e, .32], p:[0, 2.5 * e, d / 2], c:0xFFFFFF });
-        break;
-      }
-      case 'douane': {
-        // deux couloirs : vert (rien à déclarer) et rouge (marchandises à déclarer), les tables de fouille et les douaniers
-        const zD = -cd * .05;
-        for(const [sx, c] of [[-1, 0x2BA84A], [1, 0xE5383B]]){
-          const x = sx * w * .22;
-          p.push({ f:'boite', d:[w * .36, .06, d * .8], p:[x, .05, 0], c:sx < 0 ? 0xB7E4C7 : 0xF8C4C4 });
-          p.push({ f:'boite', d:[w * .3, .9 * e, .35], p:[x, 3.2 * e, -d * .38], c }, { f:'boite', d:[w * .26, .25 * e, .37], p:[x, 3.2 * e, -d * .38], c:0xFFFFFF });
-          p.push({ f:'boite', d:[.1, 3 * e, .1], p:[x - w * .14, 1.5 * e, -d * .38], c:0x8C949F }, { f:'boite', d:[.1, 3 * e, .1], p:[x + w * .14, 1.5 * e, -d * .38], c:0x8C949F });
-        }
-        p.push({ f:'boite', d:[3 * e, 1 * e, 1.3 * e], p:[w * .22, .5 * e, zD], c:0xD9DEE4 }, { f:'boite', d:[1.2 * e, .6 * e, .9 * e], p:[w * .22, 1.3 * e, zD], c:0x1B98E0 }, ...agent(w * .22 + 2.2 * e, zD, 0x264653, e), ...agent(w * .22 - 2.2 * e, zD + 1 * e, 0x264653, e));
-        p.push({ f:'boite', d:[.3, 1 * e, d * .7], p:[0, .5 * e, 0], c:0x5C6672 }, ...agent(-w * .22, zD + 1.5 * e, 0x264653, e));
-        p.push(...poteau(-w / 2 + .5, -d / 2, e), ...poteau(w / 2 - .5, -d / 2, e));
-        break;
-      }
-      case 'tapis': {
-        const r0 = Math.min(w, d) * .3;
-        p.push({ f:'cyl', d:[r0, r0, .9 * e, 28], p:[0, .45 * e, 0], c:0x3A3F47 }, { f:'cyl', d:[r0 * .68, r0 * .68, 1.15 * e, 24], p:[0, .58 * e, 0], c:0x9AA2AE }, { f:'cyl', d:[.3 * e, .3 * e, 3 * e, 8], p:[0, 1.5 * e, 0], c:0x8C949F });
-        p.push({ f:'boite', d:[2.6 * e, 1.1 * e, .2 * e], p:[0, 3.4 * e, 0], c:0x14233A }, { f:'boite', d:[2.2 * e, .25 * e, .22 * e], p:[0, 3.6 * e, 0], c:0xFFB703 });
-        for(let k = 0; k < 10; k++){ const a = k / 10 * Math.PI * 2, r = r0 * .84; p.push({ f:'boite', d:[1 * e, .6 * e, .7 * e], p:[Math.cos(a) * r, 1.1 * e, Math.sin(a) * r], r:[0, -a, 0], c:[0xD7263D, 0x1B98E0, 0xF2C230, 0x2BA84A, 0x14233A][k % 5] }); }
-        // les chariots à bagages rangés
-        for(let k = 0; k < 4; k++) p.push({ f:'boite', d:[.9 * e, .5 * e, 1.6 * e], p:[w / 2 - 1 * e, .5 * e, -d / 2 + 1.2 * e + k * .5 * e], c:0xB9BEC6 });
-        p.push(...poubelle(-w / 2 + 1 * e, d / 2 - 1 * e, e));
-        break;
-      }
-      case 'salle': {
-        // des rangées de sièges dos à dos, un écran des départs, des poubelles, une moquette
-        p.push({ f:'boite', d:[w * .95, .08, d * .9], p:[0, .04, 0], c:0x7D8CA3 });
-        const rangs = Math.max(2, Math.min(4, Math.floor(d / (3.4 * e))));
-        for(let r = 0; r < rangs; r++) for(let k = 0; k < n; k++){
-          const x = -w / 2 + (k + .5) * w / n, z = -d * .32 + r * (d * .62 / Math.max(1, rangs - 1));
-          for(const sens of [-1, 1]){ p.push({ f:'boite', d:[w / n * .84, .45 * e, .75 * e], p:[x, .45 * e, z + sens * .45 * e], c:0x2F6FB5 }, { f:'boite', d:[w / n * .84, .75 * e, .16 * e], p:[x, .95 * e, z], c:0x24558C }); }
-          for(let a = 0; a < 4; a++) p.push({ f:'boite', d:[.12 * e, .55 * e, 1.7 * e], p:[x - w / n * .42 + a * w / n * .28, .55 * e, z], c:0x5C6672 });
-        }
-        p.push(...ecran(-w / 2 + 1.4 * e, -d / 2 + .8 * e, e), ...poubelle(w / 2 - .9 * e, -d / 2 + .9 * e, e), ...poubelle(w / 2 - .9 * e, d / 2 - .9 * e, e));
-        break;
-      }
-      case 'boutique': {
-        // une vitrine avec son entrée, l'enseigne, les étagères et la caisse
-        p.push(...cloisons(w, d, H, 0xE07A5F, ['+z'], .35, 0xBFD9EA), ...enseigne(d / 2, w, H, coul, e));
-        for(let r = 0; r < 2; r++){ const z = -d * .25 + r * d * .28; p.push({ f:'boite', d:[w * .55, 1.8 * e, .8 * e], p:[-w * .1, .9 * e, z], c:0xF4F1DE }); for(let k = 0; k < 6; k++) p.push({ f:'boite', d:[.6 * e, .45 * e, .5 * e], p:[-w * .1 - w * .22 + k * w * .09, 1.95 * e, z], c:[0xF2C230, 0x1B98E0, 0x2BA84A, 0xD7263D][k % 4] }); }
-        p.push({ f:'boite', d:[.8 * e, 2.4 * e, d * .75], p:[-w / 2 + .7 * e, 1.2 * e, -d * .05], c:0xF4F1DE });
-        p.push({ f:'boite', d:[2.4 * e, 1.1 * e, 1 * e], p:[w * .3, .55 * e, d * .2], c:0x6B4A2F }, { f:'boite', d:[.5 * e, .4 * e, .4 * e], p:[w * .3, 1.3 * e, d * .2], c:0x1E2A38 }, ...agent(w * .3, d * .2 - 1.1 * e, coul, e));
-        p.push(...plante(w * .42, d / 2 + .9 * e, e), ...plante(-w * .42, d / 2 + .9 * e, e));
-        break;
-      }
-      case 'cafe': case 'restaurant': {
-        // un muret bas avec des jardinières, le comptoir et sa machine, les tables, les chaises, le menu
-        const resto = type === 'restaurant';
-        p.push({ f:'boite', d:[w * .95, .08, d * .9], p:[0, .04, 0], c:resto ? 0xC9A27E : 0xA9785A });
-        p.push(...cloisons(w, d, 1.3 * e, resto ? 0x8B5A3C : 0x6B4A2F, ['+z', '-x'], .35));
-        for(let k = 0; k < 4; k++) p.push({ f:'boule', d:[.45 * e, 0], p:[-w / 2 + .3 + k * w / 4 + w / 8, 1.5 * e, -d / 2], c:0x4E8F3E });
-        p.push({ f:'boite', d:[w * .55, 1.15 * e, 1 * e], p:[w * .1, .58 * e, -d * .36], c:resto ? 0xB5835A : 0x8B5A3C }, { f:'boite', d:[w * .55, .12, 1.15 * e], p:[w * .1, 1.18 * e, -d * .36], c:0xF4F1DE });
-        p.push({ f:'boite', d:[.8 * e, .9 * e, .6 * e], p:[w * .25, 1.65 * e, -d * .38], c:0x3A3F47 }, ...agent(w * .05, -d * .36 - 1.1 * e, 0xF4F1DE, e));
-        p.push({ f:'boite', d:[w * .4, 1.2 * e, .15], p:[w * .1, 3 * e, -d / 2 + .1], c:0x14233A }, { f:'boite', d:[w * .36, .2 * e, .17], p:[w * .1, 3.3 * e, -d / 2 + .1], c:coul });
-        const nb = resto ? 6 : 5;
-        for(let k = 0; k < nb; k++){
-          const x = -w * .3 + (k % 3) * w * .3, z = -d * .02 + Math.floor(k / 3) * d * .3;
-          p.push({ f:'cyl', d:[.85 * e, .85 * e, .1, 14], p:[x, 1 * e, z], c:resto ? 0xFFFFFF : 0xF4F1DE }, { f:'cyl', d:[.1, .1, 1 * e, 6], p:[x, .5 * e, z], c:0x3A3F47 });
-          for(const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]].slice(0, resto ? 4 : 2)) p.push({ f:'boite', d:[.55 * e, .55 * e, .55 * e], p:[x + dx * 1.15 * e, .3 * e, z + dz * 1.15 * e], c:resto ? 0x8B2E2E : 0x2A6F4D });
-        }
-        break;
-      }
-      case 'toilettes': {
-        p.push(...cloisons(w * .8, d * .7, 3 * e, 0x9DB4C0, [], .3));
-        p.push({ f:'boite', d:[w * .8, .15, d * .7], p:[0, 3 * e, 0], c:0x8C949F });
-        p.push({ f:'boite', d:[1.1 * e, 2.2 * e, .1], p:[-w * .18, 1.1 * e, d * .35 + .1], c:0x1B6EC2 }, { f:'boite', d:[1.1 * e, 2.2 * e, .1], p:[w * .18, 1.1 * e, d * .35 + .1], c:0xE5383B });
-        p.push({ f:'boite', d:[.8 * e, .8 * e, .12], p:[-w * .18, 2.8 * e, d * .35 + .15], c:0xFFFFFF }, { f:'boite', d:[.8 * e, .8 * e, .12], p:[w * .18, 2.8 * e, d * .35 + .15], c:0xFFFFFF });
-        p.push({ f:'boite', d:[1.4 * e, .8 * e, .15], p:[0, 3.6 * e, d * .35 + .1], c:0x1B4E8C });
-        break;
-      }
-      case 'jeux': {
-        // un tapis mou, une barrière colorée, des cubes, un toboggan, une balle géante
-        p.push({ f:'boite', d:[w * .85, .14, d * .8], p:[0, .07, 0], c:0x8ECAE6 });
-        p.push(...cloisons(w * .85, d * .8, 1 * e, 0xF2CC8F, ['+z'], .3));
-        p.push({ f:'boite', d:[1.6 * e, 1.6 * e, 1.6 * e], p:[-w * .22, .8 * e, -d * .1], c:0xF2C230 }, { f:'boite', d:[1.1 * e, 1.1 * e, 1.1 * e], p:[-w * .22, 2.15 * e, -d * .1], c:0x2BA84A }, { f:'boule', d:[1 * e, 1], p:[w * .15, 1 * e, -d * .18], c:0xE5383B });
-        p.push({ f:'boite', d:[1 * e, 2.6 * e, 1 * e], p:[w * .25, 1.3 * e, d * .15], c:0x2BA84A }, { f:'boite', d:[3.2 * e, .3, 1 * e], p:[w * .07, 1.2 * e, d * .15], r:[0, 0, .55], c:0x1B98E0 });
-        break;
-      }
-      case 'salon': {
-        // un salon fermé (vitré), un tapis, des canapés, un bar
-        p.push({ f:'boite', d:[w * .95, .1, d * .9], p:[0, .05, 0], c:0x5B4636 });
-        p.push(...cloisons(w, d, H, 0x2A2D43, ['+z'], .3, 0x8FA6BF), ...enseigne(d / 2, w, H, 0xD4AF37, e));
-        for(let k = 0; k < 4; k++){ const x = (k % 2 ? 1 : -1) * w * .22, z = (k < 2 ? -1 : 1) * d * .16; p.push({ f:'boite', d:[2.4 * e, .7 * e, 1 * e], p:[x, .35 * e, z], c:0x3D405B }, { f:'boite', d:[2.4 * e, .7 * e, .3 * e], p:[x, .9 * e, z + .5 * e], c:0x3D405B }, { f:'cyl', d:[.6 * e, .6 * e, .6 * e, 10], p:[x, .3 * e, z - 1.3 * e], c:0xD4AF37 }); }
-        p.push({ f:'boite', d:[w * .4, 1.1 * e, .9 * e], p:[0, .55 * e, -d * .38], c:0xD4AF37 }, ...plante(-w * .4, -d * .38, e), ...plante(w * .4, -d * .38, e));
-        break;
-      }
-      case 'plantes':
-        for(let k = 0; k < 3; k++){ const x = (k - 1) * w * .28; p.push({ f:'boite', d:[1.6 * e, .8 * e, 1.6 * e], p:[x, .4 * e, 0], c:0xB07D62 }, { f:'boule', d:[1 * e, 1], p:[x, 1.7 * e, 0], c:0x4E8F3E }, { f:'boule', d:[.6 * e, 1], p:[x + .5 * e, 2.4 * e, .2], c:0x5FA35A }); }
-        p.push({ f:'boite', d:[3 * e, .5 * e, .8 * e], p:[0, .45 * e, d * .3], c:0x8B5A3C });
-        break;
-      case 'fontaine': {
-        const r0 = Math.min(w, d) * .3;
-        p.push({ f:'cyl', d:[r0, r0 * 1.05, .7 * e, 24], p:[0, .35 * e, 0], c:0xD9DEE4 }, { f:'cyl', d:[r0 * .88, r0 * .88, .1, 24], p:[0, .72 * e, 0], c:0x5FB8E6 }, { f:'cyl', d:[.4 * e, .5 * e, 2.4 * e, 8], p:[0, 1.2 * e, 0], c:0xD9DEE4 }, { f:'cyl', d:[1 * e, .6 * e, .3 * e, 12], p:[0, 2.5 * e, 0], c:0xD9DEE4 }, { f:'boule', d:[.5 * e, 1], p:[0, 2.9 * e, 0], c:0x8ECAE6 });
-        for(let k = 0; k < 4; k++){ const a = k * Math.PI / 2 + .4; p.push({ f:'boite', d:[2.4 * e, .5 * e, .8 * e], p:[Math.cos(a) * (r0 + 1.6 * e), .4 * e, Math.sin(a) * (r0 + 1.6 * e)], r:[0, -a + Math.PI / 2, 0], c:0x8B5A3C }); }
-        break;
-      }
-      default: mobilierGen(type, niv, cw, cd, p, e, w, d, H, coul);
-    }
-    return p;
-  }
-  // les constructions du catalogue (restaurants, cafés, bars, boutiques, services, décorations) : un décor de base par famille, des accessoires propres à chacune
-  const hachage = t => { let h = 0; for(const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 997; return h; };
-  function mobilierGen(type, niv, cw, cd, p, e, w, d, H, coulCss){
-    const Mo = M.MODULES[type], coul = parseInt(String(Mo.coul).replace('#', ''), 16), hh = hachage(type), clr = c => new T3.Color(c).lerp(new T3.Color(0xFFFFFF), .5).getHex();
-    const table = (x, z, c1 = 0xFFFFFF, haute = false) => { p.push({ f:'cyl', d:[.8 * e, .8 * e, .1, 14], p:[x, (haute ? 1.5 : 1) * e, z], c:c1 }, { f:'cyl', d:[.1, .1, (haute ? 1.5 : 1) * e, 6], p:[x, (haute ? .75 : .5) * e, z], c:0x3A3F47 }); };
-    const chaise = (x, z, c) => p.push({ f:'boite', d:[.55 * e, .55 * e, .55 * e], p:[x, .3 * e, z], c });
-    const tabouret = (x, z, c) => p.push({ f:'cyl', d:[.28 * e, .28 * e, .1, 10], p:[x, .85 * e, z], c }, { f:'cyl', d:[.07, .07, .85 * e, 5], p:[x, .42 * e, z], c:0x3A3F47 });
-    const comptoir = (x, z, lg, c, haut = 1.15) => p.push({ f:'boite', d:[lg, haut * e, 1 * e], p:[x, haut * e / 2, z], c }, { f:'boite', d:[lg + .1, .12, 1.15 * e], p:[x, haut * e + .06, z], c:0xF4F1DE });
-    const enseigneP = (z, c) => p.push({ f:'boite', d:[w * .45, .9 * e, .3], p:[0, H + .6 * e, z], c }, { f:'boite', d:[w * .45 - .6, .25 * e, .32], p:[0, H + .6 * e, z], c:0xFFFFFF });
-    const g = Mo.gen;
-    if(g === 'resto' || g === 'cafe' || g === 'bar'){
-      const sol = { fastfood:0xE9C46A, pizzeria:0xB5835A, brasserie:0x6B4A2F, sushi:0x2B2D42, gastro:0xE9E4D8, coffeeshop:0x8B5A3C, boulangerie:0xF1DFC1, salonthe:0xD8E2DC, bar_jus:0xF4E1B0, pub:0x5B3A24, bar_cocktail:0x2D1B3D, bar_vin:0x4A1D2B }[type] || 0xB5835A;
-      p.push({ f:'boite', d:[w * .95, .08, d * .9], p:[0, .04, 0], c:sol });
-      p.push(...cloisons(w, d, 1.3 * e, coul, ['+z', '-x'], .35));
-      p.push({ f:'boite', d:[w * .5, 1.2 * e, .15], p:[w * .1, 3 * e, -d / 2 + .1], c:0x14233A }, { f:'boite', d:[w * .46, .22 * e, .17], p:[w * .1, 3.35 * e, -d / 2 + .1], c:coul });
-      enseigneP(d / 2, coul);
-      if(g === 'bar'){
-        comptoir(w * .05, -d * .3, w * .7, coul === 0 ? 0x6B4A2F : coul, 1.3);
-        for(let k = 0; k < 5; k++) tabouret(-w * .26 + k * w * .16, -d * .3 + 1.3 * e, [0xE5383B, 0x1B98E0, 0xF2C230][(k + hh) % 3]);
-        for(let k = 0; k < 8; k++) p.push({ f:'cyl', d:[.1 * e, .1 * e, .6 * e, 6], p:[-w * .3 + k * w * .09, 2.6 * e, -d / 2 + .5 * e], c:[0x2A9D8F, 0xE76F51, 0xF4A261, 0x6D597A][k % 4] });      // les bouteilles
-        p.push({ f:'boite', d:[w * .7, .12, .5 * e], p:[w * .05, 2.2 * e, -d / 2 + .5 * e], c:0x3A3F47 });
-        if(type === 'pub') for(let k = 0; k < 2; k++) p.push({ f:'cyl', d:[.5 * e, .5 * e, .8 * e, 10], p:[w * .3 + k * .9 * e, .4 * e, d * .25], c:0x7A4A24 });
-        if(type === 'bar_cocktail') for(let k = 0; k < 3; k++) p.push({ f:'boule', d:[.3 * e, 1], p:[-w * .25 + k * w * .25, 3.4 * e, -d * .1], c:0xC77DFF });
-        if(type === 'bar_vin') for(let k = 0; k < 3; k++) p.push({ f:'cyl', d:[.55 * e, .55 * e, .9 * e, 10], p:[-w * .38 + k * .9 * e, .45 * e, d * .3], r:[Math.PI / 2, 0, 0], c:0x7A4A24 });
-        if(type === 'bar_jus') for(let k = 0; k < 6; k++) p.push({ f:'boule', d:[.2 * e, 0], p:[-w * .25 + k * w * .1, 1.5 * e, -d * .3], c:[0xF18F01, 0x2BA84A, 0xE5383B][k % 3] });
-        for(let k = 0; k < 2; k++) table(-w * .2 + k * w * .4, d * .15, 0xF4F1DE, true);
-      } else if(g === 'cafe'){
-        comptoir(w * .1, -d * .34, w * .55, coul);
-        p.push({ f:'boite', d:[.8 * e, .8 * e, .6 * e], p:[w * .22, 1.6 * e, -d * .38], c:0x3A3F47 });
-        if(type === 'boulangerie') for(let k = 0; k < 5; k++) p.push({ f:'boite', d:[.5 * e, .22 * e, .35 * e], p:[w * .1 - w * .2 + k * w * .1, 1.35 * e, -d * .34], c:[0xC68642, 0xE0AC69, 0xA5672B][k % 3] });
-        for(let k = 0; k < 4; k++){ const x = -w * .3 + (k % 2) * w * .5, z = d * .02 + Math.floor(k / 2) * d * .28; table(x, z, type === 'salonthe' ? 0xFAF3E0 : 0xF4F1DE, type === 'coffeeshop'); chaise(x + 1.1 * e, z, 0x2A6F4D); chaise(x - 1.1 * e, z, 0x2A6F4D); if(type === 'salonthe') p.push({ f:'boule', d:[.2 * e, 0], p:[x, 1.25 * e, z], c:0xE9C46A }); }
-      } else {
-        const nb = type === 'fastfood' ? 8 : type === 'gastro' ? 4 : 6;
-        comptoir(w * .1, -d * .36, w * .6, coul);
-        if(type === 'pizzeria') p.push({ f:'boule', d:[1.1 * e, 1], p:[w * .3, 1.2 * e, -d * .36], s:[1, .7, 1], c:0xB5532A });
-        if(type === 'sushi') p.push({ f:'boite', d:[w * .7, .3 * e, 1 * e], p:[0, 1 * e, -d * .05], c:0x1B1B1B }, ...[0, 1, 2, 3, 4, 5].map(k => ({ f:'cyl', d:[.22 * e, .22 * e, .1, 8], p:[-w * .3 + k * w * .12, 1.2 * e, -d * .05], c:[0xE5383B, 0xFFFFFF, 0xF2C230][k % 3] })));
-        for(let k = 0; k < nb; k++){
-          const x = -w * .32 + (k % 3) * w * .32, z = -d * .02 + Math.floor(k / 3) * d * .3;
-          if(type === 'sushi'){ tabouret(-w * .3 + (k % 6) * w * .12, d * .1, 0xE5383B); if(k > 5) break; continue; }
-          table(x, z, type === 'pizzeria' ? 0xE5383B : type === 'gastro' ? 0xFFFFFF : 0xF4F1DE);
-          if(type === 'fastfood') p.push({ f:'boite', d:[1.5 * e, .5 * e, .5 * e], p:[x, .3 * e, z - 1 * e], c:0xE63946 }, { f:'boite', d:[1.5 * e, .5 * e, .5 * e], p:[x, .3 * e, z + 1 * e], c:0xE63946 });
-          else for(const [dx, dz] of [[1, 0], [-1, 0]]) chaise(x + dx * 1.15 * e, z + dz * 1.15 * e, type === 'gastro' ? 0x6D597A : 0x8B2E2E);
-          if(type === 'gastro') p.push({ f:'cyl', d:[.04, .04, .3 * e, 5], p:[x, 1.25 * e, z], c:0xFFE9A8 });
-        }
-        if(type === 'gastro') p.push({ f:'boule', d:[.9 * e, 1], p:[0, 3.4 * e, 0], c:0xFFE9A8 });
-      }
-    } else if(g === 'shop'){
-      p.push(...cloisons(w, d, H, coul, ['+z'], .35, 0xBFD9EA), ...enseigne(d / 2, w, H, coul, e));
-      p.push({ f:'boite', d:[.8 * e, 2.4 * e, d * .75], p:[-w / 2 + .7 * e, 1.2 * e, -d * .05], c:0xF4F1DE });
-      p.push({ f:'boite', d:[2.4 * e, 1.1 * e, 1 * e], p:[w * .3, .55 * e, d * .2], c:0x6B4A2F }, { f:'boite', d:[.5 * e, .4 * e, .4 * e], p:[w * .3, 1.3 * e, d * .2], c:0x1E2A38 }, ...agent(w * .3, d * .2 - 1.1 * e, coul, e));
-      const rayon = (x, z, c) => { p.push({ f:'boite', d:[w * .5, 1.8 * e, .7 * e], p:[x, .9 * e, z], c:0xF4F1DE }); for(let k = 0; k < 6; k++) p.push({ f:'boite', d:[.55 * e, .4 * e, .45 * e], p:[x - w * .2 + k * w * .08, 1.95 * e, z], c:c[k % c.length] }); };
-      switch(type){
-        case 'presse': rayon(-w * .1, -d * .25, [0xE5383B, 0x1B98E0, 0xF2C230, 0xFFFFFF]); p.push({ f:'boite', d:[1.4 * e, 1.2 * e, .6 * e], p:[-w * .1, .6 * e, d * .05], r:[-.3, 0, 0], c:0xE9C46A }); break;
-        case 'souvenirs': p.push({ f:'cyl', d:[.5 * e, .5 * e, 2 * e, 8], p:[-w * .1, 1 * e, -d * .15], c:0xE76F51 }); for(let k = 0; k < 6; k++) p.push({ f:'boule', d:[.35 * e, 1], p:[-w * .3 + k * w * .12, 1.2 * e, d * .08], c:[0xF2C230, 0xE5383B, 0x1B98E0][k % 3] }); break;
-        case 'pharmacie': rayon(-w * .1, -d * .25, [0xFFFFFF, 0x2A9D8F]); p.push({ f:'boite', d:[1.6 * e, .5 * e, .3], p:[0, H + 1.5 * e, d / 2], c:0x2BA84A }, { f:'boite', d:[.5 * e, 1.6 * e, .32], p:[0, H + 1.5 * e, d / 2], c:0x2BA84A }); break;
-        case 'jouets': for(let k = 0; k < 6; k++) p.push({ f:'boite', d:[.8 * e, .8 * e, .8 * e], p:[-w * .3 + (k % 3) * w * .2, .4 * e + (k > 2 ? .8 * e : 0), -d * .1], c:[0xE5383B, 0xF2C230, 0x1B98E0, 0x2BA84A][k % 4] }); p.push({ f:'boule', d:[.6 * e, 1], p:[w * .05, 1.8 * e, -d * .2], c:0xC68642 }); break;
-        case 'mode': for(let k = 0; k < 3; k++) p.push({ f:'cyl', d:[.25 * e, .35 * e, 1.1 * e, 8], p:[-w * .3 + k * w * .25, 1.4 * e, -d * .1], c:[0xD81159, 0x8F2D56, 0x218380][k] }, { f:'boule', d:[.22 * e, 1], p:[-w * .3 + k * w * .25, 2.2 * e, -d * .1], c:0xE8D5C4 }, { f:'cyl', d:[.05, .05, 1.1 * e, 6], p:[-w * .3 + k * w * .25, .55 * e, -d * .1], c:0x3A3F47 }); rayon(0, -d * .38, [0xD81159, 0xFFFFFF, 0x218380]); break;
-        case 'parfumerie': for(let k = 0; k < 2; k++) p.push({ f:'boite', d:[w * .45, 1 * e, .9 * e], p:[-w * .12, .5 * e, -d * .28 + k * d * .3], c:0xFFFFFF }); for(let k = 0; k < 8; k++) p.push({ f:'cyl', d:[.1 * e, .12 * e, .4 * e, 6], p:[-w * .3 + k * w * .07, 1.25 * e, -d * .28 + (k % 2) * d * .3], c:[0xB5838D, 0xFFB5A7, 0xFCD5CE][k % 3] }); break;
-        case 'spiritueux': for(let k = 0; k < 10; k++) p.push({ f:'cyl', d:[.1 * e, .12 * e, .7 * e, 6], p:[-w * .35 + k * w * .075, 1.5 * e, -d * .4], c:[0x5C3D2E, 0x2A6F4D, 0x8D6E3F][k % 3] }); rayon(0, -d * .1, [0x5C3D2E, 0xE9C46A]); break;
-        case 'electronique': for(let k = 0; k < 3; k++) p.push({ f:'boite', d:[1.2 * e, .8 * e, .12], p:[-w * .3 + k * w * .25, 2.1 * e, -d * .4], c:0x0B1320 }, { f:'boite', d:[1 * e, .6 * e, .14], p:[-w * .3 + k * w * .25, 2.1 * e, -d * .4 + .05], c:0x4CC9F0 }); rayon(0, -d * .1, [0x1D3557, 0x4CC9F0]); break;
-        case 'bijouterie': for(let k = 0; k < 2; k++) p.push({ f:'boite', d:[w * .4, 1.1 * e, .9 * e], p:[-w * .15, .55 * e, -d * .28 + k * d * .3], c:0x14233A }, { f:'boite', d:[w * .4, .5 * e, .9 * e], p:[-w * .15, 1.35 * e, -d * .28 + k * d * .3], c:0xBFE3F0 }); for(let k = 0; k < 5; k++) p.push({ f:'boule', d:[.12 * e, 0], p:[-w * .3 + k * w * .12, 1.45 * e, -d * .13], c:0xFFD700 }); break;
-        default: rayon(-w * .1, -d * .25, [0xF2C230, 0x1B98E0, 0x2BA84A, 0xD7263D]);
-      }
-      p.push(...plante(w * .42, d / 2 + .9 * e, e));
-    } else if(g === 'service'){
-      p.push(...cloisons(w, d, 2.2 * e, coul, ['+z'], .4, 0xBFD9EA), ...enseigne(d / 2, w, 2.2 * e, coul, e));
-      switch(type){
-        case 'change': comptoir(0, -d * .2, w * .7, 0x2D6A4F); for(let k = 0; k < 3; k++) p.push({ f:'boite', d:[1.2 * e, .7 * e, .1], p:[-w * .25 + k * w * .25, 2.3 * e, -d * .45], c:0x0B1320 }, { f:'boite', d:[1 * e, .4 * e, .12], p:[-w * .25 + k * w * .25, 2.3 * e, -d * .45], c:0x51CF66 }); p.push(...agent(0, -d * .36, 0x2D6A4F, e)); break;
-        case 'voiture': comptoir(0, -d * .25, w * .7, 0x0077B6); p.push({ f:'boite', d:[2.2 * e, .6 * e, 1 * e], p:[w * .15, 1.5 * e, -d * .25], c:0xE63946 }, { f:'boite', d:[1.2 * e, .45 * e, .9 * e], p:[w * .15, 2 * e, -d * .25], c:0xBFE3F0 }, ...agent(-w * .15, -d * .37, 0x0077B6, e)); break;
-        case 'douches': for(let k = 0; k < 4; k++){ const x = -w * .33 + k * w * .22; p.push({ f:'boite', d:[1.7 * e, 2.6 * e, 1.7 * e], p:[x, 1.3 * e, -d * .1], c:0xBFE3F0 }, { f:'boite', d:[1 * e, 2.2 * e, .1], p:[x, 1.1 * e, -d * .1 + .9 * e], c:0x48CAE4 }); } break;
-        case 'coworking': for(let k = 0; k < 4; k++){ const x = -w * .3 + (k % 2) * w * .5, z = -d * .15 + Math.floor(k / 2) * d * .38; p.push({ f:'boite', d:[2.2 * e, .12, 1.1 * e], p:[x, 1 * e, z], c:0xF4F1DE }, { f:'boite', d:[.9 * e, .5 * e, .6 * e], p:[x, 1.3 * e, z - .2 * e], c:0x1B1B1B }); chaise(x, z + 1 * e, 0x495057); } break;
-        case 'repos': for(let k = 0; k < 4; k++){ const x = -w * .3 + k * w * .2; for(let lv = 0; lv < 2; lv++) p.push({ f:'boite', d:[1.6 * e, 1.1 * e, 2.6 * e], p:[x, .6 * e + lv * 1.3 * e, -d * .15], c:lv ? 0x6C757D : 0x3D405B }, { f:'boite', d:[1.3 * e, .15 * e, 1.5 * e], p:[x, .7 * e + lv * 1.3 * e, -d * .1], c:0xF4F1DE }); } break;
-        case 'spa': for(let k = 0; k < 2; k++) p.push({ f:'boite', d:[1.1 * e, .8 * e, 2.4 * e], p:[-w * .15 + k * w * .35, .4 * e, -d * .1], c:0xF4F1DE }, { f:'boite', d:[1.1 * e, .1, 2.4 * e], p:[-w * .15 + k * w * .35, .85 * e, -d * .1], c:0x84A59D }); for(let k = 0; k < 4; k++) p.push({ f:'boule', d:[.2 * e, 0], p:[w * .3, .2 * e + k * .15, -d * .3 + k * .25], c:0x3D405B }); p.push(...plante(-w * .38, -d * .35, e), ...plante(w * .38, d * .2, e)); break;
-        default: comptoir(0, -d * .2, w * .6, coul);
-      }
-    } else if(g === 'deco'){
-      p.push({ f:'boite', d:[w * .85, .14, d * .85], p:[0, .07, 0], c:clr(coul) });
-      switch(type){
-        case 'jardin': for(let k = 0; k < 4; k++){ const x = (k % 2 ? 1 : -1) * w * .22, z = (k < 2 ? -1 : 1) * d * .22; p.push({ f:'cyl', d:[.35 * e, .45 * e, 3 * e, 7], p:[x, 1.7 * e, z], c:0x6B4A2F }, { f:'boule', d:[1.6 * e, 1], p:[x, 3.9 * e, z], c:0x4E8F3E }, { f:'boule', d:[1 * e, 1], p:[x + .6 * e, 4.5 * e, z], c:0x5FA35A }); } p.push({ f:'boite', d:[w * .85, .5 * e, .3], p:[0, .3 * e, d * .43], c:0x8B5A3C }); break;
-        case 'murvegetal': p.push({ f:'boite', d:[w * .8, 4.2 * e, .6 * e], p:[0, 2.1 * e, -d * .3], c:0x40916C }); for(let k = 0; k < 14; k++) p.push({ f:'boule', d:[.5 * e, 0], p:[-w * .34 + (k % 7) * w * .11, 1 * e + Math.floor(k / 7) * 2 * e, -d * .3 + .4 * e], c:[0x74C69D, 0x52B788, 0x2D6A4F][k % 3] }); break;
-        case 'statue': p.push({ f:'boite', d:[2.2 * e, 1.2 * e, 2.2 * e], p:[0, .6 * e, 0], c:0x8C949F }, { f:'boule', d:[1.3 * e, 1], p:[0, 2.4 * e, 0], s:[1, 1.4, 1], c:0xD4AF37 }, { f:'boite', d:[.5 * e, 2.4 * e, .5 * e], p:[.8 * e, 3.4 * e, 0], r:[0, .4, .5], c:0xD4AF37 }); break;
-        case 'piano': p.push({ f:'boite', d:[2.4 * e, .9 * e, 3 * e], p:[0, 1.1 * e, 0], c:0x111111 }, { f:'boite', d:[2.4 * e, .1, 3 * e], p:[0, 1.75 * e, -.1], r:[0, 0, .35], c:0x1B1B1B }, ...[[-1, -1], [1, -1], [0, 1.2]].map(([dx, dz]) => ({ f:'cyl', d:[.1 * e, .1 * e, 1.1 * e, 6], p:[dx * e, .55 * e, dz * e], c:0x111111 })), { f:'boite', d:[1.4 * e, .5 * e, .6 * e], p:[0, .6 * e, 2 * e], c:0x3A3F47 }); break;
-        case 'horloge': p.push({ f:'boite', d:[1.2 * e, 5 * e, 1.2 * e], p:[0, 2.5 * e, 0], c:0xB08968 }, { f:'cyl', d:[1.6 * e, 1.6 * e, .3 * e, 20], p:[0, 4.8 * e, .65 * e], r:[Math.PI / 2, 0, 0], c:0xFFFFFF }, { f:'boite', d:[.1, 1.1 * e, .1], p:[0, 5 * e, .85 * e], c:0x1B1B1B }, { f:'boite', d:[.8 * e, .1, .1], p:[.4 * e, 4.8 * e, .85 * e], c:0x1B1B1B }); break;
-        case 'aquarium': p.push({ f:'boite', d:[w * .7, 3 * e, d * .45], p:[0, 1.5 * e, 0], c:0x4CC9F0 }, { f:'boite', d:[w * .74, .5 * e, d * .5], p:[0, .25 * e, 0], c:0x3A3F47 }, { f:'boite', d:[w * .74, .3 * e, d * .5], p:[0, 3.1 * e, 0], c:0x3A3F47 }); for(let k = 0; k < 8; k++) p.push({ f:'boule', d:[.2 * e, 0], p:[-w * .28 + k * w * .08, 1 * e + (k % 3) * .7 * e, (k % 2 ? 1 : -1) * d * .1], s:[1.6, 1, 1], c:[0xF18F01, 0xFFD60A, 0xE5383B][k % 3] }); break;
-        case 'maquette': p.push({ f:'cyl', d:[.15 * e, .15 * e, 5 * e, 6], p:[0, 2.5 * e, 0], c:0x8C949F }, { f:'cyl', d:[.5 * e, .35 * e, 5 * e, 10], p:[0, 5.6 * e, 0], r:[Math.PI / 2, 0, 0], c:0xF4F6F8 }, { f:'boite', d:[6 * e, .12 * e, 1.2 * e], p:[0, 5.5 * e, .3 * e], c:0xC9CED6 }, { f:'boite', d:[1.6 * e, .12 * e, .7 * e], p:[0, 5.7 * e, -2.2 * e], c:0xC9CED6 }, { f:'boite', d:[.12 * e, 1.1 * e, .7 * e], p:[0, 6.1 * e, -2.2 * e], c:0x1B6EC2 }); break;
-        default: p.push(...plante(0, 0, e));
-      }
-    }
-  }
   function construireInterieur(A, Pl){
     const cle = A.terminal.l + 'x' + A.terminal.h + 'z' + A.terminal.la + 'r' + (A.terminal.cr || 0) + ':' + A.terminal.modules.map(m => m.type + m.x + m.y + m.niv + 'r' + (m.rot || 0)).join(',') + '|' + (A.terminal.petits || []).map(p => p.type + p.x + '.' + p.y + 'r' + (p.rot || 0)).join(',') + '|' + A.portes.map(g => g.nom + g.taille + (g.passerelle ? 'p' : '')).join(',');
     if(cle === cleInt && interieur) return;
     cleInt = cle;
     if(interieur){ monde.remove(interieur); interieur.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }
-    const G = grilleT(A, Pl), pieces = [], sol = [], interieur2 = [];
-    // le carrelage, la ligne jaune de la sûreté (entre la rangée côté ville et le reste)
-    // les allées (un sol clair et chaud) et le carrelage de chaque case
-    sol.push({ f:'boite', d:[G.T.x1 - G.T.x0 - 2 * MARGE_X + 2, .08, G.pd * G.h + 2], p:[(G.T.x0 + G.T.x1) / 2, .52, G.T.z1 - MARGE_Z - G.pd * G.h / 2], c:0xF1ECE2 });
-    for(let x = 0; x < G.l; x++) for(let y = 0; y < G.h; y++){ const c = G.centre(x, y); sol.push({ f:'boite', d:[G.pw - .05, .1, G.pd - .05], p:[c.x, .55, c.z], c:(COUL_SOL[G.zone(x, y)])[(x + y) % 2] }); }
-    // les zones : un cadre de leur couleur au sol, des murs vitrés avec des portes (une réserve vide est fermée par une séparation)
-    const X = i => G.T.x1 - MARGE_X - i * G.pw, Zr = jj => G.T.z1 - MARGE_Z - jj * G.pd, largP = G.pw / 4, colsP = M.colonnesPortes(A);
-    const cadre = (x0, x1, z0, z1, coul, pointille) => {                      // x0 < x1 et z0 < z1 (monde)
-      const ep = .8, seg = (xa, za, xb, zb) => {
-        const horiz = Math.abs(zb - za) < .01, lg = horiz ? xb - xa : zb - za;
-        if(!pointille){ sol.push({ f:'boite', d:horiz ? [lg, .1, ep] : [ep, .1, lg], p:[(xa + xb) / 2, .66, (za + zb) / 2], c:coul }); return; }
-        for(let t = 0; t < lg; t += 6){ const l2 = Math.min(3.5, lg - t); sol.push({ f:'boite', d:horiz ? [l2, .1, ep] : [ep, .1, l2], p:horiz ? [xa + t + l2 / 2, .66, za] : [xa, .66, za + t + l2 / 2], c:coul }); }
-      };
-      seg(x0, z0 + ep / 2, x1, z0 + ep / 2); seg(x0, z1 - ep / 2, x1, z1 - ep / 2); seg(x0 + ep / 2, z0, x0 + ep / 2, z1); seg(x1 - ep / 2, z0, x1 - ep / 2, z1);
+    const G = grilleT(A, Pl), pieces = [], sol = [], interieur2 = []; sieges = []; personnel = [];
+    const e = ECH_P, T = G.T, X = i => T.x1 - MARGE_X - i * G.pw, Zr = jj => T.z1 - MARGE_Z - jj * G.pd, largP = G.pw / 4, colsP = M.colonnesPortes(A);
+    // le carrelage : de grandes dalles claires, teintées selon la zone, avec une allée plus chaude dans les commerces
+    const dalle = (x0, x1, z0, z1, zone, y = .56) => { const m = new T3.Mesh(new T3.PlaneGeometry(x1 - x0, z1 - z0), new T3.MeshLambertMaterial({ map:carrelage(zone, (x1 - x0) / 17, (z1 - z0) / 17) })); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.receiveShadow = true; interieur2.push(m); };
+    dalle(T.x0 + 1, T.x1 - 1, T.z0 + JETEE, T.z1 - 1, 'allee', .54); dalle(T.x0 + 1, T.x1 - 1, T.z0 + 1, T.z0 + JETEE, 'jetee');
+    dalle(X(G.cd0), X(0), Zr(1), Zr(0), 'dep', .58); if(G.cr > 0) dalle(X(G.ca0), X(G.cd0), Zr(1), Zr(0), 'res', .58); if(G.ca0 < G.l) dalle(X(G.l), X(G.ca0), Zr(1), Zr(0), 'arr', .58); dalle(X(G.l), X(0), Zr(G.h), Zr(1), 'com', .58);
+    // une bande de couleur au sol, au bord de chaque zone (en pointillés pour la réserve)
+    const cadre = (x0, x1, z0, z1, coul, pointille) => {
+      const ep = .42, seg = (xa, za, xb, zb) => { const horiz = Math.abs(zb - za) < .01, lg = horiz ? xb - xa : zb - za, morceau = (t, l) => sol.push({ f:'boite', d:horiz ? [l, .05, ep] : [ep, .05, l], p:horiz ? [xa + t + l / 2, .62, za] : [xa, .62, za + t + l / 2], c:coul }); if(!pointille) morceau(0, lg); else for(let t = 0; t < lg; t += 5) morceau(t, Math.min(2.8, lg - t)); };
+      const g = .5; seg(x0 + g, z0 + g, x1 - g, z0 + g); seg(x0 + g, z1 - g, x1 - g, z1 - g); seg(x0 + g, z0 + g, x0 + g, z1 - g); seg(x1 - g, z0 + g, x1 - g, z1 - g);
     };
-    const mur = (xa, za, xb, zb, coul) => {                                    // un mur : soubassement de la couleur de la zone, vitre, liseré
-      const horiz = Math.abs(zb - za) < .01, lg = Math.hypot(xb - xa, zb - za), cx = (xa + xb) / 2, cz = (za + zb) / 2, hm = 4.2;
-      if(lg < .5) return;
-      pieces.push({ f:'boite', d:horiz ? [lg, 1.2, .4] : [.4, 1.2, lg], p:[cx, .6 + .6, cz], c:coul }, { f:'boite', d:horiz ? [lg, hm - 1.2, .14] : [.14, hm - 1.2, lg], p:[cx, .6 + 1.2 + (hm - 1.2) / 2, cz], c:0xBFE3F0 },
-        { f:'boite', d:horiz ? [lg, .2, .55] : [.55, .2, lg], p:[cx, .6 + hm, cz], c:0x5C6672 });
+    // les séparations : un muret blanc à lisse de bois, une vitre, des montants fins
+    const mur = (xa, za, xb, zb, coul) => {
+      const horiz = Math.abs(zb - za) < .01, lg = Math.hypot(xb - xa, zb - za), cx = (xa + xb) / 2, cz = (za + zb) / 2, y0 = .6; if(lg < .5) return; const g = (a, b) => horiz ? [a, b] : [b, a], bl = (l, h, p, y, c, v) => { const [w, d] = g(l, p); pieces.push({ f:'boite', d:[w, h, d, v ? 0 : undefined], p:[cx, y0 + y + h / 2, cz], c, v }); };
+      bl(lg, .85, .42, 0, 0xF6F2EA); bl(lg, .2, .46, .16, coul); bl(lg + .1, .12, .56, .85, 0xE3C39B); bl(lg - .2, 2.3, .06, .97, 0xCFE9F4, 1); bl(lg, .12, .2, 3.27, 0xF6F2EA);
+      const n = Math.max(1, Math.round(lg / 5)); for(let k = 0; k <= n; k++) pieces.push({ f:'boite', d:[.16, 2.4, .16], p:[horiz ? xa + k * lg / n : cx, y0 + 2.1, horiz ? cz : za + k * lg / n], c:0xF6F2EA });
     };
-    // le mur entre le hall (rangée 0) et les commerces, avec une porte devant chaque contrôle et chaque poste d'arrivée
     { let xs = [[X(G.l), X(0)]];
       for(const c of colsP){ const xc = (X(c) + X(c + 1)) / 2, a0 = xc - largP / 2, b0 = xc + largP / 2, nx = [];
         for(const [lo, hi] of xs){ if(b0 <= lo || a0 >= hi){ nx.push([lo, hi]); continue; } if(a0 > lo) nx.push([lo, a0]); if(b0 < hi) nx.push([b0, hi]); }
-        xs = nx;
-        const zn = G.zone(c, 0), pc = COUL_ZONE[zn] || 0x2A9D8F;
-        pieces.push({ f:'boite', d:[.5, 3.6, .6], p:[a0, .6 + 1.8, Zr(1)], c:pc }, { f:'boite', d:[.5, 3.6, .6], p:[b0, .6 + 1.8, Zr(1)], c:pc }, { f:'boite', d:[largP + 1, .5, .6], p:[xc, .6 + 3.8, Zr(1)], c:pc });   // le chambranle de la porte
-      }
+        xs = nx; const pc = COUL_ZONE[G.zone(c, 0)] || 0x2A9D8F;
+        for(const q of [a0, b0]) pieces.push({ f:'boite', d:[.55, 4.1, .7], p:[q, .6 + 2.05, Zr(1)], c:0xF6F2EA }); pieces.push({ f:'boite', d:[largP + 1.1, .75, .8], p:[xc, .6 + 4.3, Zr(1)], c:pc });
+        sol.push({ f:'boite', d:[largP - .6, .04, 2.6], p:[xc, .64, Zr(1)], c:new T3.Color(pc).lerp(new T3.Color(0xFFFFFF), .55).getHex() }); }
       for(const [lo, hi] of xs){ const col = Math.max(0, Math.min(G.l - 1, Math.floor((X(0) - (lo + hi) / 2) / G.pw))); mur(lo, Zr(1), hi, Zr(1), COUL_ZONE[G.zone(col, 0)] || 0x8C949F); }
     }
-    // les murs verticaux du hall entre les zones (Départs | réserve | Arrivées)
-    for(const i2 of G.cr > 0 ? [G.cd0, G.ca0] : (G.cd0 < G.l ? [G.cd0] : [])) mur(X(i2), Zr(1), X(i2), Zr(0), 0x8C949F);
-    cadre(X(G.cd0), X(0), Zr(1), Zr(0), COUL_ZONE.dep, false);
-    if(G.cr > 0) cadre(X(G.ca0), X(G.cd0), Zr(1), Zr(0), COUL_ZONE.res, true);
-    if(G.ca0 < G.l) cadre(X(G.l), X(G.ca0), Zr(1), Zr(0), COUL_ZONE.arr, false);
-    cadre(X(G.l), X(0), Zr(G.h), Zr(1), COUL_ZONE.com, false);
-    if(G.cr > 0){ const xr = (X(G.cd0) + X(G.ca0)) / 2, tr = new T3.Mesh(new T3.PlaneGeometry(Math.min(G.cr * G.pw * .8, 26), Math.min(G.cr * G.pw * .8, 26) * .24), new T3.MeshBasicMaterial({ map:texteCache('RÉSERVE · agrandissement', '#2F6FE0', '#FFFFFF', 1024), transparent:true })); tr.rotation.x = -Math.PI / 2; tr.rotation.z = Math.PI; tr.position.set(xr, .72, Zr(.5)); interieur2.push(tr); }
-    // les petits objets, dans leur petite case
-    for(const q of A.terminal.petits || []){ const c = G.sub(q.x, q.y); for(const o of tournerPieces(petitObjet(q.type, G.epetit), q.rot || 0)){ o.p = [o.p[0] + c.x, o.p[1] + .6, o.p[2] + c.z]; pieces.push(o); } }
+    for(const i2 of G.cr > 0 ? [G.cd0, G.ca0] : (G.cd0 < G.l ? [G.cd0] : [])) mur(X(i2), Zr(1), X(i2), Zr(0), 0x9AA6B4);
+    cadre(X(G.cd0), X(0), Zr(1), Zr(0), COUL_ZONE.dep, false); if(G.cr > 0) cadre(X(G.ca0), X(G.cd0), Zr(1), Zr(0), COUL_ZONE.res, true); if(G.ca0 < G.l) cadre(X(G.l), X(G.ca0), Zr(1), Zr(0), COUL_ZONE.arr, false);
+    if(G.cr > 0){ const xr = (X(G.cd0) + X(G.ca0)) / 2, tr = new T3.Mesh(new T3.PlaneGeometry(Math.min(G.cr * G.pw * .8, 26), Math.min(G.cr * G.pw * .8, 26) * .24), new T3.MeshBasicMaterial({ map:texteCache('RÉSERVE · agrandissement', '#6F96D6', '#FFFFFF', 1024), transparent:true })); tr.rotation.x = -Math.PI / 2; tr.rotation.z = Math.PI; tr.position.set(xr, .72, Zr(.5)); interieur2.push(tr); }
+    // poser un meuble : ses pièces, ses places assises ou debout, son personnel, ses panneaux écrits
+    const poser = (m, cx, cz, y, rot) => {
+      const a = rot * Math.PI / 2; for(const q of tournerPieces(m.p, rot)){ q.p = [q.p[0] + cx, q.p[1] + y, q.p[2] + cz]; pieces.push(q); }
+      for(const q of m.pl || []){ const o2 = tournerXZ(q.x, q.z, rot); sieges.push({ x:cx + o2.x, z:cz + o2.z, y:y + q.y, cap:q.cap + a, pose:q.pose, pris:false, type:m.type }); }
+      for(const q of m.gens || []){ const o2 = tournerXZ(q.x, q.z, rot); personnel.push({ x:cx + o2.x, z:cz + o2.z, y, cap:q.cap + a, m:q.m }); }
+      for(const q of m.txt || []) for(const sg of [1, -1]){ const o2 = tournerXZ(q.x, q.z + sg * q.ep, rot), pan = new T3.Mesh(new T3.PlaneGeometry(q.l, q.h), new T3.MeshBasicMaterial({ map:texteCache(q.t, q.fond, q.coul, 128 * q.l / q.h > 700 ? 1024 : 128 * q.l / q.h > 330 ? 512 : 256) })); pan.position.set(cx + o2.x, y + q.y, cz + o2.z); pan.rotation.y = a + (sg < 0 ? Math.PI : 0); interieur2.push(pan); }
+    };
+    for(const q of A.terminal.petits || []){ const c = G.sub(q.x, q.y); poser(MEUB.petit(q.type, G.epetit), c.x, c.z, .6, q.rot || 0); }
     for(const m of A.terminal.modules){
-      const c = G.centre(m.x, m.y);
-      sol.push({ f:'boite', d:[G.cw - 1.2, .12, G.cd - 1.2], p:[c.x, .64, c.z], c:clair(M.MODULES[m.type].coul) });
-      const rot = m.rot || 0, imp = rot % 2;
-      for(const q of tournerPieces(mobilier(m.type, m.niv, imp ? G.cd : G.cw, imp ? G.cw : G.cd), rot)){ q.p = [q.p[0] + c.x, q.p[1] + .65, q.p[2] + c.z]; pieces.push(q); }
+      const c = G.centre(m.x, m.y), rot = m.rot || 0, imp = rot % 2, o2 = MEUB.module(m.type, m.niv, imp ? G.cd : G.cw, imp ? G.cw : G.cd); o2.type = m.type;
+      if(m.y === 0) sol.push({ f:'boite', d:[G.cw - .4, .05, G.cd - .4], p:[c.x, .6, c.z], c:0xFBF9F4 });
+      poser(o2, c.x, c.z, .62, rot);
     }
     interieur = new T3.Group(); for(const m of interieur2) interieur.add(m);
     // la jetée : les portes d'embarquement le long de la façade côté pistes
-    const T = G.T, e = ECH_P;
-    sol.push({ f:'boite', d:[T.x1 - T.x0 - 2, .1, JETEE - 1], p:[(T.x0 + T.x1) / 2, .55, T.z0 + JETEE / 2], c:0xD3DAE3 });
-    sol.push({ f:'boite', d:[T.x1 - T.x0 - 2, .12, .5], p:[(T.x0 + T.x1) / 2, .62, T.z0 + JETEE], c:0x8C949F });
     Pl.postes.forEach((po, i) => {
-      const g = A.portes[i], gx = clamp(po.cx + 6, T.x0 + 9, T.x1 - 9), lz = Math.min(po.w - 6, 30), z0 = T.z0 + 1.2, zc = T.z0 + JETEE / 2;
-      sol.push({ f:'boite', d:[lz, .13, JETEE - 2.5], p:[gx, .63, zc], c:g.passerelle ? 0x274C77 : 0x4A6FA5 });
-      // la porte dans la façade (cadre jaune), le comptoir d'embarquement avec son agent et son écran
-      pieces.push({ f:'boite', d:[.4, 3.2 * e, .5], p:[gx - 1.6 * e, 1.6 * e + .6, z0], c:0xFFB703 }, { f:'boite', d:[.4, 3.2 * e, .5], p:[gx + 1.6 * e, 1.6 * e + .6, z0], c:0xFFB703 }, { f:'boite', d:[3.6 * e, .4, .5], p:[gx, 3.2 * e + .6, z0], c:0xFFB703 });
-      pieces.push({ f:'boite', d:[3 * e, 2.9 * e, .2], p:[gx, 1.5 * e + .6, z0 - .3], c:g.passerelle ? 0x3A3F47 : 0x6B7785 });
-      const dx = gx + 4.5 * e;
-      pieces.push({ f:'boite', d:[2.6 * e, 1.1 * e, 1 * e], p:[dx, .55 * e + .6, z0 + 2.6 * e], c:0xE9EDF2 }, { f:'boite', d:[2.6 * e, .15, 1.1 * e], p:[dx, 1.12 * e + .6, z0 + 2.6 * e], c:0x1B4E8C });
-      for(const q of agent(dx, z0 + 1.5 * e, 0x1B4E8C, e)){ q.p[1] += .6; pieces.push(q); }
-      pieces.push({ f:'cyl', d:[.1 * e, .1 * e, 2.4 * e, 6], p:[dx - 1.6 * e, 1.2 * e + .6, z0 + 2.6 * e], c:0x8C949F }, { f:'boite', d:[1.6 * e, 1 * e, .15], p:[dx - 1.6 * e, 2.6 * e + .6, z0 + 2.6 * e], c:0x14233A });
-      // les sièges de la porte, tournés vers les avions, et les barrières de l'embarquement
-      const nbS = Math.max(3, Math.floor(lz / (1.3 * e)) - 2);
-      for(let r = 0; r < 2; r++) for(let k = 0; k < nbS; k++){
-        const x = gx - (nbS - 1) * .65 * e + k * 1.3 * e, z = T.z0 + JETEE - 3 - r * 2.6 * e;
-        pieces.push({ f:'boite', d:[1.1 * e, .45 * e, .8 * e], p:[x, .45 * e + .6, z], c:0x2F6FB5 }, { f:'boite', d:[1.1 * e, .7 * e, .18 * e], p:[x, .95 * e + .6, z + .45 * e], c:0x24558C });
-      }
-      for(const q of [...poteau(gx - 3.2 * e, z0 + 3.2 * e, e), ...poteau(gx - 3.2 * e, z0 + 6 * e, e), sangle(gx - 3.2 * e - .02, gx - 3.2 * e + .02, z0 + 4.6 * e, e)]){ q.p[1] += .6; pieces.push(q); }
-      pieces.push({ f:'boite', d:[.15, 2.6 * e, 2.6 * e], p:[gx - 3.2 * e, .6 + .9 * e, z0 + 4.6 * e], c:0x1B4E8C, s:[1, .25, 1] });
-      // une cloison basse entre deux portes
-      pieces.push({ f:'boite', d:[.3, 1.2 * e, JETEE * .5], p:[gx + lz / 2 + 1, .6 + .6 * e, T.z0 + JETEE * .3], c:0xBFC5CC });
-      // le numéro : peint au sol, et sur un panneau suspendu
-      const num = new T3.Mesh(new T3.PlaneGeometry(6, 3), new T3.MeshBasicMaterial({ map:texteCache(g.nom, '#FFB703', '#14233A'), transparent:true }));
-      num.rotation.x = -Math.PI / 2; num.rotation.z = Math.PI; num.position.set(gx - 1, .72, z0 + 4.2); interieur.add(num);
-      const pan = new T3.Mesh(new T3.PlaneGeometry(6.5, 2.6), new T3.MeshBasicMaterial({ map:texteCache(`Porte ${g.nom}${g.passerelle ? '' : ' · bus'}`, '#14233A', '#FFB703'), side:T3.DoubleSide }));
-      pan.position.set(gx, 7, z0 + 4.5); pan.lookAt(gx, 13, z0 - 4.5); interieur.add(pan);
+      const g = A.portes[i], gx = clamp(po.cx + 6, T.x0 + 9, T.x1 - 9), lz = Math.min(po.w - 5, 32), z0 = T.z0 + 1.2;
+      const po2 = MEUB.porte(Math.min(lz, 2 * Math.min(gx - T.x0 - 2, T.x1 - 2 - gx)), JETEE - 2, !!g.passerelle); po2.type = 'porte'; poser(po2, gx, z0, .6, 0);
+      const num = new T3.Mesh(new T3.PlaneGeometry(5, 2.5), new T3.MeshBasicMaterial({ map:texteCache(g.nom, '#F1C968', '#3A4256', 256), transparent:true })); num.rotation.x = -Math.PI / 2; num.rotation.z = Math.PI; num.position.set(gx, .74, z0 + 3.6); interieur.add(num);
+      for(const sg of [1, -1]){ const pan = new T3.Mesh(new T3.PlaneGeometry(5.6, 1.4), new T3.MeshBasicMaterial({ map:texteCache(`Porte ${g.nom}${g.passerelle ? '' : ' · bus'}`, '#3E4F6E', '#FFE08A') })); pan.position.set(gx, 5.9, z0 + 1.2 + sg * .16); if(sg < 0) pan.rotation.y = Math.PI; interieur.add(pan); }
+      pieces.push({ f:'boite', d:[5.9, 1.65, .28], p:[gx, 5.9, z0 + 1.2], c:0x3E4F6E }); for(const s of [-1, 1]) pieces.push({ f:'cyl', d:[.07, .07, 4.7, 8], p:[gx + s * 2.6, 2.95, z0 + 1.2], c:0xBCC6D1 });
     });
-    // les grands panneaux « Départs » et « Arrivées » au-dessus des espaces de chaque côté
-    for(const m of A.terminal.modules){
-      const Mo = M.MODULES[m.type], dep = ['comptoir', 'securite', 'passeports'].includes(m.type), arr = ['tapis', 'douane'].includes(m.type);
-      if(!dep && !arr) continue;
-      const c = G.centre(m.x, m.y), txt = dep ? `DÉPARTS · ${Mo.nom}` : `ARRIVÉES · ${Mo.nom}`;
-      const pan = new T3.Mesh(new T3.PlaneGeometry(Math.min(G.cw * .6, 12), 2.2), new T3.MeshBasicMaterial({ map:texteCache(txt, dep ? '#FFB703' : '#2A9D8F', dep ? '#14233A' : '#FFFFFF', 1024), side:T3.DoubleSide }));
-      pan.position.set(c.x, 8, c.z); pan.lookAt(c.x, 14, c.z - 9); interieur.add(pan);
-      pieces.push({ f:'cyl', d:[.06, .06, 3, 4], p:[c.x - Math.min(G.cw * .6, 12) * .4, 10.4, c.z], c:0x5C6672 }, { f:'cyl', d:[.06, .06, 3, 4], p:[c.x + Math.min(G.cw * .6, 12) * .4, 10.4, c.z], c:0x5C6672 });
+    // les panneaux de direction : un caisson clair sur deux poteaux fins, au-dessus de l'entrée de chaque zone
+    for(const [i0, i1, fond, coul, txt, zb, y] of [[0, G.cd0, '#E5806B', '#FFFFFF', 'Départs  ✈', Zr(0) - 1.4, 6.4], [G.ca0, G.l, '#5AA394', '#FFFFFF', 'Arrivées  🛬', Zr(0) - 1.4, 6.4], [0, G.l, '#F1C968', '#3A4256', 'Boutiques et restaurants  🛍️', Zr(1) - 1.2, 6.6]]){
+      if(i1 <= i0) continue; const xm = (X(i1) + X(i0)) / 2, lg = Math.min(i1 === G.l && i0 === 0 ? 17 : 10, (X(i0) - X(i1)) * .6);
+      for(const s2 of [-1, 1]) pieces.push({ f:'cyl', d:[.13, .16, y, 10], p:[xm + s2 * lg * .44, .6 + y / 2, zb], c:0xF6F2EA }, { f:'cyl', d:[.5, .55, .18, 16], p:[xm + s2 * lg * .44, .68, zb], c:0xBCC6D1 });
+      pieces.push({ f:'boite', d:[lg + .5, 1.9, .36, .16], p:[xm, .6 + y, zb], c:0xFBF9F4 });
+      for(const sg of [1, -1]){ const pan = new T3.Mesh(new T3.PlaneGeometry(lg, 1.45), new T3.MeshBasicMaterial({ map:texteCache(txt, fond, coul, 1024) })); pan.position.set(xm, .6 + y, zb + sg * .19); if(sg < 0) pan.rotation.y = Math.PI; interieur.add(pan); }
     }
-    // les portiques d'enseignes, comme dans un vrai aéroport : deux poteaux, une poutre, et le panneau suspendu (Départs, Arrivées au hall ; Duty-free et commerces côté pistes)
-    for(const [i0, i1, fond, coul, txt, zb] of [[0, G.cd0, '#E5383B', '#FFFFFF', 'DÉPARTS ✈', Zr(1) + 2.6], [G.ca0, G.l, '#2A9D8F', '#FFFFFF', 'ARRIVÉES 🛬', Zr(1) + 2.6], [0, G.l, '#FFB703', '#14233A', 'DUTY-FREE · COMMERCES 🛍️', T.z0 + JETEE + 2.2]]){
-      if(i1 <= i0) continue;
-      const xa = X(i1) + 2.5, xb = X(i0) - 2.5, xm = (xa + xb) / 2, hp = 8.6, lg = Math.min(i0 === 0 && i1 === G.l ? 22 : 13, (xb - xa) * .5);
-      for(const xp of [xa, xb]) pieces.push({ f:'cyl', d:[.28, .32, hp, 8], p:[xp, .6 + hp / 2, zb], c:0x5C6672 }, { f:'boite', d:[1.3, .2, 1.3], p:[xp, .7, zb], c:0x3A3F47 });
-      pieces.push({ f:'boite', d:[xb - xa + .8, .5, .6], p:[xm, .6 + hp, zb], c:0x5C6672 });                                    // la poutre
-      for(const dx of [-lg * .42, lg * .42]) pieces.push({ f:'boite', d:[.14, .9, .14], p:[xm + dx, .6 + hp - .65, zb], c:0x3A3F47 });   // les suspentes
-      pieces.push({ f:'boite', d:[lg + .5, lg * .16 + .4, .3], p:[xm, .6 + hp - 1.9 - lg * .08, zb], c:0x1E2430 });                // le caisson du panneau
-      for(const sg of [1, -1]){ const pan = new T3.Mesh(new T3.PlaneGeometry(lg, lg * .16), new T3.MeshBasicMaterial({ map:texteCache(txt, fond, coul, 1024) })); pan.position.set(xm, .6 + hp - 1.9 - lg * .08, zb + sg * .17); if(sg < 0) pan.rotation.y = Math.PI; interieur.add(pan); }
-    }
-    interieur.add(new T3.Mesh(fusion(sol), MAT));
-    if(pieces.length) interieur.add(objet(pieces, .08));
+    { const so = new T3.Mesh(fusion(sol), MAT); so.receiveShadow = true; interieur.add(so); }
+    const opaques = pieces.filter(q => !q.v), verres = pieces.filter(q => q.v);
+    if(opaques.length) interieur.add(objet(opaques));
+    if(verres.length){ VERRE = VERRE || new T3.MeshLambertMaterial({ vertexColors:true, transparent:true, opacity:.34, depthWrite:false }); const vr = new T3.Mesh(fusion(verres), VERRE); vr.renderOrder = 3; interieur.add(vr); }
+    for(const a of agents) a.place = null;
     monde.add(interieur);
+  }
+  // les dalles du sol : grands carreaux aux joints fins, à peine nuancés, avec un reflet doux
+  const SOLS = { allee:'#EFE9DD', jetee:'#DDE5EE', dep:'#F7E6E0', res:'#E1EAF8', arr:'#DCEFE9', com:'#F6EFDD' };
+  function carrelage(zone, rx, rz){
+    const cle = 'sol|' + zone; let c = TEXTES.get(cle);
+    if(!c){ c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), b = new T3.Color(SOLS[zone]); const rnd = alea(zone.length * 31 + 7); for(let i = 0; i < 4; i++) for(let k = 0; k < 4; k++){ const q = b.clone().multiplyScalar(.975 + rnd() * .04); g.fillStyle = '#' + q.getHexString(); g.fillRect(i * 64, k * 64, 64, 64); g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(i * 64 + 6, k * 64 + 40); g.lineTo(i * 64 + 40, k * 64 + 6); g.lineTo(i * 64 + 52, k * 64 + 6); g.lineTo(i * 64 + 6, k * 64 + 52); g.fill(); } g.strokeStyle = 'rgba(120,110,95,.16)'; g.lineWidth = 1.5; for(let i = 0; i <= 4; i++){ g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke(); } TEXTES.set(cle, c); }
+    const t = new T3.CanvasTexture(c); t.wrapS = t.wrapT = T3.RepeatWrapping; t.repeat.set(rx, rz); t.anisotropy = 8; return t;
   }
   // les textes des panneaux (gardés une fois dessinés)
   const TEXTES = new Map();
@@ -1100,29 +689,15 @@ window.ESCALE_3D = (() => {
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, 68);
     const t = new T3.CanvasTexture(c); t.anisotropy = 4; TEXTES.set(cle, t); return t;
   }
-  // les passagers : une foule (des silhouettes instanciées) qui reflète les files et la salle d'attente de la simulation
-  const MAX_AG = 420, COUL_P = [0xE5383B, 0x1B6EC2, 0x2BA84A, 0xFB8500, 0x6A4C93, 0x14233A, 0xF2C230, 0x8D99AE, 0xC1121F, 0x0B6E4F];
-  const PEAUX = [0xF1C27D, 0xE0AC69, 0xC68642, 0x8D5524, 0xFFDBAC];
-  const PANTALONS = [0x1F2A44, 0x3A3F47, 0x5B4636, 0x2D3A55, 0x14233A, 0x6B5B45], CHEVEUX = [0x2A1B12, 0x5A3825, 0xC9A66B, 0x111111, 0x8A8A8A, 0xA23B1E, 0x3B2A1E], BAGAGES = [0xD7263D, 0x1B6EC2, 0x14233A, 0xF2C230, 0x2BA84A, 0x8D99AE];
-  const lotFoule = () => [foule, tetes, jambes, cheveux, sacs];
+  // les passagers : une foule animée (commun/gens.js) qui reflète les files et la salle d'attente de la simulation ; et le personnel à son poste
+  const MAX_AG = 380, ECH_G = 2.12;
+  const EQUIPES = { police:[['h', 'court', 'uniforme', 'pantalon', null, { chapeau:'police', couleurChapeau:0x34507C, badge:0xEBC254 }]], surete:[['f', 'queue', 'gilet', 'pantalon', null, {}], ['h', 'court', 'gilet', 'pantalon', null, {}]], guichet:[['f', 'chignon', 'costume', 'pantalon', null, { cravate:0xEB9A4C }], ['h', 'meche', 'costume', 'pantalon', null, { cravate:0xEB9A4C }]], douane:[['h', 'ras', 'uniforme', 'pantalon', null, { chapeau:'casquette', couleurChapeau:0x3C6A64, badge:0xEBC254 }]], commerce:[['f', 'carre', 'tablier', 'pantalon', null, { tablier:0x5B8A68 }], ['h', 'boucle', 'tablier', 'pantalon', null, { tablier:0xC8705E, barbe:true }]], piste:[['h', 'court', 'gilet', 'pantalon', null, { chapeau:'casque', couleurChapeau:0xEBC254, gilet:0xF28F3F }]] };
+  let equipe = null, fine = null, simple = null; const MODELE_M = {}, COUL_M = {};
   function preparerFoule(){
     if(foule) return;
-    // un passager : torse et bras (la couleur du haut), jambes et chaussures (le pantalon), la tête, les cheveux, et pour la plupart un bagage (valise ou sac à dos)
-    const corps = fusion([{ f:'cyl', d:[.3, .38, .82, 8], p:[0, 1.28, 0] }, { f:'cyl', d:[.1, .09, .78, 5], p:[-.43, 1.22, 0], r:[0, 0, .08] }, { f:'cyl', d:[.1, .09, .78, 5], p:[.43, 1.22, 0], r:[0, 0, -.08] },
-      { f:'cyl', d:[.14, .17, .12, 6], p:[0, 1.74, 0] }]);
-    const bas = fusion([{ f:'cyl', d:[.15, .13, .8, 6], p:[-.16, .42, 0] }, { f:'cyl', d:[.15, .13, .8, 6], p:[.16, .42, 0] }, { f:'boite', d:[.22, .1, .36], p:[-.16, .05, .05] }, { f:'boite', d:[.22, .1, .36], p:[.16, .05, .05] }]);
-    const tete = fusion([{ f:'boule', d:[.25, 1], p:[0, 1.98, 0] }]);
-    const poil = fusion([{ f:'boule', d:[.27, 1], p:[0, 2.05, -.04] }]);
-    const sac = fusion([{ f:'boite', d:[.3, .46, .2], p:[.5, .42, .1] }, { f:'boite', d:[.2, .05, .05], p:[.5, .7, .1] }, { f:'boite', d:[.3, .46, .16], p:[0, 1.3, -.3] }]);
-    foule = new T3.InstancedMesh(corps, toon({}), MAX_AG); jambes = new T3.InstancedMesh(bas, toon({}), MAX_AG); tetes = new T3.InstancedMesh(tete, toon({}), MAX_AG);
-    cheveux = new T3.InstancedMesh(poil, toon({}), MAX_AG); sacs = new T3.InstancedMesh(sac, toon({}), MAX_AG);
-    const c = new T3.Color();
-    for(const m of lotFoule()) m.instanceMatrix.setUsage(T3.DynamicDrawUsage);
-    for(let i = 0; i < MAX_AG; i++){
-      foule.setColorAt(i, c.set(COUL_P[i % COUL_P.length])); tetes.setColorAt(i, c.set(PEAUX[(i * 7) % PEAUX.length]));
-      jambes.setColorAt(i, c.set(PANTALONS[(i * 5) % PANTALONS.length])); cheveux.setColorAt(i, c.set(CHEVEUX[(i * 3) % CHEVEUX.length])); sacs.setColorAt(i, c.set(BAGAGES[(i * 11) % BAGAGES.length]));
-    }
-    for(const m of lotFoule()){ m.count = 0; m.frustumCulled = false; scene.add(m); }
+    // deux finesses : soignée quand on regarde de près, plus légère de loin
+    fine = GENS.foule({ parModele:70, finesse:.42 }); simple = GENS.foule({ parModele:70, finesse:.25 }); foule = simple; scene.add(fine.groupe, simple.groupe);
+    const L2 = []; for(const [m, l] of Object.entries(EQUIPES)){ MODELE_M[m] = l.map(x => L2.push(x) - 1); COUL_M[m] = { haut:GENS.METIERS[m].haut, bas:GENS.METIERS[m].bas }; } equipe = GENS.foule({ parModele:40, modeles:L2, finesse:.34 }); scene.add(equipe.groupe);
   }
 
   /* ---------- Les routes des passagers : une grille de navigation (les petits carrés 8 × 8) avec les murs, les portes et la réserve ----------
@@ -1194,8 +769,8 @@ window.ESCALE_3D = (() => {
     a.route = r.map(p => ({ x:p.x + a.ox, z:p.z + a.oz })); a.route.push({ x, z });
     const n = a.route.shift(); a.tx = n.x; a.tz = n.z;
   }
-  const AIRSIDE = ['salle', 'cafe', 'boutique', 'restaurant', 'salon', 'jeux', 'fontaine', 'plantes', 'toilettes'];
-  function nouvelAgent(role, x, z){ const a = { role, x, z, tx:x, tz:z, attente:0, pas:Math.random() * 6, id:Math.floor(Math.random() * MAX_AG), ox:(Math.random() - .5) * 1.4, oz:(Math.random() - .5) * 1.4, route:[] }; agents.push(a); return a; }
+    let numAgent = 1;
+  function nouvelAgent(role, x, z){ const a = { role, x, z, tx:x, tz:z, attente:0, pas:Math.random(), id:numAgent++ * 7919 % 1000003, tel:Math.random() < .35, vit:.8 + Math.random() * .4, ox:(Math.random() - .5) * 1.4, oz:(Math.random() - .5) * 1.4, route:[] }; agents.push(a); return a; }
   // l'entrée côté ville : les départs entrent par la zone Départs, les arrivées sortent par la zone Arrivées
   function entree(G, zone = 'dep'){
     const a = zone === 'arr' ? G.ca0 : 0, b = zone === 'arr' ? G.l : G.cd0, xa = G.T.x1 - MARGE_X - b * G.pw + 4, xb = G.T.x1 - MARGE_X - a * G.pw - 4;
@@ -1218,11 +793,13 @@ window.ESCALE_3D = (() => {
     const dx = bloc ? Math.ceil(bloc / 2) * (bloc % 2 ? 1 : -1) * (5 * FILE_PAS_X + 1.2) : 0, o = tournerXZ(q.x + dx, q.z, rot);
     return { x:clamp(c.x + o.x, G.T.x0 + 2, G.T.x1 - 2), z:clamp(c.z + o.z, G.T.z0 + JETEE + 1, G.T.z1 - 1) };
   }
-  function placeAttente(A, G){
-    const ms = A.terminal.modules.filter(m => m.y >= 1);
-    if(!ms.length){ const y = G.h - 1 - Math.floor(Math.random() * Math.max(1, G.h - 1)); const c = G.centre(Math.floor(Math.random() * Math.max(1, G.l)), y); return { x:c.x + (Math.random() - .5) * G.cw * .8, z:c.z + (Math.random() - .5) * G.cd * .8 }; }
-    const m = ms[Math.floor(Math.random() * ms.length)], c = G.centre(m.x, m.y);
-    return { x:c.x + (Math.random() - .5) * G.cw * .75, z:c.z + (Math.random() - .5) * G.cd * .75 };
+  // attendre : une place libre (un siège, un tabouret, une vitrine…), sinon on flâne dans une allée des commerces
+  const HALL = ['comptoir', 'securite', 'passeports', 'douane', 'tapis'];
+  function liberer(a){ if(a.place){ a.place.pris = false; a.place = null; } }
+  function attendre(A, G, a){
+    liberer(a); let s = null; for(let k = 0; k < 14 && !s; k++){ const q = sieges[Math.floor(Math.random() * sieges.length)]; if(q && !q.pris && !HALL.includes(q.type)) s = q; }
+    if(s && Math.random() < .93){ s.pris = true; a.place = s; diriger(a, s.x, s.z); return; }
+    const y = 1 + Math.floor(Math.random() * Math.max(1, G.h - 1)), c = G.centre(Math.floor(Math.random() * G.l), Math.min(G.h - 1, y)), b = Math.random() < .5; diriger(a, c.x + (b ? (Math.random() < .5 ? -1 : 1) * G.pw * .47 : (Math.random() - .5) * G.pw), c.z + (b ? (Math.random() - .5) * G.pd : (Math.random() < .5 ? -1 : 1) * G.pd * .47));
   }
   // un point au hasard dans une construction de ce type (de l'autre côté de la file)
   function placeModule(A, G, type, frac){
@@ -1248,19 +825,19 @@ window.ESCALE_3D = (() => {
     // les files avancent : les premiers de l'enregistrement passent au contrôle, les premiers du contrôle vont en salle d'attente
     while(files.check.length > voulu.check){ const a = files.check.shift(); a.role = 'secu'; files.secu.push(a); }
     // après la sûreté : les passeports (vols internationaux), puis la salle d'attente
-    while(files.secu.length > voulu.secu){ const a = files.secu.shift(); if(files.pass.length < voulu.pass){ a.role = 'pass'; files.pass.push(a); } else { a.role = 'attente'; const p = placeAttente(A, G); diriger(a, p.x, p.z); } }
-    while(files.pass.length > voulu.pass){ const a = files.pass.shift(); a.role = 'attente'; const p = placeAttente(A, G); diriger(a, p.x, p.z); }
+    while(files.secu.length > voulu.secu){ const a = files.secu.shift(); if(files.pass.length < voulu.pass){ a.role = 'pass'; files.pass.push(a); } else { a.role = 'attente'; attendre(A, G, a); } }
+    while(files.pass.length > voulu.pass){ const a = files.pass.shift(); a.role = 'attente'; attendre(A, G, a); }
     let n = compte('attente');
     // des nouveaux arrivent par les portes côté ville
     while(files.check.length < voulu.check && agents.length < MAX_AG){ const e = entree(G), a = nouvelAgent('check', e.x, e.z); files.check.push(a); }
     while(files.secu.length < voulu.secu && agents.length < MAX_AG){ const e = entree(G), a = nouvelAgent('secu', e.x, e.z); files.secu.push(a); }
     while(files.pass.length < voulu.pass && agents.length < MAX_AG){ const e = entree(G), a = nouvelAgent('pass', e.x, e.z); files.pass.push(a); }
-    while(n < voulu.attente && agents.length < MAX_AG){ const e = entree(G), a = nouvelAgent('attente', e.x, e.z); const p = placeAttente(A, G); diriger(a, p.x, p.z); n++; }
+    while(n < voulu.attente && agents.length < MAX_AG){ const e = entree(G), a = nouvelAgent('attente', e.x, e.z); attendre(A, G, a); n++; }
     // l'embarquement : ceux en trop partent vers la porte de l'avion qui embarque
     if(n > voulu.attente){
       const emb = A.vols.filter(v => v.etat === 'escale' && v.taches && v.taches.embarquement && v.taches.embarquement.etat === 'encours');
       let trop = n - voulu.attente;
-      for(const a of agents){ if(trop <= 0) break; if(a.role !== 'attente') continue; a.role = 'part'; const v = emb.length ? emb[Math.floor(Math.random() * emb.length)] : null; const p = versPorte(Pl, G, v ? v.porte : Math.floor(Math.random() * Pl.postes.length)); diriger(a, p.x + (Math.random() - .5) * 4, p.z); trop--; }
+      for(const a of agents){ if(trop <= 0) break; if(a.role !== 'attente') continue; a.role = 'part'; liberer(a); const v = emb.length ? emb[Math.floor(Math.random() * emb.length)] : null; const p = versPorte(Pl, G, v ? v.porte : Math.floor(Math.random() * Pl.postes.length)); diriger(a, p.x + (Math.random() - .5) * 4, p.z); trop--; }
     }
     // l'arrivée : les passagers qui débarquent entrent par leur porte et vont chercher leurs bagages
     for(const v of A.vols){
@@ -1275,8 +852,8 @@ window.ESCALE_3D = (() => {
     files.pass.forEach((a, i) => { const p = placeFile(A, G, 'passeports', i); diriger(a, p.x, p.z); });
     // marcher
     for(let i = agents.length - 1; i >= 0; i--){
-      const a = agents[i], dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz), pas = vitesse * dtReel;
-      if(d > pas){ a.x += dx / d * pas; a.z += dz / d * pas; a.cap = Math.atan2(dx, dz); a.pas += dtReel * 9; a.marche = true; continue; }
+      const a = agents[i], dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz), pas = vitesse * a.vit * dtReel;
+      if(d > pas){ a.x += dx / d * pas; a.z += dz / d * pas; a.cap = Math.atan2(dx, dz); a.pas += dtReel * Math.min(2.4, vitesse * a.vit / 3.1); a.marche = true; continue; }
       a.x = a.tx; a.z = a.tz;
       if(a.route && a.route.length){ const nx = a.route.shift(); a.tx = nx.x; a.tz = nx.z; continue; }
       a.marche = false;
@@ -1285,46 +862,50 @@ window.ESCALE_3D = (() => {
       if(a.role === 'douane'){ a.attente -= dtReel * Math.max(.3, ratio); if(a.attente <= 0){ a.role = 'arrivee'; const t = placeTapis(A, G); diriger(a, t.x, t.z); a.attente = 2 + Math.random() * 5; } continue; }
       if(a.role === 'arrivee'){ a.attente -= dtReel * Math.max(.3, ratio); if(a.attente <= 0){ a.role = 'sortie'; const e = entree(G, 'arr'); diriger(a, e.x, e.z + 2); } continue; }
       // dans la salle d'attente, on se promène un peu (boutiques, café)
-      if(a.role === 'attente' && vitesse > 0 && Math.random() < dtReel * .08){ const p = placeAttente(A, G); diriger(a, p.x, p.z); }
+      if(a.role === 'attente' && vitesse > 0 && Math.random() < dtReel * (a.place && a.place.pose === 'assis' ? .015 : .06)) attendre(A, G, a);
     }
-    // dessiner
-    const zero = new T3.Matrix4().makeScale(0, 0, 0), m = new T3.Matrix4(), q = new T3.Quaternion(), sc = new T3.Vector3(ECH_P, ECH_P, ECH_P), pos = new T3.Vector3(), eY = new T3.Euler();
-    let c = 0;
+    // dessiner : chacun a sa pose (il marche, attend, regarde son téléphone, est assis…) et se tourne en douceur
+    if(!coupe) return; const h = performance.now() / 1000; foule = vue.dist < 62 && palier < 2 ? fine : simple; fine.groupe.visible = foule === fine; simple.groupe.visible = foule === simple; foule.debut();
     for(const a of agents){
-      if(c >= MAX_AG) break;
-      const saut = a.marche ? Math.abs(Math.sin(a.pas)) * .25 : 0;
-      pos.set(a.x, .65 + saut, a.z); eY.set(0, a.cap || 0, 0); q.setFromEuler(eY); m.compose(pos, q, sc);
-      foule.setMatrixAt(c, m); tetes.setMatrixAt(c, m); jambes.setMatrixAt(c, m); cheveux.setMatrixAt(c, m);
-      // trois passagers sur quatre ont un bagage : une valise à la main, ou un sac à dos
-      sacs.setMatrixAt(c, (c * 7 + 3) % 4 ? m : zero); c++;
+      const pl = !a.marche && a.place, enFile = !a.marche && (a.role === 'check' || a.role === 'secu' || a.role === 'pass'); if(pl) a.cap = pl.cap; else if(enFile) a.cap = a.dirFile ?? Math.PI;
+      let d = (a.cap || 0) - (a.capV ?? a.cap ?? 0); d = Math.atan2(Math.sin(d), Math.cos(d)); a.capV = (a.capV ?? a.cap ?? 0) + d * Math.min(1, dtReel * 9);
+      const assis = pl && pl.pose === 'assis', pose = a.marche ? 'marche' : assis ? (a.tel ? 'assisTel' : 'assis') : a.tel ? 'tel' : 'attente';
+      foule.placer(a.id, a.x, assis ? pl.y - .4 * ECH_G : .62, a.z, a.capV, ECH_G, pose, a.marche ? a.pas : h * .16 * a.vit + a.id * .37);
     }
-    for(const f of lotFoule()){ f.count = c; f.instanceMatrix.needsUpdate = true; }
+    foule.fin(); equipe.debut();
+    personnel.forEach((q, i) => { const l = MODELE_M[q.m] || MODELE_M.commerce; equipe.placer(i * 131 + 17, q.x, q.y, q.z, q.cap, ECH_G, 'attente', h * .15 + i * .37, COUL_M[q.m], l[i % l.length]); });
+    // les agents de piste, autour des avions au poste
+    let kp = 0; for(const [id, av] of avions){ if(av.obj.userData.etat !== 'escale') continue; const o = av.obj.position, r = av.md.r, l = av.md.lg; for(const [dx, dz, c] of [[-(r + 5), l * .42, 1.9], [r + 6, l * .1, -1.7], [-(r + 7), -l * .22, 1.2]]) equipe.placer(9001 + kp * 77, o.x + dx, .1, o.z + dz, c, 1.75, kp % 3 === 1 ? 'tel' : 'attente', h * .16 + kp * .3, COUL_M.piste, MODELE_M.piste[0]), kp++; }
+    equipe.fin();
   }
   // regarder dans l'aérogare : quand on zoome assez, le toit s'enlève et la foule apparaît
   function majInterieur(A, Pl, dtReel){
     preparerFoule(); construireInterieur(A, Pl);
     const T = Pl.terminal, dedans = vue.dist < 470 && vue.x > T.x0 - 260 && vue.x < T.x1 + 260;
     if(dedans !== coupe){ coupe = dedans; toit.visible = !dedans; vitres.opacity = dedans ? .28 : 1; vitres.depthWrite = !dedans; }
-    interieur.visible = dedans; for(const f of lotFoule()) f.visible = dedans;
-    if(plafonniers) plafonniers.visible = dedans;                    // sous le toit, ils seraient cachés
+    interieur.visible = dedans; equipe.groupe.visible = dedans; if(!dedans) fine.groupe.visible = simple.groupe.visible = false;
+    if(plafonniers) plafonniers.visible = dedans && vue.dist > 112;  // cachés sous le toit, et de près (ils passeraient devant les gens)
     // la simulation des passagers tourne toujours (pour que la foule soit prête quand on regarde)
     majFoule(A, Pl, dtReel);
   }
 
   /* ---------- La lumière du jour et de la nuit ---------- */
+  let dirSoleil = null;
   const CIELS = [[0, 0x0B1530], [300, 0x0F1D3D], [360, 0xF2A97E], [450, 0x8FCBF3], [1050, 0x8FCBF3], [1140, 0xF0956A], [1200, 0x1A2650], [1440, 0x0B1530]];
   function couleurCiel(m){ for(let i = 1; i < CIELS.length; i++) if(m <= CIELS[i][0]){ const [a, ca] = CIELS[i - 1], [b, cb] = CIELS[i]; return new T3.Color(ca).lerp(new T3.Color(cb), (m - a) / (b - a)); } return new T3.Color(CIELS[0][1]); }
+  let BLANC_H = null;
   function lumiere(m, meteo){
+    dirSoleil = dirSoleil || new T3.Vector3(0, 1, 0);
     const jour = clamp(Math.sin((m - 330) / (1200 - 330) * Math.PI) * 1.4, 0, 1);
     const c = couleurCiel(m); if(meteo === 'neige' || meteo === 'nuages') c.lerp(new T3.Color(0xB9C3CE), .5 * jour);
     ciel.copy(c); scene.fog.color.copy(c).lerp(new T3.Color(0xFFFFFF), .25 * jour);
-    hemi.intensity = .22 + .36 * jour; soleil.intensity = .08 + .42 * jour * (meteo === 'beau' ? 1 : .7);
-    const a = (m - 720) / 720 * Math.PI; soleil.position.set(Math.sin(a), Math.max(.2, Math.cos(a)), .35);
+    hemi.intensity = .4 + .2 * jour; hemi.color.setHex(0xA9BEEA).lerp(BLANC_H = BLANC_H || new T3.Color(0xF4F9FF), .25 + .75 * jour); soleil.intensity = .1 + .42 * jour * (meteo === 'beau' ? 1 : .75);
+    const a = clamp((m - 720) / 720, -.62, .62) * 1.5; dirSoleil.set(Math.sin(a) * .9 - .25, Math.max(.62, Math.cos(a)), -.55).normalize();
     const nuit = 1 - jour;
     if(vitres){ vitres.emissive.setRGB(.9 * nuit, .75 * nuit, .4 * nuit); }
-    if(lampes) lampes.material.opacity = .15 + .85 * nuit;
+    if(lampes) lampes.material.opacity = .15 + .85 * nuit; if(halos) halos.material.opacity = .85 * nuit;
     // l'aérogare : les bandeaux s'allument au crépuscule, les lampes avec eux
-    if(plafonniers) plafonniers.material.opacity = .18 + .8 * nuit;
+    if(plafonniers){ plafonniers.material.opacity = (.18 + .8 * nuit) * clamp((vue.dist - 110) / 90, 0, 1); }
     // assez pour lire le terminal, pas assez pour effacer la nuit : minuit ne doit pas ressembler à midi
     for(const pl of lampesTerm) pl.intensity = .8 * nuit;
   }
@@ -1338,10 +919,15 @@ window.ESCALE_3D = (() => {
     }
     const lim = Pl.piste.x1 - Pl.piste.x0;
     vue.x = clamp(vue.x, Pl.piste.x0 - 300, Pl.piste.x1 + 300); vue.z = clamp(vue.z, Pl.pistes[Pl.pistes.length - 1].z - 300, 200);
-    vue.dist = clamp(vue.dist, 70, Math.max(900, lim * 1.15));
+    vue.dist = clamp(vue.dist, 26, Math.max(900, lim * 1.15));
     const incl = clamp(vue.incl - (520 - vue.dist) / 2600, .55, 1.25);
-    cam.position.set(vue.x + Math.sin(vue.cap) * Math.cos(incl) * vue.dist, Math.sin(incl) * vue.dist, vue.z + Math.cos(vue.cap) * Math.cos(incl) * vue.dist);
-    cam.lookAt(vue.x, 0, vue.z);
+    const dc = vue.dist * OPT;
+    cam.position.set(vue.x + Math.sin(vue.cap) * Math.cos(incl) * dc, Math.sin(incl) * dc, vue.z + Math.cos(vue.cap) * Math.cos(incl) * dc);
+    cam.near = Math.max(20, dc * .2); cam.far = dc + 9000; cam.updateProjectionMatrix(); cam.lookAt(vue.x, 0, vue.z);
+    // l'ombre suit ce qu'on regarde : fine de près, large de loin (calée sur ses pixels pour ne pas trembler)
+    const r = clamp(vue.dist * .78, 60, 620), pas = 2 * r / 2048 * 4, sx = Math.round(vue.x / pas) * pas, sz = Math.round(vue.z / pas) * pas, sc = soleil.shadow.camera;
+    soleil.target.position.set(sx, 0, sz); soleil.position.set(sx, 0, sz).addScaledVector(dirSoleil, r * 2.4 + 200);
+    if(Math.abs(sc.right - r) > r * .04){ sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 10; sc.far = r * 5 + 600; sc.updateProjectionMatrix(); soleil.shadow.normalBias = r * .0016; }
   }
   function deplacer(dxPx, dyPx){
     const k = vue.dist / H * 1.1, c = Math.cos(vue.cap), sn = Math.sin(vue.cap);
@@ -1402,8 +988,8 @@ window.ESCALE_3D = (() => {
     if(fant){ scene.remove(fant); fant.traverse(o => { if(o.geometry) o.geometry.dispose(); }); fant = null; }
     if(!f || !ok) return;
     const G = grilleT(A, M.plan(A)), rot = f.rot || 0; let c, pieces, dim;
-    if(f.mode === 'module'){ c = G.centre(f.x, f.y); const imp = rot % 2; pieces = tournerPieces(mobilier(f.type, 1, imp ? G.cd : G.cw, imp ? G.cw : G.cd), rot); dim = [G.cw, G.cd]; }
-    else { c = G.sub(f.x, f.y); pieces = tournerPieces(petitObjet(f.type, G.epetit), rot); dim = [G.pw / G.N - .3, G.pd / G.N - .3]; }
+    if(f.mode === 'module'){ c = G.centre(f.x, f.y); const imp = rot % 2; pieces = tournerPieces(MEUB.module(f.type, 1, imp ? G.cd : G.cw, imp ? G.cw : G.cd).p, rot); dim = [G.cw, G.cd]; }
+    else { c = G.sub(f.x, f.y); pieces = tournerPieces(MEUB.petit(f.type, G.epetit).p, rot); dim = [G.pw / G.N - .3, G.pd / G.N - .3]; }
     pieces = [...pieces, { f:'boite', d:[dim[0], .12, dim[1]], p:[0, .08, 0], c:f.ok ? 0x51CF66 : 0xE5383B }];
     fant = new T3.Mesh(fusion(pieces), new T3.MeshBasicMaterial({ vertexColors:true, transparent:true, opacity:.62, depthWrite:false }));
     fant.position.set(c.x, .65, c.z); fant.renderOrder = 6; scene.add(fant);
@@ -1422,9 +1008,16 @@ window.ESCALE_3D = (() => {
     surb = new T3.Mesh(fusion(rects), new T3.MeshBasicMaterial({ vertexColors:true, transparent:true, opacity:.38, depthWrite:false })); surb.renderOrder = 5; scene.add(surb);
   }
   // les outils de dessin, prêtés aux mini-jeux de contrôle (même moteur, même style)
-  const kit = () => ok ? { T3, R, objet, fusion, MAT, CONTOUR, avion:(type, comp, livree) => { const md = modeleAvion(type, comp, livree), g = new T3.Group(), corps = new T3.Mesh(md.geo, MAT); g.add(corps, new T3.Mesh(md.geoC, CONTOUR)); const h = creerHelices(md); if(h) g.add(h); return { g, corps, md, r:RAYON[type] }; }, get L(){ return L; }, get H(){ return H; } } : null;
+  const kit = () => ok ? { T3, R, GENS, objet, fusion, maille, MAT, avion:(type, comp, livree) => { const md = modeleAvion(type, comp, livree), g = new T3.Group(), corps = maille(md.geo); g.add(corps); const h = creerHelices(md); if(h) g.add(h); return { g, corps, md, r:RAYON[type] }; }, get L(){ return L; }, get H(){ return H; } } : null;
   function suivre(id){ vue.suivi = id; if(id) vue.dist = Math.min(vue.dist, 300); }
-  function rendu(){ if(ok) R.render(scene, cam); }
+  // la qualité s'adapte à l'appareil : les ombres ne sont recalculées qu'une image sur deux, et si les images traînent, moins de pixels puis des ombres plus rares
+  let nImage = 0, tImage = 0, lent = 0, palier = 0;
+  function rendu(){
+    if(!ok) return; const t = performance.now(), d = t - tImage; tImage = t; nImage++;
+    if(d < 200){ lent = lent * .97 + d * .03; if(nImage % 90 === 0 && lent > 27 && palier < 3){ palier++; lent = 16; R.setPixelRatio(Math.max(1, Math.min(devicePixelRatio || 1, 1.75) * [1, .8, .65, .55][palier])); } }
+    R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = nImage % (palier > 1 ? 4 : 2) === 0 || nImage < 4;
+    R.render(scene, cam);
+  }
 
   /* ---------- L'aperçu d'un avion (le hangar) ---------- */
   let RA = null, SA = null, CA = null, objA = null, cleA = '';
@@ -1433,7 +1026,7 @@ window.ESCALE_3D = (() => {
     if(!RA || RA.domElement !== canvas){
       RA = new T3.WebGLRenderer({ canvas, antialias:true, alpha:true }); RA.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
       SA = new T3.Scene(); SA.add(new T3.HemisphereLight(0xFFFFFF, 0x8090A0, .8)); const d = new T3.DirectionalLight(0xFFFFFF, .6); d.position.set(.4, 1, .6); SA.add(d);
-      const solA = new T3.Mesh(new T3.CircleGeometry(60, 40), new T3.MeshToonMaterial({ color:0x5C6672, gradientMap:DEGRADE })); solA.rotation.x = -Math.PI / 2; SA.add(solA);
+      const solA = new T3.Mesh(new T3.CircleGeometry(60, 40), new T3.MeshLambertMaterial({ color:0xB9C3CF })); solA.rotation.x = -Math.PI / 2; SA.add(solA);
       const ligne = new T3.Mesh(new T3.PlaneGeometry(1, 120), new T3.MeshBasicMaterial({ color:0xF2C230 })); ligne.rotation.x = -Math.PI / 2; ligne.position.y = .05; SA.add(ligne);
       CA = new T3.PerspectiveCamera(32, 1, 1, 1000); cleA = '';
     }
@@ -1441,7 +1034,7 @@ window.ESCALE_3D = (() => {
     const cle = type + comp + livree;
     if(cle !== cleA){
       if(objA) SA.remove(objA);
-      const md = modeleAvion(type, comp, livree); objA = new T3.Group(); const c = new T3.Group(); c.add(new T3.Mesh(md.geo, MAT), new T3.Mesh(md.geoC, CONTOUR)); if(md.helices) c.add(creerHelices(md)); c.position.y = md.pieds; objA.add(c); SA.add(objA); cleA = cle;
+      const md = modeleAvion(type, comp, livree); objA = new T3.Group(); const c = new T3.Group(); c.add(new T3.Mesh(md.geo, MAT)); if(md.helices) c.add(creerHelices(md)); c.position.y = md.pieds; objA.add(c); SA.add(objA); cleA = cle;
       objA.userData.lg = md.lg;
     }
     objA.rotation.y = angle;
@@ -1449,5 +1042,5 @@ window.ESCALE_3D = (() => {
     RA.render(SA, CA);
   }
 
-  return { init, taille, maj, rendu, choisir, choisirModule, cibler, surbrillance, fantome, get coupe(){ return coupe; }, kit, suivre, deplacer, zoomer, tourner, centrer, apercu, vue, get ok(){ return ok; }, get agents(){ return agents.length; }, _debug:() => ({ avions:[...avions].map(([id, a]) => ({ id, x:Math.round(a.obj.position.x), y:Math.round(a.obj.position.y), z:Math.round(a.obj.position.z), vis:a.obj.visible, enfants:a.corps.children.length, dansScene:!!a.obj.parent })), cam:cam.position.toArray().map(Math.round), vue:{ ...vue } }) };
+  return { init, taille, maj, rendu, choisir, choisirModule, cibler, surbrillance, fantome, get coupe(){ return coupe; }, kit, suivre, deplacer, zoomer, tourner, centrer, apercu, vue, get ok(){ return ok; }, get agents(){ return agents.length; }, get infos(){ return { ...R.info.render, foule:foule && Math.round(foule.triangles), palier, paysage:pays && pays.ms }; }, _debug:() => ({ avions:[...avions].map(([id, a]) => ({ id, x:Math.round(a.obj.position.x), y:Math.round(a.obj.position.y), z:Math.round(a.obj.position.z), vis:a.obj.visible, enfants:a.corps.children.length, dansScene:!!a.obj.parent })), cam:cam.position.toArray().map(Math.round), vue:{ ...vue } }) };
 })();

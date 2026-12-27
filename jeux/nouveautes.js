@@ -3,6 +3,8 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:265, type:'maj', jeu:'Escale', ico:'🧑‍✈️', lien:'jeux/escale.html', txt:"Tout l'aéroport est redessiné : un terminal vivant avec des voyageurs animés qui font la queue, s'assoient et regardent leur téléphone, de vraies ombres, des hangars, un parking, et un paysage pour chaque aéroport." },
+  { v:265, type:'maj', jeu:'Escale : les six mini-jeux', ico:'🔍', lien:'jeux/escale.html', txt:"Passeports, rayons X, portique, douane, bagages et dégivrage refaits : des voyageurs qui parlent et réagissent, 77 objets à contrôler, une vraie image aux rayons X sous deux angles, des avis de recherche, des objets cachés sous les vêtements…" },
   { v:264, type:'maj', jeu:'De vrais menus dans 9 jeux', ico:'🧭', lien:'', txt:"Draw Race, Freeride, Fusée Rythme, Géographie, Tour de contrôle, Rock Altitude, Chef de quai, Flèche d'or et Dameuse : un gros bouton « Partie rapide » pour jouer tout de suite, et les réglages étape par étape." },
   { v:264, type:'maj', jeu:'Six nouvelles carrières', ico:'🏅', lien:'', txt:"Une saison à ski, un tour du monde en géographie, une tournée de rock, un voyage en fusée, dix prises de service à la tour et douze journées sur le quai : des étapes qui s'ouvrent une par une, avec des étoiles." },
   { v:263, type:'maj', jeu:'Plan des pistes', ico:'🗺️', lien:'jeux/pistes.html', txt:"Les 12 stations se jouent aussi en vue de dessus, comme sur une vraie carte : sommets, crêtes et vallées, avec des pistes qui descendent dans toutes les directions. Au choix dans le menu." },
