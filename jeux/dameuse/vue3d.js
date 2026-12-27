@@ -1,4 +1,4 @@
-/* Dameuse de nuit : la vue en 3D (Three.js), en style « dessin animé » (ombrage en tons, contours noirs).
+/* Dameuse de nuit : la vue en 3D (Three.js), en style « dessin animé » (ombrage en tons, contours fins dans la couleur de chaque pièce).
    La piste est la même grille que la vue du dessus (cases de 1 m) : l'altitude vient de la pente de chaque rangée,
    la neige ajoute son épaisseur (bosses, creux, tas), et le hors-piste remonte sur les côtés. La neige est peinte
    avec les mêmes images que la vue du dessus (couleur de la neige, velours de la fraise, radar), mises à jour en jouant.
@@ -6,7 +6,7 @@
 window.DAMEUSE_3D = (() => {
   'use strict';
   let T3 = null, R = null, scene = null, cam = null, ok = false, cv3 = null;
-  let DEGRADE = null, CONTOUR = null;
+  let DEGRADE = null, CONTOUR = null, CONTOUR_NEIGE = null, ENCRE = null;
   let T = null, piste = null, ALT = null, BANC = null, HC = null, geo = null, texCv = null, texCtx = null, tex = null;
   let panorama = null, garageVue = [], garageMats = [], dam = null, phareAv = null, phareAr = null, lumGarage = null, cable = null, gyroMat = null, lampes = [], balises = [];
   const NCABLE = 32;
@@ -22,6 +22,11 @@ window.DAMEUSE_3D = (() => {
       case 'cone': return new T3.ConeGeometry(d[0] + e, d[1] + 2 * e, d[2] || 8);
       case 'boule': return new T3.IcosahedronGeometry(d[0] + e, d[1] || 0);
       case 'tore': return new T3.TorusGeometry(d[0], d[1] + e, 6, d[2] || 14);
+      case 'boule2': return new T3.SphereGeometry(d[0] + e, 14, 10);
+      // un profil [z, y], étiré sur la largeur d[1], aux arêtes arrondies (d[2]) : la carrosserie
+      case 'prof': { const b = d[2] ?? .06, sh = new T3.Shape(d[0].map(q => new T3.Vector2(q[0], q[1]))), g = new T3.ExtrudeGeometry(sh, { depth:Math.max(.001, d[1] - 2 * b), bevelEnabled:true, bevelThickness:b + e, bevelSize:b + e, bevelOffset:-b, bevelSegments:2, curveSegments:6 }); g.translate(0, 0, -Math.max(.001, d[1] - 2 * b) / 2); g.rotateY(-Math.PI / 2); return g; }
+      // un tuyau ou une main courante qui passe par des points
+      case 'tube': return new T3.TubeGeometry(new T3.CatmullRomCurve3(d[0].map(q => new T3.Vector3(...q))), d[2] || 14, d[1] + e, 7, false);
       case 'demi': return new T3.CylinderGeometry(d[0] + e, d[1] + e, d[2] + 2 * e, d[3] || 12, 1, false, 0, Math.PI);   // un demi-cylindre (capot de fraise)
     }
   }
@@ -29,11 +34,12 @@ window.DAMEUSE_3D = (() => {
     const q = new T3.Quaternion().setFromEuler(new T3.Euler(...(p.r || [0, 0, 0]), 'YXZ'));
     return new T3.Matrix4().compose(new T3.Vector3(...(p.p || [0, 0, 0])), q, new T3.Vector3(...(p.s || [1, 1, 1])));
   }
-  function fusion(pieces, e = 0){
+  // trait : pour un contour ; la couleur de la pièce, en plus foncé et un peu bleuté
+  function fusion(pieces, e = 0, trait = false, base = null){
     const pos = [], nor = [], col = [], c = new T3.Color();
     for(const p of pieces){
       let g = geom(p.f, p.d, e); g = g.index ? g.toNonIndexed() : g; g.applyMatrix4(matrice(p));
-      const a = g.attributes.position.array, n = g.attributes.normal.array; c.set(p.c ?? 0xffffff);
+      const a = g.attributes.position.array, n = g.attributes.normal.array; c.set(p.c ?? base ?? 0xffffff); if(trait) c.lerp(ENCRE, .68);
       for(let i = 0; i < a.length; i += 3){ pos.push(a[i], a[i + 1], a[i + 2]); nor.push(n[i], n[i + 1], n[i + 2]); col.push(c.r, c.g, c.b); }
       g.dispose();
     }
@@ -43,7 +49,7 @@ window.DAMEUSE_3D = (() => {
   }
   function objet(pieces, e = .06, mat = null){
     const gr = new T3.Group();
-    gr.add(new T3.Mesh(fusion(pieces), mat || toon({ vertexColors:true })), new T3.Mesh(fusion(pieces, e), CONTOUR));
+    gr.add(new T3.Mesh(fusion(pieces), mat || toon({ vertexColors:true })), new T3.Mesh(fusion(pieces, e * .42, true, mat && mat.color ? mat.color.getHex() : null), CONTOUR));
     return gr;
   }
 
@@ -55,9 +61,9 @@ window.DAMEUSE_3D = (() => {
       cv3 = canvas;
       R = new T3.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
       R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.6));
-      const d = new Uint8Array([70, 70, 70, 255, 160, 160, 160, 255, 255, 255, 255, 255]);
+      const d = new Uint8Array([104, 106, 116, 255, 180, 182, 190, 255, 255, 255, 255, 255]);
       DEGRADE = new T3.DataTexture(d, 3, 1, T3.RGBAFormat); DEGRADE.minFilter = DEGRADE.magFilter = T3.NearestFilter; DEGRADE.needsUpdate = true;
-      CONTOUR = new T3.MeshBasicMaterial({ color:0x05070C, side:T3.BackSide });
+      ENCRE = new T3.Color(0x0A1020); CONTOUR = new T3.MeshBasicMaterial({ vertexColors:true, side:T3.BackSide }); CONTOUR_NEIGE = new T3.MeshBasicMaterial({ color:0x8CA3C6, side:T3.BackSide });
       cam = new T3.PerspectiveCamera(60, 1, .3, 600);
       ok = true;
     }catch(e){ ok = false; }
@@ -184,7 +190,7 @@ window.DAMEUSE_3D = (() => {
   /* ---------- Le décor ---------- */
   function serie(pieces, liste, regler, e = .06, mat = null){
     if(!liste.length) return null;
-    const g = fusion(pieces), gc = fusion(pieces, e);
+    const g = fusion(pieces), gc = fusion(pieces, e * .42, true);
     const im = new T3.InstancedMesh(g, mat || toon({ vertexColors:true }), liste.length), ic = new T3.InstancedMesh(gc, CONTOUR, liste.length);
     const m = new T3.Matrix4(), q = new T3.Quaternion(), v = new T3.Vector3(), s = new T3.Vector3(), Y = new T3.Vector3(0, 1, 0);
     liste.forEach((it, k) => { regler(it, v, q, s, Y); m.compose(v, q, s); im.setMatrixAt(k, m); ic.setMatrixAt(k, m); });
@@ -268,141 +274,156 @@ window.DAMEUSE_3D = (() => {
   }
 
   /* ---------- La dameuse en 3D ----------
-     comme sur la vue du dessus (k : la taille) ; repère de la machine : +z vers l'avant, +x vers la gauche */
+     repère de la machine : +z vers l'avant, +x vers la gauche ; k : la taille. La carrosserie est faite de profils étirés (geom 'prof'). */
+  // une plaque avec un texte (le nom de la dameuse)
+  function plaque(txt, l, h, fond, encre){ const c = document.createElement('canvas'); c.width = 256; c.height = Math.round(256 * h / l); const x = c.getContext('2d'); if(fond){ x.fillStyle = fond; x.fillRect(0, 0, c.width, c.height); } x.fillStyle = encre; x.textAlign = 'center'; x.textBaseline = 'middle'; let t = c.height * .8; x.font = `italic 800 ${t}px "Saira Condensed", Arial, sans-serif`; while(x.measureText(txt).width > 236 && t > 10){ t -= 2; x.font = `italic 800 ${t}px "Saira Condensed", Arial, sans-serif`; } x.fillText(txt, 128, c.height * .54); const m = new T3.CanvasTexture(c); m.anisotropy = 4; return new T3.Mesh(new T3.PlaneGeometry(l, h), new T3.MeshBasicMaterial({ map:m, transparent:true, polygonOffset:true, polygonOffsetFactor:-2 })); }
   function dameuse3D(M){
     const k = M.k, gr = new T3.Group(), corps = new T3.Group();
     const caisse = toon({ color:M.coul }), cab = toon({ color:M.cab }), toit = toon({ color:M.toit });
-    const NOIR = 0x191C22, ACIER = 0x8F98A6, GRIS = 0x3B414C, JAUNE = 0xF2B233;
-    // les chenilles : la bande (galets, barbotin, tendeur) ; les crampons défilent à part (plus bas)
+    const NOIR = 0x1B1F27, ACIER = 0x9AA3B1, GRIS = 0x3F4653, JAUNE = 0xF2B233, CHROME = 0xD9DEE6, MOU = 0x23272F;
+    const PH = Math.PI / 2, clair = new T3.Color(M.coul).getHSL({}).l > .7, trait = clair ? 0x2C6FD6 : 0xF4F6F9;
+    // les chenilles : la bande en caoutchouc, le barbotin, la roue tendeuse, les galets et leur balancier
     const chen = [];
     for(const s of [-1, 1]){
-      const x = s * 1.95;
-      chen.push({ f:'boite', d:[1.05, .9, 4.6], c:NOIR, p:[x, .52, 0] });                                                      // la bande
-      chen.push({ f:'cyl', d:[.5, .5, 1.08, 14], c:NOIR, p:[x, .52, 2.3], r:[0, 0, Math.PI / 2] }, { f:'cyl', d:[.5, .5, 1.08, 14], c:NOIR, p:[x, .52, -2.3], r:[0, 0, Math.PI / 2] });
-      chen.push({ f:'cyl', d:[.36, .36, 1.14, 12], c:GRIS, p:[x, .52, 2.3], r:[0, 0, Math.PI / 2] }, { f:'cyl', d:[.36, .36, 1.14, 12], c:GRIS, p:[x, .52, -2.3], r:[0, 0, Math.PI / 2] });
-      for(let n = 0; n < 5; n++){ const z = -1.6 + n * .8;                                                                       // les galets, et leur moyeu jaune
-        chen.push({ f:'cyl', d:[.27, .27, .12, 12], c:0x2C3139, p:[x + s * .55, .34, z], r:[0, 0, Math.PI / 2] }, { f:'cyl', d:[.09, .09, .14, 8], c:JAUNE, p:[x + s * .57, .34, z], r:[0, 0, Math.PI / 2] }); }
-      chen.push({ f:'cyl', d:[.14, .14, .16, 8], c:JAUNE, p:[x + s * .55, .52, 2.3], r:[0, 0, Math.PI / 2] }, { f:'cyl', d:[.14, .14, .16, 8], c:JAUNE, p:[x + s * .55, .52, -2.3], r:[0, 0, Math.PI / 2] });
-      chen.push({ f:'boite', d:[.08, .12, 4.4], c:GRIS, p:[x + s * .55, .78, 0] });                                             // le longeron
+      const x = s * 1.95, xe = x + s * .56;
+      chen.push({ f:'prof', d:[[[-2.3, .04], [2.3, .04], [2.66, .2], [2.79, .52], [2.66, .84], [2.3, 1], [-2.3, 1], [-2.66, .84], [-2.79, .52], [-2.66, .2]], 1.04, .03], c:NOIR, p:[x, 0, 0] });
+      for(const z of [2.3, -2.3]){ chen.push({ f:'cyl', d:[.38, .38, 1.12, 16], c:GRIS, p:[x, .52, z], r:[0, 0, PH] }, { f:'cyl', d:[.2, .24, 1.2, 12], c:z > 0 ? JAUNE : M.coul, p:[x, .52, z], r:[0, 0, PH] }); for(let n = 0; n < 6; n++){ const a = n * 1.047; chen.push({ f:'cyl', d:[.045, .045, 1.16, 6], c:NOIR, p:[x, .52 + Math.sin(a) * .29, z + Math.cos(a) * .29], r:[0, 0, PH] }); } }
+      for(let n = 0; n < 5; n++){ const z = -1.52 + n * .76; chen.push({ f:'cyl', d:[.3, .3, 1.12, 14], c:0x2F3540, p:[x, .36, z], r:[0, 0, PH] }, { f:'cyl', d:[.13, .16, 1.18, 10], c:CHROME, p:[x, .36, z], r:[0, 0, PH] }); }
+      chen.push({ f:'boite', d:[.07, .13, 3.5], c:GRIS, p:[xe + s * .02, .4, 0] }, { f:'boite', d:[.09, .1, 4.1], c:M.coul, p:[xe, .74, 0] });
+      // l'aile au-dessus de la chenille, avec ses rabats
+      chen.push({ f:'prof', d:[[[-2.75, 1.14], [-2.5, 1.27], [2.25, 1.27], [2.78, 1.06], [2.8, 1.12], [2.3, 1.34], [-2.55, 1.34], [-2.8, 1.2]], 1.16, .02], c:0x525B6A, p:[x, 0, 0] });
+      for(let n = 0; n < 7; n++) chen.push({ f:'boite', d:[1.0, .02, .1], c:0x3A414E, p:[x, 1.345, -2.2 + n * .7] });        // les bandes antidérapantes
+      chen.push({ f:'boite', d:[.05, .06, 4.6], c:trait, p:[x + s * .57, 1.3, -.1] });
     }
-    chen.push({ f:'boite', d:[3, .7, 5.2], c:0x2A2F38, p:[0, .95, 0] });                                                       // le châssis
-    corps.add(objet(chen, .05));
-    // le capot moteur, sa grille, l'échappement et le marchepied
-    corps.add(objet([{ f:'boite', d:[2.8, .95, 2.15], p:[0, 1.75, -1.4] }, { f:'boite', d:[2.6, .2, 1.9], p:[0, 2.28, -1.45] }], .05, caisse));
-    corps.add(objet([
-      ...[0, 1, 2, 3, 4].map(n => ({ f:'boite', d:[2.2, .07, .06], c:0x14171D, p:[0, 1.45 + n * .14, -2.5] })),            // la grille arrière
-      { f:'cyl', d:[.11, .11, 1.9, 8], c:0x30353E, p:[-1.15, 2.9, -.55] }, { f:'cyl', d:[.16, .12, .22, 8], c:0x1A1D23, p:[-1.15, 3.9, -.55] },   // l'échappement
-      { f:'boite', d:[.5, .06, .3], c:ACIER, p:[1.62, 1.05, 1.5] }, { f:'boite', d:[.5, .06, .3], c:ACIER, p:[1.62, 1.55, 1.5] },              // les marches
-      { f:'boite', d:[.06, 1.7, .06], c:JAUNE, p:[1.6, 2.3, .3] }, { f:'boite', d:[.06, 1.7, .06], c:JAUNE, p:[1.6, 2.3, 2.3] },               // les poignées
-    ], .03));
-    // la cabine : le bas peint, les montants, le toit ; les vitres un peu transparentes, avec le conducteur dedans
-    corps.add(objet([
-      { f:'boite', d:[2.9, .75, 2.85], p:[0, 1.68, 1.1] },
-      ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([sx, sz]) => ({ f:'boite', d:[.14, 1.2, .14], p:[sx * 1.38, 2.62, 1.1 + sz * 1.35] })),
-      { f:'boite', d:[.1, 1.2, .1], p:[1.45, 2.62, 1.1] }, { f:'boite', d:[.1, 1.2, .1], p:[-1.45, 2.62, 1.1] },
-    ], .04, cab));
-    corps.add(objet([{ f:'boite', d:[3, .16, 2.95], p:[0, 3.28, 1.1] }, { f:'boite', d:[2.4, .1, .5], c:0xE8EDF3, p:[0, 1.98, -.32] },
-      { f:'boite', d:[2.95, .12, .05], c:0xF4F6F9, p:[0, 1.98, 2.55] }], .04, toit));              // le toit, une bande claire
-    const vitre = new T3.MeshToonMaterial({ gradientMap:DEGRADE, color:0x2D5A8C, transparent:true, opacity:.55, depthWrite:false });
-    for(const v of [{ d:[2.65, 1.12, .05], p:[0, 2.62, 2.5], r:[-.1, 0, 0] }, { d:[.05, 1.1, 2.55], p:[1.44, 2.62, 1.1] }, { d:[.05, 1.1, 2.55], p:[-1.44, 2.62, 1.1] }, { d:[2.65, 1.1, .05], p:[0, 2.62, -.28] }]){
-      const m = new T3.Mesh(new T3.BoxGeometry(...v.d), vitre); m.position.set(...v.p); if(v.r) m.rotation.set(...v.r); corps.add(m);
-    }
-    corps.add(objet([
-      { f:'boite', d:[.5, .55, .35], c:0x23314A, p:[.45, 2.35, 1.2] }, { f:'boule', d:[.2, 1], c:0xE8B48A, p:[.45, 2.85, 1.25] },          // le conducteur
-      { f:'boule', d:[.22, 1], c:0xC7281F, s:[1, .7, 1], p:[.45, 2.97, 1.22] },                                                            // son bonnet
-      { f:'cyl', d:[.2, .2, .06, 10], c:0x14171D, p:[.45, 2.45, 1.75], r:[1.1, 0, 0] },                                                    // le volant
-      { f:'boite', d:[.03, .03, .9], c:0x0D1015, p:[-.4, 2.6, 2.55], r:[0, 0, .6] }, { f:'boite', d:[.03, .03, .9], c:0x0D1015, p:[.55, 2.6, 2.55], r:[0, 0, .6] },   // les essuie-glaces
-      { f:'boite', d:[.5, .05, .05], c:0x14171D, p:[1.7, 2.7, 2.35] }, { f:'boite', d:[.08, .4, .28], c:0x14171D, p:[1.95, 2.62, 2.35] }, // les rétroviseurs
-      { f:'boite', d:[.5, .05, .05], c:0x14171D, p:[-1.7, 2.7, 2.35] }, { f:'boite', d:[.08, .4, .28], c:0x14171D, p:[-1.95, 2.62, 2.35] },
-      { f:'boite', d:[2.3, .25, .3], c:0x1E232B, p:[0, 3.47, 2.25] },                                                                      // la rampe de phares
-      { f:'cyl', d:[.02, .02, 1.1, 4], c:0x14171D, p:[1.2, 3.9, -.1] },                                                                    // l'antenne
-    ], .03));
-    // les phares (allumés), les feux arrière, le gyrophare qui tourne
-    const blanc = new T3.MeshBasicMaterial({ color:0xFFF3C4 });
-    for(let n = 0; n < 5; n++){ const p = new T3.Mesh(new T3.BoxGeometry(.28, .16, .06), blanc); p.position.set(-.9 + n * .45, 3.47, 2.42); corps.add(p); }
-    for(const s of [-1, 1]){ const p = new T3.Mesh(new T3.BoxGeometry(.45, .2, .06), blanc); p.position.set(s * .95, 1.75, 2.54); corps.add(p); }
-    const rouge = new T3.MeshBasicMaterial({ color:0xE0322A });
-    for(const s of [-1, 1]){ const p = new T3.Mesh(new T3.BoxGeometry(.35, .14, .06), rouge); p.position.set(s * 1.1, 2.05, -2.52); corps.add(p); }
-    gyroMat = new T3.MeshBasicMaterial({ color:0xFFB020 });
-    const gyro = new T3.Group(); gyro.position.set(-.55, 3.5, .1);
-    gyro.add(new T3.Mesh(new T3.CylinderGeometry(.2, .22, .32, 12), new T3.MeshBasicMaterial({ color:0x7A4A08, transparent:true, opacity:.75 })));
-    const miroir = new T3.Mesh(new T3.BoxGeometry(.34, .2, .06), gyroMat); gyro.add(miroir); corps.add(gyro);
-    corps.scale.setScalar(k);
-    gr.add(corps);
-    // les crampons des chenilles : ils font le tour de la bande, à la vitesse de la chenille (chacune la sienne en virage)
-    const NC = 30, crampons = new T3.InstancedMesh(new T3.BoxGeometry(1.14, .1, .17), toon({ color:ACIER }), 2 * NC);
+    chen.push({ f:'prof', d:[[[-2.6, .62], [2.45, .62], [2.75, .95], [2.6, 1.3], [-2.6, 1.3]], 2.75, .06], c:0x2A2F39 });
+    corps.add(objet(chen, .035));
+    // le capot moteur, arrondi, avec ses grilles d'aération et ses attaches
+    corps.add(objet([{ f:'prof', d:[[[-2.62, 1.22], [-2.7, 1.9], [-2.45, 2.22], [-.42, 2.36], [-.36, 1.22]], 2.78, .12] }], .045, caisse));
+    const det = [];
+    for(let n = 0; n < 5; n++) det.push({ f:'boite', d:[1.9, .055, .05], c:0x14171D, p:[0, 1.36 + n * .12, -2.72 - (n > 3 ? -.02 : 0)] });
+    det.push({ f:'boite', d:[2.02, .7, .03], c:MOU, p:[0, 1.6, -2.68] });
+    for(const s of [-1, 1]){ det.push({ f:'boite', d:[.03, .52, .95], c:MOU, p:[s * 1.395, 1.72, -1.95] }); for(let n = 0; n < 6; n++) det.push({ f:'boite', d:[.05, .045, .86], c:0x5A6270, p:[s * 1.4, 1.52 + n * .08, -1.95], r:[0, 0, s * .5] });
+      det.push({ f:'boite', d:[.05, .1, .16], c:CHROME, p:[s * 1.4, 2.08, -.85] });
+      // les échappements chromés, coudés vers l'arrière
+      det.push({ f:'tube', d:[[[s * 1.12, 2.2, -.62], [s * 1.12, 3.1, -.62], [s * 1.12, 3.62, -.66], [s * 1.12, 3.86, -.9]], .095, 12], c:CHROME }, { f:'cyl', d:[.15, .15, .85, 12], c:0x4A515E, p:[s * 1.12, 2.75, -.62] }); }
+    // les marches, les mains courantes, la caisse à outils, l'extincteur et la pelle à neige
+    det.push({ f:'boite', d:[.62, .05, .34], c:ACIER, p:[1.72, 1.4, 1.35] }, { f:'boite', d:[.62, .05, .34], c:ACIER, p:[-1.72, 1.4, 1.35] });
+    for(const s of [-1, 1]) det.push({ f:'tube', d:[[[s * 1.46, 1.75, -.12], [s * 1.62, 1.95, -.12], [s * 1.62, 2.85, -.08], [s * 1.46, 3.05, -.06]], .03, 12], c:JAUNE }, { f:'tube', d:[[[s * 1.46, 1.75, 2.42], [s * 1.6, 1.9, 2.44], [s * 1.58, 2.6, 2.36], [s * 1.42, 2.8, 2.3]], .03, 12], c:JAUNE });
+    det.push({ f:'prof', d:[[[-.6, 0], [-.6, .34], [.5, .34], [.6, .22], [.6, 0]], .42, .03], c:0x5A6270, p:[1.88, 1.36, -1.2] }, { f:'boite', d:[.03, .06, .2], c:CHROME, p:[2.1, 1.56, -1.2] });
+    det.push({ f:'cyl', d:[.1, .1, .44, 10], c:0xD83A2C, p:[-1.62, 1.62, -.62] }, { f:'cyl', d:[.04, .05, .1, 8], c:NOIR, p:[-1.62, 1.88, -.62] });
+    det.push({ f:'cyl', d:[.03, .03, 1.2, 6], c:0xB98A52, p:[-1.86, 1.44, -1.5], r:[PH, 0, 0] }, { f:'prof', d:[[[0, 0], [.05, .06], [.42, .06], [.46, 0]], .36, .01], c:CHROME, p:[-1.86, 1.4, -2.5] });
+    corps.add(objet(det, .02));
+    // la cabine : le bas peint au nez fuyant, la bulle vitrée, les montants, le toit débordant
+    corps.add(objet([{ f:'prof', d:[[[-.34, 1.22], [-.34, 2.1], [2.42, 2.04], [2.82, 1.72], [2.74, 1.22]], 2.86, .12] }], .045, cab));
+    const mont = [], V0 = [[-.24, 2.06], [-.12, 3.24], [2.3, 3.28], [2.6, 2.02]];
+    for(const s of [-1, 1]) for(const [a, b, e] of [[[-.24, 2.06], [-.12, 3.24], .13], [[1.02, 2.04], [1.02, 3.26], .1], [[2.6, 2.02], [2.3, 3.28], .12]]){ const l = Math.hypot(b[0] - a[0], b[1] - a[1]), an = Math.atan2(b[0] - a[0], b[1] - a[1]); mont.push({ f:'boite', d:[.11, l + .05, e], p:[s * 1.32, (a[1] + b[1]) / 2, (a[0] + b[0]) / 2], r:[an, 0, 0] }); }
+    corps.add(objet(mont, .02, cab));
+    corps.add(objet([{ f:'prof', d:[[[-.46, 3.24], [-.4, 3.42], [2.3, 3.5], [2.78, 3.36], [2.74, 3.22], [2.2, 3.26]], 2.98, .08] }], .04, toit));
+    const vitre = new T3.MeshToonMaterial({ gradientMap:DEGRADE, color:0x3E78B4, transparent:true, opacity:.42, depthWrite:false });
+    const bulle = new T3.Mesh(geom('prof', [V0, 2.6, .05]), vitre); corps.add(bulle);
+    // l'intérieur : le siège, le conducteur, l'écran de bord allumé, le joystick ; dehors, les essuie-glaces et les rétroviseurs
+    const dedans = [
+      { f:'prof', d:[[[-.1, 0], [-.24, .95], [-.08, .98], [.1, .18], [.55, .16], [.55, 0]], .62, .04], c:0x2A2F39, p:[.35, 2.02, .55] },
+      { f:'boite', d:[.52, .55, .32], c:0x2C4C8C, p:[.35, 2.52, .78] }, { f:'boule2', d:[.19], c:0xE8B48A, p:[.35, 2.96, .84] }, { f:'boule2', d:[.215], c:0xC7281F, s:[1, .72, 1], p:[.35, 3.05, .82] }, { f:'boule2', d:[.06], c:0xF4F6F9, p:[.35, 3.22, .82] },
+      { f:'boite', d:[.11, .11, .5], c:0x2C4C8C, p:[.64, 2.5, 1.05] }, { f:'boite', d:[.11, .11, .5], c:0x2C4C8C, p:[.06, 2.5, 1.05] }, { f:'cyl', d:[.025, .03, .28, 6], c:NOIR, p:[.06, 2.46, 1.32] }, { f:'cyl', d:[.2, .2, .04, 16], c:NOIR, p:[.45, 2.42, 1.62], r:[1.15, 0, 0] },
+      { f:'prof', d:[[[-.2, 0], [-.25, .3], [.3, .22], [.35, 0]], 2.3, .04], c:0x20252E, p:[0, 2.04, 2.1] } ];
+    for(const [x, a] of [[-.55, .5], [.5, .5]]) dedans.push({ f:'boite', d:[.028, .95, .03], c:0x0D1015, p:[x, 2.55, 2.53], r:[-.23, 0, a] });
+    for(const s of [-1, 1]) dedans.push({ f:'tube', d:[[[s * 1.4, 2.95, 2.36], [s * 1.7, 3.0, 2.5], [s * 1.82, 2.85, 2.52]], .025, 8], c:MOU }, { f:'prof', d:[[[-.04, 0], [-.06, .5], [.02, .54], [.05, 0]], .3, .02], c:MOU, p:[s * 1.86, 2.36, 2.52] });
+    corps.add(objet(dedans, .015));
+    const lueur = c => new T3.MeshBasicMaterial({ color:c }), blanc = lueur(0xFFF6D2), pose = (g, m, x, y, z, rx = 0, ry = 0) => { const o = new T3.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, 0); corps.add(o); return o; };
+    pose(new T3.PlaneGeometry(.36, .24), lueur(0x67D2FF), -.35, 2.45, 2.02, -.25, Math.PI);                   // l'écran de bord
+    // les phares : une rampe ronde sur le toit, deux projecteurs dans le nez, deux derrière ; les feux rouges
+    const rampe = [{ f:'cyl', d:[.035, .035, 2.5, 6], c:MOU, p:[0, 3.52, 2.5], r:[0, 0, PH] }];
+    for(let n = 0; n < 6; n++) rampe.push({ f:'cyl', d:[.17, .13, .2, 14], c:MOU, p:[-1.1 + n * .44, 3.64, 2.5], r:[PH, 0, 0] });
+    for(const s of [-1, 1]) rampe.push({ f:'cyl', d:[.2, .16, .16, 14], c:MOU, p:[s * .95, 1.72, 2.78], r:[PH - .25, 0, 0] }, { f:'cyl', d:[.15, .12, .18, 12], c:MOU, p:[s * .85, 3.6, -.35], r:[-PH - .35, 0, 0] }, { f:'cyl', d:[.02, .012, 1.3, 5], c:NOIR, p:[s * 1.3, 4.1, -.2], r:[-.12, 0, 0] });
+    corps.add(objet(rampe, .02));
+    for(let n = 0; n < 6; n++) pose(new T3.CircleGeometry(.14, 16), blanc, -1.1 + n * .44, 3.64, 2.61);
+    for(const s of [-1, 1]){ pose(new T3.CircleGeometry(.165, 16), blanc, s * .95, 1.74, 2.87, -.25); pose(new T3.CircleGeometry(.12, 14), lueur(0xFFEFC4), s * .85, 3.56, -.45, .35, Math.PI); pose(new T3.BoxGeometry(.34, .13, .05), lueur(0xE8362C), s * 1.12, 2.0, -2.74); pose(new T3.BoxGeometry(.05, .1, .2), lueur(0xFFA02A), s * 1.46, 1.86, 2.3); }
+    // le nom de la machine sur les flancs du capot, sur le nez et derrière
+    const nom = M.court || M.n; for(const s of [-1, 1]){ const q = plaque(nom, 1.15, .42, '', new T3.Color(M.cab).getHSL({}).l > .7 ? '#1F56B0' : '#FFFFFF'); q.position.set(s * 1.445, 1.66, .62); q.rotation.y = s * PH; corps.add(q); }
+    { const q = plaque(nom, 1.05, .32, '', new T3.Color(M.cab).getHSL({}).l > .7 ? '#1F56B0' : '#FFFFFF'); q.position.set(0, 1.86, 2.72); q.rotation.x = -.88; corps.add(q); }
+    // le gyrophare
+    gyroMat = lueur(0xFFB020); const gyro = new T3.Group(); gyro.position.set(-.95, 3.62, 1.2); corps.add(objet([{ f:'cyl', d:[.2, .24, .1, 14], c:MOU, p:[-.95, 3.5, 1.2] }], .015));
+    gyro.add(new T3.Mesh(new T3.CylinderGeometry(.17, .2, .3, 14), new T3.MeshBasicMaterial({ color:0xFF9A20, transparent:true, opacity:.5 }))); const miroir = new T3.Mesh(new T3.BoxGeometry(.28, .2, .05), gyroMat); gyro.add(miroir); corps.add(gyro);
+    corps.scale.setScalar(k); gr.add(corps);
+    // les crampons des chenilles : des barrettes d'aluminium qui font le tour de la bande, à la vitesse de la chenille
+    const NC = 30, crampons = new T3.InstancedMesh(new T3.BoxGeometry(1.18, .11, .13), toon({ color:0xB9C1CD }), 2 * NC);
     crampons.frustumCulled = false; corps.add(crampons);
-    // le treuil, sur le capot : une tourelle qui pivote vers l'ancrage (couronne, carter, tambour où le câble est enroulé),
-    // et sa flèche en treillis, avec la poulie au bout d'où part le câble (repère de la tourelle : +z vers la flèche)
-    const bras = new T3.Group(); bras.position.set(0, 2.4 * k, -1.6 * k);
-    const z0 = .25 * k, y0 = .5 * k, LB = 2.5 * k, HB = .95 * k, lf = Math.hypot(LB - z0, HB - y0), af = Math.atan2(HB - y0, LB - z0);
-    const le = (u, x, dy = 0) => ({ p:[x, y0 + (HB - y0) * u + dy, z0 + (LB - z0) * u] });                       // un point de la flèche
-    const flec = [];
-    for(const x of [-.2 * k, .2 * k]) flec.push({ f:'boite', d:[.09 * k, .1 * k, lf], c:ACIER, ...le(.5, x), r:[-af, 0, 0] });     // les deux longerons
-    flec.push({ f:'boite', d:[.08 * k, .08 * k, lf * .9], c:ACIER, ...le(.47, 0, .26 * k), r:[-af, 0, 0] });                       // la membrure du haut
-    for(let i = 1; i < 6; i++){ const u = i / 6;                                                                                     // le treillis
-      flec.push({ f:'boite', d:[.42 * k, .05 * k, .05 * k], c:0x6B7380, ...le(u, 0) });
-      for(const sx of [-1, 1]) flec.push({ f:'boite', d:[.04 * k, .32 * k, .04 * k], c:0x6B7380, ...le(u, sx * .1 * k, .13 * k), r:[0, 0, sx * .6] }); }
-    const brin = Math.atan2(LB, HB + .2 * k - .74 * k), lb = Math.hypot(LB, HB + .2 * k - .74 * k);
-    bras.add(objet([
-      { f:'cyl', d:[.62 * k, .68 * k, .16 * k, 18], c:GRIS, p:[0, .08 * k, 0] },                                                      // la couronne
-      { f:'boite', d:[.12 * k, .72 * k, 1 * k], c:M.coul, p:[.58 * k, .48 * k, -.05 * k] }, { f:'boite', d:[.12 * k, .72 * k, 1 * k], c:M.coul, p:[-.58 * k, .48 * k, -.05 * k] },   // les flasques du carter
-      { f:'boite', d:[1.3 * k, .1 * k, .45 * k], c:M.coul, p:[0, .86 * k, -.3 * k] },                                                // le capot du tambour
-      { f:'boite', d:[1 * k, .35 * k, .3 * k], c:0x2A2F38, p:[0, .3 * k, -.42 * k] },                                                 // le moteur hydraulique
-      { f:'cyl', d:[.07 * k, .07 * k, 1.28 * k, 8], c:0xD9DEE6, p:[0, .45 * k, 0], r:[0, 0, Math.PI / 2] },                           // l'axe
-      ...flec,
-      { f:'cyl', d:[.035 * k, .035 * k, lb, 5], c:0xB9C2CE, p:[0, (.74 * k + HB + .2 * k) / 2, LB / 2], r:[brin, 0, 0] },             // le câble le long de la flèche
-      { f:'boite', d:[.06 * k, .5 * k, .5 * k], c:JAUNE, p:[.13 * k, HB, LB] }, { f:'boite', d:[.06 * k, .5 * k, .5 * k], c:JAUNE, p:[-.13 * k, HB, LB] },   // la chape de la poulie
-    ], .035));
+
+    /* Le treuil : une tourelle sur une couronne dentée, deux flasques peints, le tambour et son câble, le guide-câble, le moteur hydraulique
+       et ses flexibles, la flèche en caisson soutenue par un vérin, une double poulie au bout (repère de la tourelle : +z vers la flèche) */
+    const bras = new T3.Group(); bras.position.set(0, 2.34 * k, -1.42 * k); const tr = new T3.Group(); tr.scale.setScalar(k); bras.add(tr);
+    const LB = 2.95, HB = 1.22, P0 = [.3, .72], af = Math.atan2(HB - P0[1], LB - P0[0]), lf = Math.hypot(LB - P0[0], HB - P0[1]), sur = (u, dy = 0, x = 0) => [x, P0[1] + (HB - P0[1]) * u + dy, P0[0] + (LB - P0[0]) * u];
+    const base = [{ f:'cyl', d:[.86, .86, .1, 28], c:0x59616E, p:[0, .06, 0] }, { f:'cyl', d:[.7, .74, .14, 24], c:GRIS, p:[0, .16, 0] }];
+    for(let n = 0; n < 28; n++){ const a = n / 28 * 6.2832; base.push({ f:'boite', d:[.07, .09, .09], c:0x7E8794, p:[Math.sin(a) * .87, .06, Math.cos(a) * .87], r:[0, a, 0] }); }
+    base.push({ f:'prof', d:[[[-.78, .2], [-.78, .3], [.62, .3], [.72, .2]], 1.34, .03], c:0x2F3540 });
+    const flanc = [[-.7, .26], [-.78, .62], [-.48, 1.06], [.12, 1.14], [.5, .92], [.62, .5], [.56, .26]];
+    for(const x of [-.62, .62]) base.push({ f:'prof', d:[flanc, .09, .02], c:M.coul, p:[x, 0, 0] });
+    for(const s of [-1, 1]){ base.push({ f:'cyl', d:[.2, .2, .03, 18], c:0x2A2F39, p:[s * .68, .66, -.05], r:[0, 0, PH] }, { f:'cyl', d:[.1, .1, .07, 12], c:JAUNE, p:[s * .7, .66, -.05], r:[0, 0, PH] }); for(let n = 0; n < 6; n++){ const a = n * 1.047; base.push({ f:'cyl', d:[.022, .022, .05, 6], c:CHROME, p:[s * .7, .66 + Math.sin(a) * .15, -.05 + Math.cos(a) * .15], r:[0, 0, PH] }); } }
+    // le contrepoids rayé jaune et noir, le capot du tambour
+    base.push({ f:'boite', d:[1.18, .34, .24], c:JAUNE, p:[0, .5, -.8] }); for(let n = 0; n < 4; n++) base.push({ f:'boite', d:[.13, .4, .02], c:0x1B1F27, p:[-.45 + n * .3, .5, -.925], r:[0, 0, .6] });
+    base.push({ f:'prof', d:[[[-.62, .98], [-.4, 1.14], [.1, 1.2], [.1, 1.14], [-.36, 1.08], [-.56, .93]], 1.16, .01], c:M.coul });
+    // le moteur hydraulique et ses flexibles
+    base.push({ f:'cyl', d:[.19, .19, .34, 14], c:0x2A2F39, p:[.9, .66, -.05], r:[0, 0, PH] }, { f:'cyl', d:[.12, .12, .16, 12], c:0x6B7380, p:[1.12, .66, -.05], r:[0, 0, PH] });
+    for(const d of [0, .12]) base.push({ f:'tube', d:[[[.98, .82, -.12 + d], [1.0, 1.02, -.3 + d], [.72, .92, -.72], [.4, .42, -.72 - d]], .032, 16], c:0x14171D });
+    // le guide-câble : deux barres et ses galets
+    for(const y of [.5, .8]) base.push({ f:'cyl', d:[.03, .03, 1.16, 8], c:CHROME, p:[0, y, .44], r:[0, 0, PH] });
+    base.push({ f:'boite', d:[.16, .42, .1], c:JAUNE, p:[0, .65, .46] });
+    // la flèche : deux longerons qui s'affinent, percés, reliés par des entretoises ; le bout rayé
+    for(const x of [-.19, .19]){ base.push({ f:'prof', d:[[[P0[0] - .25, P0[1] - .16], [P0[0] - .2, P0[1] + .2], [LB * .5, P0[1] + (HB - P0[1]) * .5 + .17], [LB + .05, HB + .09], [LB + .05, HB - .09], [LB * .5, P0[1] + (HB - P0[1]) * .5 - .13]], .065, .012], c:M.coul, p:[x, 0, 0] });
+      for(let n = 0; n < 5; n++){ const q = sur(.14 + n * .15, .02, x); base.push({ f:'cyl', d:[.085 - n * .008, .085 - n * .008, .08, 14], c:0x1B1F27, p:q, r:[0, 0, PH] }); }
+      for(let n = 0; n < 4; n++){ const q = sur(.86 + n * .04, 0, x); base.push({ f:'boite', d:[.075, .19, .045], c:n % 2 ? 0x1B1F27 : JAUNE, p:q, r:[-af + .5, 0, 0] }); } }
+    for(let n = 0; n < 6; n++){ const q = sur(.1 + n * .15, n % 2 ? .1 : -.08); base.push({ f:'cyl', d:[.028, .028, .4, 8], c:0x6B7380, p:q, r:[0, 0, PH] }); }
+    // le vérin qui soutient la flèche
+    { const a = [0, .3, .62], b = sur(.42, -.12), dy = b[1] - a[1], dz = b[2] - a[2], l = Math.hypot(dy, dz), r0 = Math.atan2(dz, dy); base.push({ f:'cyl', d:[.085, .085, l * .6, 12], c:0x2A2F39, p:[0, a[1] + dy * .3, a[2] + dz * .3], r:[r0, 0, 0] }, { f:'cyl', d:[.045, .045, l * .5, 10], c:CHROME, p:[0, a[1] + dy * .75, a[2] + dz * .75], r:[r0, 0, 0] }); }
+    // le câble le long de la flèche, le petit projecteur de travail, et la chape de la poulie
+    base.push({ f:'tube', d:[[[0, .92, .02], [0, .8, .44], sur(.5, .2), [0, HB + .2, LB - .05]], .026, 20], c:0xC6CDD8 });
+    base.push({ f:'cyl', d:[.1, .08, .14, 12], c:MOU, p:[0, 1.27, .16], r:[PH - .2, 0, 0] });
+    for(const x of [-.12, .12]) base.push({ f:'prof', d:[[[-.24, -.16], [-.2, .2], [.12, .3], [.28, .06], [.18, -.2]], .045, .01], c:JAUNE, p:[x, HB, LB + .04] });
+    base.push({ f:'boite', d:[.03, .4, .03], c:MOU, p:[.2, HB + .4, LB - .2] });
+    tr.add(objet(base, .02));
+    const feu = new T3.Mesh(new T3.SphereGeometry(.06, 10, 8), lueur(0xFF8A20)); feu.position.set(.2, HB + .62, LB - .2); tr.add(feu);
+    const pl = new T3.Mesh(new T3.CircleGeometry(.085, 14), lueur(0xFFF3C8)); pl.position.set(0, 1.28, .235); pl.rotation.x = -.2; tr.add(pl);
     // le tambour : il tourne quand le câble s'enroule ou se déroule (des repères jaunes pour le voir tourner)
-    const tambour = objet([
-      { f:'cyl', d:[.27 * k, .27 * k, .9 * k, 16], c:0x5C6470, r:[0, 0, Math.PI / 2] },
-      ...[-.36, -.24, -.12, 0, .12, .24, .36].map(x => ({ f:'cyl', d:[.29 * k, .29 * k, .05 * k, 16], c:0x9AA3AF, p:[x * k, 0, 0], r:[0, 0, Math.PI / 2] })),
-      { f:'cyl', d:[.4 * k, .4 * k, .06 * k, 16], c:GRIS, p:[.47 * k, 0, 0], r:[0, 0, Math.PI / 2] }, { f:'cyl', d:[.4 * k, .4 * k, .06 * k, 16], c:GRIS, p:[-.47 * k, 0, 0], r:[0, 0, Math.PI / 2] },
-      { f:'boite', d:[.08 * k, .14 * k, .3 * k], c:JAUNE, p:[.51 * k, .2 * k, 0] }, { f:'boite', d:[.08 * k, .14 * k, .3 * k], c:JAUNE, p:[-.51 * k, -.2 * k, 0] },
-    ], .03);
-    tambour.position.set(0, .45 * k, 0); bras.add(tambour);
-    const poulie = objet([{ f:'cyl', d:[.22 * k, .22 * k, .14 * k, 14], c:0x3B414C, r:[0, 0, Math.PI / 2] }, { f:'boite', d:[.16 * k, .06 * k, .4 * k], c:JAUNE }], .03);
-    poulie.position.set(0, HB, LB); bras.add(poulie);
-    const boutCable = new T3.Object3D(); boutCable.position.set(0, HB - .05 * k, LB + .22 * k); bras.add(boutCable);
-    bras.rotation.y = Math.PI;
-    gr.add(bras);
-    // la lame, devant (largeur réelle) : bombée, avec ses nervures, ses ailes, ses bras et ses vérins
-    const lame = new T3.Group();
-    const aile = Math.min(.8, M.lame * .14), Lc = M.lame - 2 * aile, bl = M.av - 2.6 * k;
-    lame.add(objet([
-      { f:'boite', d:[Lc, .5, .18], c:0xB8C0CC, p:[0, .3, .02], r:[.1, 0, 0] }, { f:'boite', d:[Lc, .5, .18], c:0xAEB6C3, p:[0, .75, -.02], r:[-.25, 0, 0] },   // la face, bombée
-      { f:'boite', d:[Lc, .12, .26], c:0x9AA3B0, p:[0, 1.04, -.1] },                                                                                           // le rebord du haut
-      { f:'boite', d:[aile * 1.05, 1.15, .2], c:0xAEB6C3, p:[Lc / 2 + aile / 2, .58, .2], r:[-.15, -.45, 0] }, { f:'boite', d:[aile * 1.05, 1.15, .2], c:0xAEB6C3, p:[-Lc / 2 - aile / 2, .58, .2], r:[-.15, .45, 0] },
-      { f:'boite', d:[Lc, .12, .22], c:JAUNE, p:[0, .06, .05] },                                                                                               // le couteau
-      ...[-.35, -.12, .12, .35].map(u => ({ f:'boite', d:[.12, .95, .3], c:0x7E8794, p:[u * Lc, .55, -.2] })),                                                 // les nervures
-      { f:'boite', d:[.25, .25, bl], c:GRIS, p:[1 * k, .55, -bl / 2] }, { f:'boite', d:[.25, .25, bl], c:GRIS, p:[-1 * k, .55, -bl / 2] },                       // les bras
-      { f:'cyl', d:[.11, .11, bl * .7, 8], c:0x30353E, p:[.55 * k, 1.2, -bl * .55], r:[Math.PI / 2 - .35, 0, 0] }, { f:'cyl', d:[.06, .06, bl * .5, 6], c:0xD9DEE6, p:[.55 * k, 1.05, -bl * .2], r:[Math.PI / 2 - .35, 0, 0] },   // les vérins (corps et tige)
-      { f:'cyl', d:[.11, .11, bl * .7, 8], c:0x30353E, p:[-.55 * k, 1.2, -bl * .55], r:[Math.PI / 2 - .35, 0, 0] }, { f:'cyl', d:[.06, .06, bl * .5, 6], c:0xD9DEE6, p:[-.55 * k, 1.05, -bl * .2], r:[Math.PI / 2 - .35, 0, 0] },
-    ], .05));
-    lame.position.z = M.av; gr.add(lame);
+    const tb = [{ f:'cyl', d:[.25, .25, 1.06, 18], c:0x5C6470, r:[0, 0, PH] }]; for(let n = 0; n < 13; n++) tb.push({ f:'tore', d:[.285, .036, 20], c:n % 2 ? 0xB4BCC9 : 0x98A1AF, p:[-.44 + n * .0735, 0, 0], r:[0, PH, 0] });
+    for(const s of [-1, 1]){ tb.push({ f:'cyl', d:[.42, .42, .05, 22], c:GRIS, p:[s * .5, 0, 0], r:[0, 0, PH] }); for(let n = 0; n < 4; n++){ const a = n * PH; tb.push({ f:'boite', d:[.06, .1, .1], c:JAUNE, p:[s * .5, Math.sin(a) * .37, Math.cos(a) * .37], r:[-a, 0, 0] }); } }
+    const tambour = objet(tb, .015); tambour.position.set(0, .66, -.05); tr.add(tambour);
+    const poulie = objet([{ f:'cyl', d:[.2, .2, .05, 18], c:0x59616E, p:[-.05, 0, 0], r:[0, 0, PH] }, { f:'cyl', d:[.2, .2, .05, 18], c:0x59616E, p:[.05, 0, 0], r:[0, 0, PH] }, { f:'cyl', d:[.15, .15, .12, 16], c:CHROME, r:[0, 0, PH] }, { f:'boite', d:[.125, .05, .36], c:JAUNE }], .012);
+    poulie.position.set(0, HB, LB + .04); tr.add(poulie);
+    const boutCable = new T3.Object3D(); boutCable.position.set(0, HB - .06, LB + .24); tr.add(boutCable);
+    bras.rotation.y = Math.PI; gr.add(bras);
+
+    // la lame, devant (largeur réelle) : un vrai profil creux, ses ailes qui se referment, ses nervures, son cadre et ses vérins
+    const lame = new T3.Group(), aile = Math.min(.9, M.lame * .15), Lc = M.lame - 2 * aile, bl = M.av - 2.6 * k, creux = [[.2, 0], [.05, .22], [-.02, .52], [.03, .84], [.22, 1.12], [.12, 1.16], [-.09, .86], [-.14, .52], [-.07, .2], [.08, 0]];
+    const pal = [{ f:'prof', d:[creux, Lc, .012], c:0xBCC4D0 }, { f:'boite', d:[Lc, .1, .1], c:JAUNE, p:[0, .05, .16] }, { f:'boite', d:[Lc, .07, .16], c:M.coul, p:[0, 1.17, .14] }];
+    for(const s of [-1, 1]){ pal.push({ f:'prof', d:[creux, aile * 1.05, .012], c:0xAAB3C1, p:[s * (Lc / 2 + aile * .47), 0, .22], r:[0, -s * .5, 0] }, { f:'cyl', d:[.07, .07, 1.1, 10], c:GRIS, p:[s * Lc / 2, .56, -.04] }, { f:'boite', d:[.05, .55, .05], c:0xFF7A1A, p:[s * (M.lame / 2 - .06), 1.42, .42] }); }
+    for(const u of [-.42, -.25, -.08, .08, .25, .42]) pal.push({ f:'prof', d:[[[-.08, .06], [-.3, .4], [-.3, .72], [-.06, 1.04], [-.14, .52]], .07, .01], c:0x7E8794, p:[u * Lc, 0, 0] });
+    for(const s of [-1, 1]) pal.push({ f:'boite', d:[.2, .22, bl + .2], c:GRIS, p:[s * 1.02 * k, .5, -bl / 2 - .1] }, { f:'cyl', d:[.1, .1, bl * .62, 12], c:0x2A2F39, p:[s * .5 * k, 1.14, -bl * .66], r:[PH - .3, 0, 0] }, { f:'cyl', d:[.055, .055, bl * .62, 10], c:CHROME, p:[s * .5 * k, .94, -bl * .28], r:[PH - .3, 0, 0] }, { f:'tube', d:[[[s * .5 * k, 1.3, -bl * .9], [s * .7 * k, 1.5, -bl * .6], [s * .62 * k, 1.12, -bl * .25]], .03, 12], c:0x14171D });
+    pal.push({ f:'boite', d:[2.2 * k, .2, .2], c:GRIS, p:[0, .5, -.38] });
+    lame.add(objet(pal, .025)); lame.position.z = M.av; gr.add(lame);
     const neigeMat = toon({ color:0xEEF4FC });
-    const bourrelet = new T3.Group(); const bm = new T3.Mesh(new T3.SphereGeometry(1, 14, 10), neigeMat), bc = new T3.Mesh(new T3.SphereGeometry(1.06, 14, 10), CONTOUR);
+    const bourrelet = new T3.Group(); const bm = new T3.Mesh(new T3.SphereGeometry(1, 18, 12), neigeMat), bc = new T3.Mesh(new T3.SphereGeometry(1.035, 18, 12), CONTOUR_NEIGE);
     bourrelet.add(bm, bc); bourrelet.visible = false; gr.add(bourrelet);
-    // la fraise, derrière (largeur réelle) : le capot arrondi, les flasques, le peigne en caoutchouc et ses dents
-    const F = M.fraise, yf = 2.9 * k;
-    const dents = []; for(let u = -F / 2 + .08; u < F / 2; u += .16) dents.push({ f:'boite', d:[.07, .16, .05], c:0x14171D, p:[u, .06, -1.72] });
-    const fraise = objet([
-      { f:'demi', d:[.55, .55, F, 14], c:0x4D5563, p:[0, .5, -.75], r:[0, 0, Math.PI / 2] },                                          // le capot
-      { f:'boite', d:[.06, .9, 1.4], c:0x363C47, p:[F / 2, .45, -.75] }, { f:'boite', d:[.06, .9, 1.4], c:0x363C47, p:[-F / 2, .45, -.75] },   // les flasques
-      { f:'boite', d:[F + .1, .85, .25], c:0x363C47, p:[0, .5, -.1] },
-      { f:'boite', d:[F, .04, .7], c:0x23272E, p:[0, .2, -1.45], r:[.32, 0, 0] },                                                      // le peigne (finisseur)
-      ...dents,
-      { f:'boite', d:[F * .9, .08, .1], c:0xF2B233, p:[0, 1.06, -.75] },                                                               // la bande jaune
-      { f:'boite', d:[k, .3, yf - 2.2 * k + .4], c:0x2B313C, p:[0, .9, (yf - 2.2 * k) / 2] },
-    ], .05);
-    fraise.position.z = -yf; gr.add(fraise);
+    // la fraise, derrière (largeur réelle) : deux corps articulés sous leur capot, le rotor à dents, les volets et le peigne en caoutchouc
+    const F = M.fraise, yf = 2.9 * k, fr = [], demi = F / 2 - .05;
+    for(const s of [-1, 1]){ const x = s * (demi / 2 + .05); fr.push({ f:'prof', d:[[[-.02, .18], [-.06, .66], [-.34, 1.0], [-.86, 1.02], [-1.22, .72], [-1.36, .34], [-1.28, .32], [-1.14, .62], [-.82, .9], [-.36, .88], [-.16, .6], [-.12, .18]], demi, .015], c:0x515A69, p:[x, 0, 0] });
+      for(let n = 0; n < 5; n++) fr.push({ f:'prof', d:[[[-.04, .68], [-.33, 1.05], [-.87, 1.07], [-1.26, .74], [-1.2, .72], [-.85, 1.0], [-.35, .98]], .05, .008], c:0x6B7585, p:[x - demi / 2 + demi * (n + .5) / 5, 0, 0] });
+      fr.push({ f:'prof', d:[[[.02, .1], [-.02, .8], [-.36, 1.08], [-.9, 1.1], [-1.4, .7], [-1.5, .12]], .06, .015], c:M.coul, p:[s * (F / 2), 0, 0] }, { f:'boite', d:[.03, .12, .22], c:0xE8362C, p:[s * (F / 2 + .04), .82, -1.0] });
+      fr.push({ f:'boite', d:[demi * .94, .05, .1], c:JAUNE, p:[x, 1.08, -.6] }); }
+    const np = Math.round(F / .42); for(let n = 0; n < np; n++){ const l = F / np; fr.push({ f:'prof', d:[[[0, .3], [-.42, .13], [-.72, .05], [-.72, .01], [-.4, .07], [0, .22]], l - .035, .008], c:n % 2 ? 0x262B34 : 0x2F3540, p:[-F / 2 + l * (n + .5), 0, -1.28] }); }
+    fr.push({ f:'boite', d:[.34 * k, .24, yf - 2.2 * k + .3], c:GRIS, p:[.6 * k, .72, (yf - 2.2 * k) / 2] }, { f:'boite', d:[.34 * k, .24, yf - 2.2 * k + .3], c:GRIS, p:[-.6 * k, .72, (yf - 2.2 * k) / 2] }, { f:'cyl', d:[.09, .09, .7, 10], c:CHROME, p:[0, 1.1, .3], r:[PH - .5, 0, 0] }, { f:'cyl', d:[.17, .17, .32, 12], c:0x2A2F39, p:[0, .62, -.3], r:[0, 0, PH] });
+    for(const s of [-1, 1]) fr.push({ f:'tube', d:[[[s * .3, 1.35, .6], [s * .55, 1.5, .1], [s * .5, 1.12, -.35]], .035, 12], c:0x14171D });
+    const fraise = objet(fr, .022); fraise.position.z = -yf; gr.add(fraise);
+    const dents = [{ f:'cyl', d:[.13, .13, F - .2, 10], c:0x6B7380, r:[0, 0, PH] }]; { const nd = Math.round(F / .2); for(let n = 0; n < nd; n++){ const a = n * 1.05; dents.push({ f:'boite', d:[.06, .15, .05], c:CHROME, p:[-F / 2 + .15 + n * (F - .3) / (nd - 1), Math.sin(a) * .2, Math.cos(a) * .2], r:[-a + PH, 0, 0] }); } }
+    const rouleau = objet(dents, .01); rouleau.position.set(0, .32, -.66); fraise.add(rouleau);
+    // une lueur de lune sur la machine, pour qu'on la voie bien dans la nuit
+    const lune = new T3.PointLight(0xCFDCFF, .72, 15, 1.2); lune.position.set(2.5 * k, 7.5 * k, -4.5 * k); gr.add(lune); const lune2 = new T3.PointLight(0xE9EEFF, .42, 13, 1.3); lune2.position.set(-4 * k, 5 * k, 5 * k); gr.add(lune2);
     // les phares éclairent la piste devant, les projecteurs arrière la fraise
     phareAv = new T3.SpotLight(0xFFE7B5, 2.6, 75, .62, .55, 1); phareAv.position.set(0, 3.4 * k, 2.4 * k); gr.add(phareAv);
     const cibleAv = new T3.Object3D(); cibleAv.position.set(0, 0, 26); gr.add(cibleAv); phareAv.target = cibleAv;
-    phareAr = new T3.SpotLight(0xFFF1D6, 1.6, 26, 1, .6, 1); phareAr.position.set(0, 3.4 * k, -1.8 * k); gr.add(phareAr);
+    phareAr = new T3.SpotLight(0xFFF1D6, .95, 26, 1, .7, 1); phareAr.position.set(0, 3.4 * k, -1.8 * k); gr.add(phareAr);
     const cibleAr = new T3.Object3D(); cibleAr.position.set(0, 0, -9); gr.add(cibleAr); phareAr.target = cibleAr;
-    return { gr, bras, lame, bourrelet, fraise, miroir, crampons, NC, chenilles:[0, 0], tambour, poulie, boutCable, tension:0, lCable:null, M, tilt:{ x:0, z:0 }, hauteur:0 };
+    return { gr, bras, lame, bourrelet, fraise, rouleau, miroir, crampons, NC, chenilles:[0, 0], tambour, poulie, feu, boutCable, tension:0, lCable:null, M, tilt:{ x:0, z:0 }, hauteur:0 };
   }
   // un crampon à la distance s le long de la chenille (le tour : dessus, l'avant arrondi, dessous, l'arrière arrondi)
   const CH = { L:4.6, R:.5, y:.52 }, TOUR = 2 * CH.L + 2 * Math.PI * CH.R;
@@ -424,7 +445,7 @@ window.DAMEUSE_3D = (() => {
     d.crampons.instanceMatrix.needsUpdate = true;
   }
 
-  /* ---------- La neige qui vole : gerbe de la fraise, projections des chenilles, débord de la lame, flocons ---------- */
+  /* ---------- La neige qui vole : un peu sous les chenilles, le débord de la lame, les flocons ---------- */
   let flocon = null;
   function texFlocon(){
     if(flocon) return flocon;
@@ -491,14 +512,10 @@ window.DAMEUSE_3D = (() => {
     const loc = (x, y, z) => new T3.Vector3(x, y, z).applyMatrix4(dam.gr.matrixWorld);
     dam.gr.updateMatrixWorld();
     const fx = Math.sin(P.a), fz = -Math.cos(P.a), vit = Math.abs(P.v);
-    if(P.fraise && vit > .25){                                             // la gerbe de la fraise, vers l'arrière et vers le haut
-      const n = Math.min(30, Math.ceil(dt * (160 + vit * 50)));
-      for(let i = 0; i < n; i++){ const p = loc((Math.random() - .5) * M.fraise, .35 + dam.fraise.position.y, -2.9 * k - 1.2 - Math.random() * .5), up = 2.5 + Math.random() * 3.5, ar = 1.5 + Math.random() * 3;
-        emettre(projections, p.x, p.y, p.z, -fx * ar + (Math.random() - .5) * 1.5, up, -fz * ar + (Math.random() - .5) * 1.5, .7 + Math.random() * .6); }
-    }
+    dam.rouleau.rotation.x += (P.fraise ? 11 : 0) * dt;                    // le rotor de la fraise tourne (sans gerbe de neige derrière, v262 : on voit la machine et le velours)
     if(vit > 1.2){                                                         // les chenilles soulèvent la neige derrière elles
-      const n = Math.min(6, Math.ceil(dt * vit * 8)), sens = Math.sign(P.v);
-      for(let i = 0; i < n; i++) for(const sx of [-1.95, 1.95]){ const p = loc(sx * k + (Math.random() - .5) * k, .15, -sens * 2.7 * k);
+      const n = P.v < 0 ? Math.min(4, Math.ceil(dt * vit * 6)) : 0, sens = Math.sign(P.v);     // seulement en marche arrière, devant : jamais du côté de la fraise
+      for(let i = 0; i < n; i++) for(const sx of [-1.95, 1.95]){ const p = loc(sx * k + (Math.random() - .5) * k, .15, 2.7 * k);
         emettre(projections, p.x, p.y, p.z, -fx * sens * vit * .25 + (Math.random() - .5), .8 + Math.random() * 1.5, -fz * sens * vit * .25 + (Math.random() - .5), .4 + Math.random() * .3); }
     }
     if(dam.bourrelet.visible && vit > .5){                                // la neige déborde aux bouts de la lame
@@ -549,6 +566,7 @@ window.DAMEUSE_3D = (() => {
     const portee = !P.treuil && o.ancreProche ? o.ancreProche(P) : null;
     for(const bl of balises) bl.m.color.setHex(P.treuil === bl.an ? (Math.sin(t * 9) > 0 ? 0xFF9A2A : 0x6A3A10) : portee === bl.an ? (Math.sin(t * 5) > 0 ? 0x7CFF6A : 0x2A5A24) : 0x3A4048);
     // les lumières qui clignotent
+    dam.feu.material.color.setHex(P.treuil ? (Math.sin(t * 10) > 0 ? 0xFF8A20 : 0x4A2408) : 0x4A2A12);              // le feu au bout de la flèche clignote quand le câble est accroché
     dam.miroir.parent.rotation.y = t * 7;                                  // le gyrophare tourne
     gyroMat.color.setHex(Math.cos(t * 7) > -.3 ? 0xFFB020 : 0xA66A10);
     for(const l of lampes) l.m.color.setHex(Math.sin(t * 3 + l.ph) > 0 ? 0x7CFFB2 : 0x1F5A3E);
@@ -590,5 +608,5 @@ window.DAMEUSE_3D = (() => {
   function recentrer(){ camCtl.yaw = 0; camCtl.pitch = .42; }
   function zoom(f){ camCtl.dist = clamp(camCtl.dist * f, 8, 40); }
 
-  return { init, taille, nouvellePiste, rendu, ecran, recentrer, zoom, majRelief, get ok(){ return ok; }, camCtl };
+  return { init, taille, get info(){ return R && R.info.render; }, nouvellePiste, rendu, ecran, recentrer, zoom, majRelief, get ok(){ return ok; }, camCtl };
 })();

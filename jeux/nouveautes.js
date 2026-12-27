@@ -3,6 +3,8 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:262, type:'maj', jeu:'Dameuse de nuit', ico:'🚜', lien:'jeux/dameuse.html', txt:"Une vraie carrière : 20 pistes vertes, bleues, rouges et noires, qui commencent toutes petites. On part avec trois étoiles, et les 100 % sont bien plus faciles à atteindre." },
+  { v:262, type:'maj', jeu:'Dameuse de nuit', ico:'⚓', lien:'jeux/dameuse.html', txt:"Les six dameuses sont redessinées : cabine vitrée, lame creuse, chenilles détaillées, et un treuil complet avec son tambour, ses flexibles et sa flèche. Plus de neige projetée derrière la fraise, et un nouveau menu par étapes." },
   { v:261, type:'maj', jeu:'Les aventures de Pépin', ico:'🏔️', lien:'jeux/pepin.html', txt:"Un tout nouveau style de jeu de plateforme moderne en 2D : couleurs à plat, montagnes rondes, contours nets. Fini l'effet 3D, dans les 16 niveaux." },
   { v:261, type:'maj', jeu:'Billard', ico:'🎱', lien:'jeux/billard.html', txt:"Touche la petite boule blanche : une loupe s'ouvre pour régler l'effet avec précision, et la table se pousse pour rester visible." },
   { v:261, type:'maj', jeu:'Draw Race', ico:'🏎️', lien:'jeux/drawrace.html', txt:"Des traits fins et des couleurs douces : plus de gros contours noirs, des arbres bien ronds, un vrai bitume gris et des ombres légères." },
