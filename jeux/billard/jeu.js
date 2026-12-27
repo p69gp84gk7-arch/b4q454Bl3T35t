@@ -71,7 +71,7 @@ const blanche = () => G.jeu === 'pool' ? 0 : G.tour === 0 ? 0 : 1;            //
 const boule = id => G.T.b.find(q => q.id === id);
 function dire(txt, duree = 2.2){ G.msg = txt; G.msgT = duree; if(txt) $('message').textContent = txt; $('message').classList.toggle('vu', !!txt); }
 function debutTour(premier = false){
-  G.phase = 'viser'; G.force = 0; G.effet = { a:0, b:0 }; dessinerEffet();
+  G.phase = 'viser'; G.force = 0; G.effet = { a:0, b:0 }; loupe(false); dessinerEffet();
   const J = joueur();
   if(G.jeu === 'carambole' && !premier){ const q = boule(blanche()), r = G.jeu === 'carambole' ? boule(2) : null; G.angle = Math.atan2(r.y - q.y, r.x - q.x); }
   majHud();
@@ -297,9 +297,9 @@ function taille(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = cv.clien
 addEventListener('resize', taille); if(window.visualViewport) visualViewport.addEventListener('resize', taille); taille();
 // où est la table sur l'écran : en hauteur, la grande bande est verticale ; à droite, la barre de force
 function calculerVue(){
-  const T = G.T, haut = ($('hud').offsetHeight || 60) + 8 + ($('hud').offsetTop || 0), bas = ($('commandes').offsetHeight || 110) + 10, droite = 62, gauche = 10;
-  const portrait = Hh > W, Lp = T.L + 2 * BOIS, lp = T.l + 2 * BOIS, aw = W - gauche - droite, ah = Hh - haut - bas;
-  const S = portrait ? Math.min(aw / lp, ah / Lp) : Math.min(aw / Lp, ah / lp);
+  const T = G.T, haut = ($('hud').offsetHeight || 60) + 8 + ($('hud').offsetTop || 0), droite = 62, portrait = Hh > W, bas = LOUPE.vue && !portrait ? 26 : ($('commandes').offsetHeight || 110) + 10, gauche = LOUPE.vue && !portrait ? $('loupe').offsetWidth + 22 : 10;      // couché, la loupe se range à gauche : la table se pousse
+  const Lp = T.L + 2 * BOIS, lp = T.l + 2 * BOIS, aw = W - gauche - droite, ah = Hh - haut - bas;
+  const S = Math.max(.02, portrait ? Math.min(aw / lp, ah / Lp) : Math.min(aw / Lp, ah / lp));
   const lw = (portrait ? lp : Lp) * S, lh = (portrait ? Lp : lp) * S, x0 = gauche + (aw - lw) / 2, y0 = haut + (ah - lh) / 2;
   V = { portrait, S, x0, y0, lw, lh, barre:{ x:W - droite + 12, y:y0 + 10, w:38, h:lh - 20 } };
   // le repère : (x, y) de la table → écran
@@ -308,10 +308,10 @@ function calculerVue(){
 }
 const versEcran = (x, y) => [V.m[0] * x + V.m[2] * y + V.m[4], V.m[1] * x + V.m[3] * y + V.m[5]];
 function versTable(sx, sy){ const [a, b, c, d, e, f] = V.m, det = a * d - b * c, X = sx - e, Y = sy - f; return [(d * X - c * Y) / det, (-b * X + a * Y) / det]; }
-let TABLE = null;            // la table peinte une fois (billard/table.js), refaite si l'écran ou le jeu change
+let TABLE = null, TABLES = [];            // la table peinte une fois (billard/table.js), refaite si l'écran ou le jeu change ; on garde les dernières (avec et sans la loupe)
 function dessiner(){
   const T = G.T, R = T.R, S = V.S, cle = [W, Hh, DPR, G.jeu, V.x0, V.y0, S].join();
-  if(!TABLE || TABLE.cle !== cle) TABLE = { cle, c:D.table(W, Hh, DPR, V, T, Ph.TABLES[G.jeu], G.jeu, BOIS) };
+  if(!TABLE || TABLE.cle !== cle){ TABLE = TABLES.find(t => t.cle === cle); if(!TABLE){ TABLE = { cle, c:D.table(W, Hh, DPR, V, T, Ph.TABLES[G.jeu], G.jeu, BOIS) }; TABLES.unshift(TABLE); TABLES.length = Math.min(TABLES.length, 3); } }
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(TABLE.c, 0, 0);
   g.setTransform(DPR * V.m[0], DPR * V.m[1], DPR * V.m[2], DPR * V.m[3], DPR * V.m[4], DPR * V.m[5]);
   // la zone où placer la blanche
@@ -381,33 +381,50 @@ function dessinerBarre(){
   g.fillText(f > 0 ? Math.round(f * 100) + ' %' : 'force', B.x + B.w / 2, B.y + B.h + 16);
 }
 
-/* ---------- La petite boule de l'effet ---------- */
-const cvE = $('cvEffet'), gE = cvE.getContext('2d');
+/* ---------- L'effet : la petite boule en bas, et sa loupe ---------- */
+// Toucher la petite boule ouvre la loupe, dans la bande du bas (ou à gauche, téléphone couché) : la table se pousse, rien n'est caché.
+// Dans la loupe : un toucher place le point rouge ; en glissant, le point bouge deux fois moins vite que le doigt, pour être précis.
+const cvE = $('cvEffet'), cvL = $('cvLoupe');
+const nomEffet = e => Math.abs(e.a) < .04 && Math.abs(e.b) < .04 ? 'Centre' : [e.b > .04 ? 'Coulé' : e.b < -.04 ? 'Rétro' : '', e.a > .04 ? 'à droite' : e.a < -.04 ? 'à gauche' : ''].filter(Boolean).join(' · ').replace(/^à/, 'À');
+function boulePeinte(c, grand){
+  const s = c.width, r = s * (grand ? .47 : .42), m = s / 2, e = G ? G.effet : { a:0, b:0 }, q = c.getContext('2d'), R = r * .8;
+  q.clearRect(0, 0, s, s);
+  const gr = q.createRadialGradient(m - r * .3, m - r * .35, r * .1, m, m, r); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(1, '#C9C4B6');
+  q.fillStyle = gr; q.beginPath(); q.arc(m, m, r, 0, 7); q.fill();
+  if(grand){ // une cible : des cercles tous les 25 %, et la limite à ne pas dépasser (au-delà, on raterait la boule)
+    q.strokeStyle = 'rgba(40,40,60,.16)'; q.lineWidth = 2; for(const k of [.25, .5, .75]){ q.beginPath(); q.arc(m, m, R * k, 0, 7); q.stroke(); }
+    q.strokeStyle = 'rgba(200,50,40,.4)'; q.setLineDash([8, 8]); q.beginPath(); q.arc(m, m, R, 0, 7); q.stroke(); q.setLineDash([]); }
+  q.strokeStyle = 'rgba(0,0,0,.25)'; q.lineWidth = 2; q.beginPath(); q.moveTo(m - r, m); q.lineTo(m + r, m); q.moveTo(m, m - r); q.lineTo(m, m + r); q.stroke();
+  const x = m + e.a * R, y = m - e.b * R, t = grand ? s * .035 : s * .07;
+  if(grand){ q.strokeStyle = 'rgba(232,50,47,.55)'; q.lineWidth = 2; q.beginPath(); q.moveTo(m, m); q.lineTo(x, y); q.stroke(); }
+  q.fillStyle = '#E8322F'; q.beginPath(); q.arc(x, y, t, 0, 7); q.fill(); q.strokeStyle = '#fff'; q.lineWidth = grand ? 3 : 2; q.stroke();
+}
 function dessinerEffet(){
-  const s = cvE.width, r = s * .42, c = s / 2, e = G ? G.effet : { a:0, b:0 };
-  gE.clearRect(0, 0, s, s);
-  const gr = gE.createRadialGradient(c - r * .3, c - r * .35, r * .1, c, c, r); gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(1, '#C9C4B6');
-  gE.fillStyle = gr; gE.beginPath(); gE.arc(c, c, r, 0, 7); gE.fill();
-  gE.strokeStyle = 'rgba(0,0,0,.25)'; gE.lineWidth = 2; gE.beginPath(); gE.moveTo(c - r, c); gE.lineTo(c + r, c); gE.moveTo(c, c - r); gE.lineTo(c, c + r); gE.stroke();
-  gE.fillStyle = '#E8322F'; gE.beginPath(); gE.arc(c + e.a * r * .8, c - e.b * r * .8, s * .07, 0, 7); gE.fill(); gE.strokeStyle = '#fff'; gE.lineWidth = 2; gE.stroke();
-  $('effetTxt').textContent = !G || (Math.abs(e.a) < .1 && Math.abs(e.b) < .1) ? 'Centre' : `${e.b > .15 ? 'Coulé' : e.b < -.15 ? 'Rétro' : ''}${Math.abs(e.b) > .15 && Math.abs(e.a) > .15 ? ' · ' : ''}${e.a > .15 ? 'droite' : e.a < -.15 ? 'gauche' : ''}`;
+  boulePeinte(cvE); const e = G ? G.effet : { a:0, b:0 }; $('effetTxt').textContent = nomEffet(e); if(!LOUPE.vue) return;
+  boulePeinte(cvL, true); $('loupeNom').textContent = nomEffet(e);
+  const f = Math.hypot(e.a, e.b), q = [Math.abs(e.b) > .04 ? (e.b > 0 ? 'la blanche suit la boule touchée' : 'la blanche revient en arrière') : '', Math.abs(e.a) > .04 ? `elle part plus à ${e.a > 0 ? 'droite' : 'gauche'} après une bande` : ''].filter(Boolean).join(', et ');
+  $('loupeTxt').textContent = f < .04 ? 'Pas d\'effet : un coup tout droit.' : q[0].toUpperCase() + q.slice(1) + '.'; $('loupePc').textContent = f < .04 ? '' : `Effet ${Math.round(f * 100)} %`;
 }
-function toucherEffet(e){
-  if(!G || G.phase !== 'viser' || joueur().robot) return;
-  const r = cvE.getBoundingClientRect(), c = r.width / 2, R = r.width * .42 * .8;
-  let a = (e.clientX - r.left - c) / R, b = -(e.clientY - r.top - c) / R; const l = Math.hypot(a, b); if(l > 1){ a /= l; b /= l; }
-  G.effet = { a:Math.round(a * 20) / 20, b:Math.round(b * 20) / 20 }; dessinerEffet();
+const LOUPE = { vue:false, d:null };
+function loupe(oui){ if(oui && (!G || G.phase !== 'viser' || joueur().robot)) oui = false; if(LOUPE.vue === oui) return; LOUPE.vue = oui; $('loupe').hidden = !oui; $('commandes').classList.toggle('avecLoupe', oui); if(oui) document.querySelectorAll('.kbBandeau').forEach(b => b.style.visibility = 'hidden'); else document.querySelectorAll('.kbBandeau').forEach(b => b.style.visibility = ''); dessinerEffet(); if(G) calculerVue(); }
+const effetA = (a, b) => { const l = Math.hypot(a, b); if(l > 1){ a /= l; b /= l; } if(Math.hypot(a, b) < .025) a = b = 0; G.effet = { a:Math.round(a * 50) / 50, b:Math.round(b * 50) / 50 }; dessinerEffet(); };
+const peutEffet = () => G && G.phase === 'viser' && !joueur().robot && !G.pause;
+for(const c of [cvE, cvL]){
+  c.addEventListener('pointerdown', e => { if(!peutEffet()) return; e.preventDefault(); audio(); try{ c.setPointerCapture(e.pointerId); }catch(x){} LOUPE.d = { x:e.clientX, y:e.clientY, a:G.effet.a, b:G.effet.b, bouge:false, avant:LOUPE.vue }; if(c === cvE) loupe(true); });
+  c.addEventListener('pointermove', e => { const d = LOUPE.d; if(!d || !peutEffet()) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if(!d.bouge && Math.hypot(dx, dy) < 5) return; d.bouge = true; const R = (cvL.clientWidth || 170) * .47 * .8 * 2; effetA(d.a + dx / R, d.b - dy / R); });
+  c.addEventListener('pointerup', e => { const d = LOUPE.d; LOUPE.d = null; if(!d || !peutEffet()) return;
+    if(c === cvL && !d.bouge){ const r = cvL.getBoundingClientRect(), R = r.width * .47 * .8; effetA((e.clientX - r.left - r.width / 2) / R, -(e.clientY - r.top - r.height / 2) / R); }
+    else if(c === cvE && !d.bouge && d.avant) loupe(false); });
+  c.addEventListener('pointercancel', () => { LOUPE.d = null; });
 }
-cvE.addEventListener('pointerdown', e => { cvE.setPointerCapture(e.pointerId); toucherEffet(e); });
-cvE.addEventListener('pointermove', e => { if(e.buttons || e.pointerType === 'touch') toucherEffet(e); });
-cvE.addEventListener('dblclick', () => { if(G){ G.effet = { a:0, b:0 }; dessinerEffet(); } });
+$('loupeCentre').onclick = () => { if(peutEffet()) effetA(0, 0); }; $('loupeOk').onclick = () => loupe(false);
 
 /* ---------- Les commandes ---------- */
 let doigt = null;
 const monTour = () => G && !G.fin && !G.pause && G.phase === 'viser' && !joueur().robot;
 cv.addEventListener('pointerdown', e => {
   if(!monTour()) return;
-  audio();
+  audio(); if(LOUPE.vue){ loupe(false); return; }      // toucher la table range la loupe
   try{ cv.setPointerCapture(e.pointerId); }catch(err){}
   const B = V.barre;
   if(e.clientX >= B.x - 10 && e.clientY >= B.y - 20 && e.clientY <= B.y + B.h + 30){ doigt = { id:e.pointerId, type:'force', y0:e.clientY }; return; }
@@ -449,8 +466,11 @@ molette.addEventListener('pointermove', e => { if(mol == null) return; const dx 
 for(const t of ['pointerup', 'pointercancel']) molette.addEventListener(t, () => { mol = null; });
 addEventListener('keydown', e => {
   if(!G) return;
-  if(e.code === 'ArrowLeft' || e.code === 'ArrowRight'){ e.preventDefault(); tourner((e.code === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? .0008 : .006)); }
+  if(LOUPE.vue && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')){ e.preventDefault(); effetA(G.effet.a + (e.code === 'ArrowLeft' ? -.04 : .04), G.effet.b); }
+  else if(e.code === 'ArrowLeft' || e.code === 'ArrowRight'){ e.preventDefault(); tourner((e.code === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? .0008 : .006)); }
   // au clavier : maintenir Espace (la force monte), relâcher pour tirer
+  if(e.code === 'KeyE' && !e.repeat) loupe(!LOUPE.vue);
+  if(LOUPE.vue && ['ArrowUp', 'ArrowDown'].includes(e.code)){ e.preventDefault(); effetA(G.effet.a, G.effet.b + (e.code === 'ArrowUp' ? .04 : -.04)); }
   if(e.code === 'Space' && !e.repeat && !G.pause && G.phase === 'viser' && monTour()){ e.preventDefault(); G.kbCharge = true; G.force = .04; }
   if(e.code === 'Escape'){ if(G.pause) reprendre(); else pause(); }
 });

@@ -85,8 +85,10 @@ window.PEPIN_SPRITES = (() => {
     c.hi = hi; c.pad = 0; return c;
   }
   const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const degV = (g, y0, y1, ...cs) => { const d = g.createLinearGradient(0, y0, 0, y1); cs.forEach((c, i) => d.addColorStop(i / (cs.length - 1), c)); return d; };
-  const degH = (g, x0, x1, ...cs) => { const d = g.createLinearGradient(x0, 0, x1, 0); cs.forEach((c, i) => d.addColorStop(i / (cs.length - 1), c)); return d; };
+  // le style (v261) : des aplats de couleur (un dégradé entre couleurs pleines devient sa couleur du milieu) et un contour net
+  const CONTOUR = window.PEPIN_CONTOUR !== false, plat = cs => cs.every(c => c[0] === '#') ? cs.length > 2 ? cs[cs.length >> 1] : mel(cs[0], cs[1], .5) : null;
+  const degV = (g, y0, y1, ...cs) => { const p = plat(cs); if(p) return p; const d = g.createLinearGradient(0, y0, 0, y1); cs.forEach((c, i) => d.addColorStop(i / (cs.length - 1), c)); return d; };
+  const degH = (g, x0, x1, ...cs) => { const p = plat(cs); if(p) return p; const d = g.createLinearGradient(x0, 0, x1, 0); cs.forEach((c, i) => d.addColorStop(i / (cs.length - 1), c)); return d; };
   // mélanger deux couleurs #RRGGBB
   const mel = (a, b, t) => { const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), x = p(a), y = p(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
 
@@ -154,13 +156,13 @@ window.PEPIN_SPRITES = (() => {
   const remplir = (g, col, chemin, ligne = .5, haut = .3, y0 = 0, hh = 16) => {
     g.beginPath(); chemin(g);
     g.fillStyle = col; g.fill();
-    g.save(); g.clip(); const d = g.createLinearGradient(0, y0, 0, y0 + hh); d.addColorStop(0, mel(col, '#FFFFFF', haut)); d.addColorStop(.5, mel(col, '#FFFFFF', 0)); d.addColorStop(1, mel(col, '#000000', .22)); g.fillStyle = d; g.fillRect(-4, y0 - 2, 24, hh + 4); g.restore();
-    g.strokeStyle = mel(col, '#140A06', .62); g.lineWidth = ligne; g.beginPath(); chemin(g); g.stroke();
+    // une seule ombre, bien nette, en bas de la forme
+    g.save(); g.clip(); g.fillStyle = mel(col, '#1A1040', .16); g.fillRect(-4, y0 + hh * .74, 40, hh); g.restore();
+    if(CONTOUR){ g.strokeStyle = mel(col, '#140A06', .74); g.lineWidth = ligne * 1.25; g.beginPath(); chemin(g); g.stroke(); }
   };
   const cap = (g, col, x0, y0, x1, y1, ep) => {                   // un membre : un trait épais aux bouts ronds, avec contour
-    g.lineCap = 'round'; g.strokeStyle = mel(col, '#140A06', .62); g.lineWidth = ep + .9; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    g.lineCap = 'round'; if(CONTOUR){ g.strokeStyle = mel(col, '#140A06', .74); g.lineWidth = ep + 1.05; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
     g.strokeStyle = col; g.lineWidth = ep; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-    g.strokeStyle = mel(col, '#FFFFFF', .28); g.lineWidth = ep * .3; g.beginPath(); g.moveTo(x0 - .25, y0 - .1); g.lineTo(x1 - .25, y1 - .1); g.stroke();
   };
   const ovale = (g, x, y, rx, ry, rot = 0) => { g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); };
   /* Pépin en dessin vectoriel (v245) : un vrai corps d'homme, aux proportions normales (la tête fait environ un septième de la taille en grand,

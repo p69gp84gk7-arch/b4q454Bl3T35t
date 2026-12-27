@@ -3,6 +3,10 @@
    donné par outils/version.sh (v) : la fenêtre montre ce qui est plus récent que la dernière version vue sur l'appareil.
    type : 'nouveau' (nouveau jeu) ou 'maj' (mise à jour) ; lien : la page du jeu ; ico : un emoji. */
 window.ALTITUDE_NOUVEAUTES = [
+  { v:261, type:'maj', jeu:'Les aventures de Pépin', ico:'🏔️', lien:'jeux/pepin.html', txt:"Un tout nouveau style de jeu de plateforme moderne en 2D : couleurs à plat, montagnes rondes, contours nets. Fini l'effet 3D, dans les 16 niveaux." },
+  { v:261, type:'maj', jeu:'Billard', ico:'🎱', lien:'jeux/billard.html', txt:"Touche la petite boule blanche : une loupe s'ouvre pour régler l'effet avec précision, et la table se pousse pour rester visible." },
+  { v:261, type:'maj', jeu:'Draw Race', ico:'🏎️', lien:'jeux/drawrace.html', txt:"Des traits fins et des couleurs douces : plus de gros contours noirs, des arbres bien ronds, un vrai bitume gris et des ombres légères." },
+  { v:261, type:'maj', jeu:'Fusée Rythme et Tour de contrôle', ico:'🚀', lien:'jeux/fusee.html', txt:"Retour aux premiers styles : la fusée retrouve ses fonds unis et ses ronds tout simples, en plus soigné, et la tour de contrôle son dessin d'avant." },
   { v:260, type:'maj', jeu:'Plan des pistes', ico:'🗺️', lien:'jeux/pistes.html', txt:"12 stations inspirées des Pyrénées et des Alpes, avec leurs vraies altitudes : Superbagnères, Peyragudes, Tignes, Chamonix… Le village grandit du hameau à la grande station, et chaque lundi tu choisis un bonus parmi trois." },
   { v:260, type:'maj', jeu:'Plan des pistes', ico:'💡', lien:'jeux/pistes.html', txt:"Le bouton 💡 te dit quoi construire, et dessine en pointillés la piste à suivre du doigt. Les pistes s'élargissent, les restaurants ouvrent quand on les relie, la difficulté monte en douceur, et un bac à sable où tout est gratuit et où on ne peut pas perdre." },
   { v:259, type:'maj', jeu:'Chalet Crush', ico:'🍬', lien:'jeux/chalet.html', txt:"Les 24 mondes ont chacun leur paysage peint : le village et son église, la grotte de cristal, le marché de Noël, le palais des neiges, le carnaval, le pôle nord… en partie comme sur la carte, avec un vrai chemin damé entre les niveaux." },

@@ -726,13 +726,14 @@ function dessinerDecor(d, th){
     const x = d.x * T - camX, w = d.n > 1 ? 84 : 52, h = d.n > 1 ? 40 : 22;
     if(x > VW || x + w < 0) return;
     g.beginPath(); g.moveTo(x, sol + 1); g.bezierCurveTo(x + w * .2, sol - h * 1.25, x + w * .8, sol - h * 1.25, x + w, sol + 1); g.closePath();
-    const gr = g.createLinearGradient(0, sol - h, 0, sol); gr.addColorStop(0, C.colline[0]); gr.addColorStop(1, C.colline[1]); g.fillStyle = gr; g.fill();
-    g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.ellipse(x + w * .36, sol - h * .72, w * .17, h * .13, -.35, 0, 7); g.fill();
+    const dome = () => { g.beginPath(); g.moveTo(x, sol + 1); g.bezierCurveTo(x + w * .2, sol - h * 1.25, x + w * .8, sol - h * 1.25, x + w, sol + 1); g.closePath(); };
+    g.fillStyle = C.colline[0]; g.fill(); g.save(); g.clip(); g.fillStyle = SP.mel(C.colline[0], C.colline[1], .55); g.beginPath(); g.ellipse(x + w * .78, sol, w * .36, h * 1.15, 0, 0, 7); g.fill(); g.fillStyle = SP.mel(C.colline[0], '#FFFFFF', .22); for(const [a, b, q] of [[.34, .62, .07], [.5, .8, .05], [.24, .34, .055], [.46, .42, .06]]){ g.beginPath(); g.ellipse(x + w * a, sol - h * b, w * q, w * q * 1.3, 0, 0, 7); g.fill(); } g.restore();
+    dome(); g.strokeStyle = SP.mel(C.colline[1], '#0A1428', .4); g.lineWidth = 1.3; g.stroke();
   } else if(d.type === 'buisson'){
     const x = d.x * T - camX, w = (d.n + 1) * 16;
     if(x > VW || x + w < 0) return;
     const rond = (c, dy) => { g.fillStyle = c; g.beginPath(); for(let i = 0; i <= d.n; i++){ const cx = x + 8 + i * 16, r = 9 + (i % 2) * 2; g.moveTo(cx + r, sol - 7 + dy); g.arc(cx, sol - 7 + dy, r, 0, 7); } g.fill(); };
-    rond(C.buisson[1], 1.5); rond(C.buisson[0], 0);
+    rond(SP.mel(C.buisson[1], '#0A1428', .35), -1.2); rond(C.buisson[1], .6); rond(C.buisson[0], .2);
     g.fillStyle = 'rgba(255,255,255,.28)'; for(let i = 0; i <= d.n; i++){ g.beginPath(); g.ellipse(x + 5 + i * 16, sol - 13, 3.4, 2.2, -.5, 0, 7); g.fill(); }
   } else if(d.type === 'nuageD'){
     const x = d.x * T - camX, y = d.y * T; if(x > VW || x + 60 < 0) return;
@@ -858,20 +859,8 @@ function dessiner(){
     const lignes = (NIVEAUX[etat.niv].merci || 'Merci Pépin ! Mais le Yéti a filé vers le monde suivant…').match(/.{1,30}(\s|$)/g) || [];
     lignes.forEach((l, i) => texteContour(l.trim(), VW / 2, 60 + i * 16, 11, '#fff', 'center')); g.textAlign = 'left';
   }
-  vignette();
   dessinerHUD();
 }
-// un léger assombrissement des bords et une lumière chaude en haut : l'image paraît plus profonde (dessiné une fois, à la taille de l'écran)
-let cVig = null, cleVig = '';
-function vignette(){
-  const cle = VW + 'x' + RES; if(cle !== cleVig){
-    cleVig = cle; cVig = document.createElement('canvas'); cVig.width = VW * RES; cVig.height = HAUT * RES; const v = cVig.getContext('2d'); v.scale(RES, RES);
-    const r = v.createRadialGradient(VW / 2, HAUT * .46, HAUT * .38, VW / 2, HAUT * .5, Math.max(VW, HAUT) * .72); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(8,12,30,.34)'); v.fillStyle = r; v.fillRect(0, 0, VW, HAUT);
-    const l = v.createLinearGradient(0, 0, 0, HAUT * .55); l.addColorStop(0, 'rgba(255,236,190,.10)'); l.addColorStop(1, 'rgba(255,236,190,0)'); v.fillStyle = l; v.fillRect(0, 0, VW, HAUT);
-  }
-  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(cVig, 0, 0); g.restore();
-}
-
 /* ---------- La taille de l'écran : 240 pixels de haut ; en portrait, le jeu en haut et la manette dessous ---------- */
 function taille(){
   const Wd = innerWidth, Hd = innerHeight, mh = parseFloat(getComputedStyle(document.querySelector('.barre-statut')).height) || 0;
