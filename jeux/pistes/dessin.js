@@ -33,18 +33,19 @@
     const J0 = new Int32Array(nx); let j0 = ny; for(let i = 0; i < nx; i++){ J0[i] = Math.max(0, Math.floor(((M.crete(X(i)) - cam.y) * cam.z + h / 2) / pas) - 2); j0 = Math.min(j0, J0[i]); }
     for(let j = 0; j < ny; j++){ for(let i = 0; i < nx; i++) A[j * nx + i] = j < J0[i] ? M.moy(Y(j)) : M.alt(X(i), Y(j)); if(j % 4 === 3) yield; }
     // teintes et relief : la lumière vient d'en haut à gauche
-    const c = document.createElement('canvas'); c.width = nx; c.height = ny; const q = c.getContext('2d'), im = q.createImageData(nx, ny), d = im.data, ech = pas / cam.z * 5, amp = M.zmax - M.zmin;
+    const c = document.createElement('canvas'); c.width = nx; c.height = ny; const q = c.getContext('2d'), im = q.createImageData(nx, ny), d = im.data, ech = pas / cam.z * M.m, amp = M.zmax - M.zmin;
     for(let j = 0; j < ny; j++){ for(let i = 0; i < nx; i++){
       const k = j * nx + i, z = A[k], t = clamp((z - M.zmin) / amp, 0, 1), gx = (A[j * nx + Math.min(nx - 1, i + 1)] - A[j * nx + Math.max(0, i - 1)]) / ech * .5, gy = (A[Math.min(ny - 1, j + 1) * nx + i] - A[Math.max(0, j - 1) * nx + i]) / ech * .5;
       let col = t < .3 ? mel(T.bas, T.mi, t / .3) : mel(T.mi, T.haut, (t - .3) / .7);
       if(z < M.mer) col = T.mer || (T.mer = T.lac.match(/\w\w/g).slice(0, 3).map(v => parseInt(v, 16)));
-      else { const l = clamp((gx * 1.05 + (gy + M.raide / 5) * .75) * 1.7, -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .62) : mel(col, [40, 62, 100], l); }
+      else { const l = clamp((gx * 1.05 + (gy + M.raide / M.m) * .75) * 1.7, -1, 1) * T.ombre; col = l < 0 ? mel(col, [255, 255, 255], -l * .62) : mel(col, [40, 62, 100], l); }
       const o = k * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
     } if(j % 12 === 11) yield; }
     q.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(c, -pas / 2, -pas / 2, nx * pas, ny * pas); yield;
-    // les courbes de niveau : tous les 200 m (marquées), 40 m, puis 20 m et 10 m quand on est assez près ; elles s'effacent doucement avec le zoom
-    const ecart = m => m / M.raide * cam.z, vu = m => clamp((ecart(m) - 3.3) / 2.6, 0, 1), fines = [[10, vu(10)], [20, vu(20)], [40, vu(40)]].filter(f => f[1] > .04), eq = fines.length ? fines[0][0] : 200;
-    const voies = { 200:new Path2D(), 40:new Path2D(), 20:new Path2D(), 10:new Path2D() }, rive = new Path2D(), sorte = v => v % 200 === 0 ? 200 : v % 40 === 0 ? 40 : v % 20 === 0 ? 20 : 10;
+    // les courbes de niveau : tous les S mètres (marquées : 200 m, ou 100 m dans une petite station), S/5, puis S/10 et S/20 quand on est assez près ; elles s'effacent doucement avec le zoom
+    const S = M.courbe, F = [S / 5, S / 10, S / 20];
+    const ecart = m => m / M.raide * cam.z, vu = m => clamp((ecart(m) - 3.3) / 2.6, 0, 1), fines = [2, 1, 0].map(i => [F[i], vu(F[i])]).filter(f => f[1] > .04), eq = fines.length ? fines[0][0] : S;
+    const voies = { [S]:new Path2D(), [F[0]]:new Path2D(), [F[1]]:new Path2D(), [F[2]]:new Path2D() }, rive = new Path2D(), sorte = v => v % S === 0 ? S : v % F[0] === 0 ? F[0] : v % F[1] === 0 ? F[1] : F[2];
     const seg = (i, j, v, path) => {
       const k = j * nx + i, a = A[k], b = A[k + 1], e = A[k + nx + 1], f = A[k + nx], m = (a > v ? 1 : 0) | (b > v ? 2 : 0) | (e > v ? 4 : 0) | (f > v ? 8 : 0); if(!m || m === 15) return;
       const x = i * pas, y = j * pas, H = () => [x + (v - a) / (b - a) * pas, y], D = () => [x + pas, y + (v - b) / (e - b) * pas], B = () => [x + (v - f) / (e - f) * pas, y + pas], G = () => [x, y + (v - a) / (f - a) * pas];
@@ -58,13 +59,13 @@
       for(let v = Math.ceil(Math.max(lo, M.mer) / eq) * eq; v < hi; v += eq) seg(i, j, v, voies[sorte(v)]);
     } if(j % 5 === 4) yield; }
     g.lineCap = 'round'; g.strokeStyle = T.ligne;
-    for(const [m, a] of fines){ g.globalAlpha = a; g.lineWidth = m === 40 ? .95 : m === 20 ? .8 : .65; g.stroke(voies[m]); yield; } g.globalAlpha = 1;
-    g.lineWidth = 1.25; g.strokeStyle = T.maitre; g.stroke(voies[200]);
+    for(const [m, a] of fines){ g.globalAlpha = a; g.lineWidth = m === F[0] ? .95 : m === F[1] ? .8 : .65; g.stroke(voies[m]); yield; } g.globalAlpha = 1;
+    g.lineWidth = 1.25; g.strokeStyle = T.maitre; g.stroke(voies[S]);
     if(M.mer > -1e8){ g.lineWidth = 2.5; g.strokeStyle = T.lacb; g.stroke(rive); }
     // l'altitude écrite sur les courbes marquées, toujours aux mêmes endroits de la montagne
-    if(noms){ const long = 520, niv = cam.z < .42 ? 400 : 200, x0 = X(0), x1 = X(nx - 1); g.font = '700 9.5px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.4; g.lineJoin = 'round';
-      for(let v = Math.ceil(Math.max(M.moy(Y(ny)) - 200, M.mer + 60) / niv) * niv; v < M.moy(Y(0)) + 200; v += niv) for(let k = Math.floor(x0 / long) - 1; k * long < x1; k++){
-        const x = (k + (v / 200 * .382) % 1) * long, px = (x - cam.x) * cam.z + w / 2; if(px < 66 || px > w - 24) continue; let y = M.H - (v - M.moy(M.H)) / M.raide; for(let q = 0; q < 6; q++) y += (M.alt(x, y) - v) / M.raide * .8;
+    if(noms){ const long = 520, niv = ecart(S) < 62 ? 2 * S : S, x0 = X(0), x1 = X(nx - 1); g.font = '700 9.5px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3.4; g.lineJoin = 'round';
+      for(let v = Math.ceil(Math.max(M.moy(Y(ny)) - S, M.zmin, M.mer + 60) / niv) * niv; v < M.moy(Y(0)) + S; v += niv) for(let k = Math.floor(x0 / long) - 1; k * long < x1; k++){
+        const x = (k + (v / S * .382) % 1) * long, px = (x - cam.x) * cam.z + w / 2; if(px < 66 || px > w - 24) continue; let y = M.H - (v - M.moy(M.H)) / M.raide; for(let q = 0; q < 6; q++) y += (M.alt(x, y) - v) / M.raide * .8;
         const py = (y - cam.y) * cam.z + h / 2; if(py < 10 || py > h - 10 || M.interdit(x, y, 16)) continue; let a = Math.atan2(-(M.alt(x + 9, y) - M.alt(x - 9, y)), M.alt(x, y + 9) - M.alt(x, y - 9)); if(a > Math.PI / 2) a -= Math.PI; if(a < -Math.PI / 2) a += Math.PI;
         const t = clamp((v - M.zmin) / amp, 0, 1), f = t < .3 ? mel(T.bas, T.mi, t / .3) : mel(T.mi, T.haut, (t - .3) / .7); g.save(); g.translate(px, py); g.rotate(a); g.strokeStyle = `rgb(${f.map(Math.round).join(',')})`; g.strokeText(v, 0, 0); g.fillStyle = T.texte; g.fillText(v, 0, 0); g.restore(); } }
     yield;
@@ -89,13 +90,13 @@
   function tailles(z){ return { piste:clamp(9 * z, 4.6, 10), noeud:clamp(15 * z, 8.5, 17), gare:clamp(10 * z, 5.5, 11), sk:clamp(5.8 * z, 3.4, 6.4), cab:clamp(z * 1.05, .76, 1.2) }; }
   // l'échelle d'altitude, sur le bord gauche
   function echelle(V, M, y0, y1){
-    const { g, T } = V, pas = V.cam.z * 200 / M.raide > 34 ? 200 : 400; g.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 1;
+    const { g, T } = V, S = M.courbe, pas = V.cam.z * S / M.raide > 34 ? S : 2 * S; g.font = '700 10px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 1;
     for(let z = Math.ceil(M.moy(M.bas) / pas) * pas; z <= M.moy(0); z += pas){ const y = versY(V, M.H - (z - M.moy(M.H)) / M.raide); if(y < y0 || y > y1) continue; g.strokeStyle = T.ciel[1]; g.lineWidth = 3; g.strokeText(z + ' m', 8, y); g.fillStyle = T.echelle; g.fillText(z + ' m', 8, y); g.fillRect(0, y - .5, 5, 1); }
   }
   // le profil d'une piste, vu de côté : la descente, colorée selon la pente de chaque morceau
   function profil(g, w, h, A, M, T){
     const n = 60, L = A.cum[A.cum.length - 1], Z = []; let z0 = -1e9, z1 = 1e9; for(let i = 0; i <= n; i++){ const q = pointA(A, L * i / n), z = M.alt(q[0], q[1]); Z.push(z); z0 = Math.max(z0, z); z1 = Math.min(z1, z); }
-    const m = 5, X = i => m + (w - 2 * m) * i / n, Y = z => m + (h - 2 * m - 2) * (1 - (z - z1) / Math.max(60, z0 - z1)), dl = L * 5 / n;
+    const m = 5, X = i => m + (w - 2 * m) * i / n, Y = z => m + (h - 2 * m - 2) * (1 - (z - z1) / Math.max(60, z0 - z1)), dl = L * M.m / n;
     for(let i = 0; i < n; i++){ const a = Math.max(0, i - 2), b = Math.min(n, i + 3), p = (Z[a] - Z[b]) / ((b - a) * dl), c = T.pistes[P.couleurDe(p)];
       g.fillStyle = c; g.globalAlpha = .2; g.beginPath(); g.moveTo(X(i), Y(Z[i])); g.lineTo(X(i + 1) + .4, Y(Z[i + 1])); g.lineTo(X(i + 1) + .4, h); g.lineTo(X(i), h); g.fill(); g.globalAlpha = 1;
       g.strokeStyle = c; g.lineWidth = 3.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(i), Y(Z[i])); g.lineTo(X(i + 1), Y(Z[i + 1])); g.stroke(); }
@@ -108,6 +109,16 @@
     for(let s = pas * .5; s < p.L - 10; s += pas){ const q = pointA(p, s), x = versX(V, q[0]), y = versY(V, q[1]), dx = q[2], dy = q[3]; g.moveTo(x - dx * w - dy * w, y - dy * w + dx * w); g.lineTo(x + dx * w * .6, y + dy * w * .6); g.lineTo(x - dx * w + dy * w, y - dy * w - dx * w); }
     g.lineWidth = Math.max(1, t.piste * .19); g.strokeStyle = 'rgba(255,255,255,.85)'; if(V.T === THEMES.nuit && p.coul === 3) g.strokeStyle = 'rgba(20,28,40,.8)'; g.stroke();
   }
+  const large = (p, t) => t.piste * P.LARGEURS[p.l || 0].trait;
+  // les petites maisons autour d'un village : de plus en plus nombreuses quand il grandit
+  function maisons(V, n, t){
+    const g = V.g, nuit = V.T === THEMES.nuit, r = t.noeud, x = versX(V, n.x), y = versY(V, n.y), L = [], nb = [2, 4, 7, 11, 16][n.na || 0];
+    for(let i = 0; i < nb; i++){ const rang = i < 5 ? 0 : i < 11 ? 1 : 2, k = i - [0, 5, 11][rang], a = Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (.56 - rang * .1) + .12 * Math.sin(n.id * 3 + i * 7), d = r * (2.5 + rang * 1.15 + .25 * Math.sin(n.id + i * 5)); L.push([x + Math.cos(a) * d * 1.12, y + Math.sin(a) * d * .82, r * (.56 + .1 * Math.sin(i * 11 + n.id))]); }
+    L.sort((a, b) => a[1] - b[1]);
+    for(const [a, b, k] of L){ g.fillStyle = nuit ? '#E9C98F' : '#C99B6B'; g.fillRect(a - k * .72, b - k * .5, k * 1.44, k * 1.05); g.fillStyle = nuit ? '#5B6B86' : '#7A4B33'; g.beginPath(); g.moveTo(a - k * 1.02, b - k * .4); g.lineTo(a, b - k * 1.3); g.lineTo(a + k * 1.02, b - k * .4); g.closePath(); g.fill(); g.strokeStyle = nuit ? '#DCE8F8' : '#FFFFFF'; g.lineWidth = Math.max(1, k * .2); g.lineCap = 'round'; g.beginPath(); g.moveTo(a - k * .9, b - k * .56); g.lineTo(a, b - k * 1.34); g.lineTo(a + k * .9, b - k * .56); g.stroke(); }
+  }
+  // l'enseigne d'un restaurant : une fourchette et un couteau
+  function couverts(g, x, y, r, c){ g.strokeStyle = c; g.lineCap = 'round'; g.lineWidth = Math.max(1, r * .15); g.beginPath(); const a = x - r * .27, b = x + r * .3; g.moveTo(a, y - r * .5); g.lineTo(a, y + r * .52); g.moveTo(a - r * .2, y - r * .5); g.lineTo(a - r * .2, y - r * .24); g.quadraticCurveTo(a - r * .2, y - r * .04, a, y - r * .04); g.quadraticCurveTo(a + r * .2, y - r * .04, a + r * .2, y - r * .24); g.lineTo(a + r * .2, y - r * .5); g.moveTo(b, y + r * .52); g.lineTo(b, y - r * .5); g.quadraticCurveTo(b + r * .26, y - r * .2, b, y + r * .06); g.stroke(); }
   function remontee(V, a, b, q, t, etat){     // la ligne ; etat : 'fan' (on ferme), 'non' (impossible), 'sel'
     const g = V.g, x0 = versX(V, a.x), y0 = versY(V, a.y), x1 = versX(V, b.x), y1 = versY(V, b.y), T = V.T;
     g.save(); g.lineCap = 'round'; if(etat === 'fan') g.globalAlpha = .3;
@@ -131,10 +142,11 @@
   // les pistes, les câbles, les carrefours et les gares
   function reseau(V, G, O, t){
     const { g, T } = V;
+    for(const id in G.noeuds) if(G.noeuds[id].lieu === 0) maisons(V, G.noeuds[id], t);
     // les pistes : les bords clairs d'abord, puis les couleurs (les plus dures dessous)
     const ps = G.pistes.slice().sort((a, b) => (b.fan ? 1 : 0) - (a.fan ? 1 : 0) || b.coul - a.coul);
-    for(const p of ps) if(!p.fan){ chemin(V, p.pts); g.lineWidth = t.piste + 3.4; g.strokeStyle = T.bord; g.stroke(); if(O.sel && O.sel.p === p.id){ g.lineWidth = t.piste + 11; g.strokeStyle = T.accent + '66'; g.stroke(); } }
-    for(const p of ps){ g.globalAlpha = p.fan ? .25 : 1; chemin(V, p.pts); g.lineWidth = t.piste; g.strokeStyle = T.pistes[p.coul]; g.stroke(); if(!p.fan) fleches(V, p, t); g.globalAlpha = 1; }
+    for(const p of ps) if(!p.fan){ chemin(V, p.pts); g.lineWidth = large(p, t) + 3.4; g.strokeStyle = T.bord; g.stroke(); if(O.sel && O.sel.p === p.id){ g.lineWidth = large(p, t) + 11; g.strokeStyle = T.accent + '66'; g.stroke(); } }
+    for(const p of ps){ g.globalAlpha = p.fan ? .25 : 1; chemin(V, p.pts); g.lineWidth = large(p, t); g.strokeStyle = T.pistes[p.coul]; g.stroke(); if(!p.fan) fleches(V, p, p.l ? { ...t, piste:large(p, t) * .82 } : t); g.globalAlpha = 1; }
     for(const q of G.rem) remontee(V, G.noeuds[q.a], G.noeuds[q.b], q.type, t, q.fan ? 'fan' : O.sel && O.sel.q === q.id ? 'sel' : '');
     // carrefours et gares
     for(const id in G.noeuds){ const n = G.noeuds[id]; if(n.lieu !== null) continue; const gare = G.rem.some(q => q.a === n.id || q.b === n.id), r = gare ? t.gare : t.piste * .42, x = versX(V, n.x), y = versY(V, n.y); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fillStyle = T.papier; g.fill(); if(gare){ g.lineWidth = Math.max(2, r * .42); g.strokeStyle = T.encre; g.stroke(); } }
@@ -143,13 +155,15 @@
     const { g, T, cam } = V, t = tailles(cam.z), L = P.lieux(G), nuit = T === THEMES.nuit; g.lineJoin = 'round'; g.lineCap = 'round';
     // le réseau ne change pas à chaque image : on le garde tout dessiné (un peu plus grand que l'écran) tant qu'on ne construit pas et que la vue ne recule que doucement
     if(V.dpr){
-      const cle = [V.w, V.h, V.dpr, nuit, O.sel ? (O.sel.p || '') + '/' + (O.sel.q || '') : '', G.pistes.map(p => p.id + (p.fan ? 'f' : '')).join(), G.rem.map(q => q.id + (q.fan ? 'f' : '')).join(), Object.keys(G.noeuds).length].join('|'), S = 1.05, r = V.ref;
+      const cle = [V.w, V.h, V.dpr, nuit, O.sel ? (O.sel.p || '') + '/' + (O.sel.q || '') : '', G.pistes.map(p => p.id + (p.fan ? 'f' : '') + (p.l || '')).join(), L.map(n => n.lieu === 0 ? n.id + '.' + (n.na || 0) : '').join(''), G.rem.map(q => q.id + (q.fan ? 'f' : '')).join(), Object.keys(G.noeuds).length].join('|'), S = 1.05, r = V.ref;
       const bon = V.cle === cle && r && cam.z <= r.z * 1.0005 && cam.z >= r.z * .965 && Math.abs(cam.x - r.x) + V.w / 2 / cam.z <= V.w * S / 2 / r.z + 1e-6 && Math.abs(cam.y - r.y) + V.h / 2 / cam.z <= V.h * S / 2 / r.z + 1e-6;
       if(!bon){ const c = V.toile || (V.toile = document.createElement('canvas')), l = Math.round(V.w * S * V.dpr), h = Math.round(V.h * S * V.dpr); if(c.width !== l || c.height !== h){ c.width = l; c.height = h; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, l, h); x.setTransform(V.dpr, 0, 0, V.dpr, 0, 0); x.lineJoin = x.lineCap = 'round'; V.ref = { x:cam.x, y:cam.y, z:cam.z }; V.lw = l / V.dpr; V.lh = h / V.dpr; reseau({ ...V, g:x, w:V.lw, h:V.lh, cam:V.ref }, G, O, t); V.cle = cle; }
       const q = V.ref, k = cam.z / q.z; g.drawImage(V.toile, V.w / 2 + (q.x - V.lw / 2 / q.z - cam.x) * cam.z, V.h / 2 + (q.y - V.lh / 2 / q.z - cam.y) * cam.z, V.lw * k, V.lh * k);
     } else reseau(V, G, O, t);
-    // les skieurs sur les pistes : ils godillent un peu
-    for(const k of G.glisse){ const p = G.pistes.find(q => q.id === k.p); if(!p) continue; const q = pointA(p, k.s), e = Math.sin(k.s * .16 + k.o * 6) * t.piste * .16; const x = versX(V, q[0]) - q[3] * e, y = versY(V, q[1]) + q[2] * e; g.fillStyle = T.pistes[k.sk.n]; g.strokeStyle = nuit ? '#0E1622' : '#FFFFFF'; g.lineWidth = 2; forme(g, k.sk.f, x, y, t.sk * 1.12); g.fill(); g.stroke(); }
+    // une piste pleine : elle rougeoie, et la file se forme en haut
+    if(!P.sansFin(G)) for(const p of G.pistes) if(!p.fan && P.pleine(G, p)){ chemin(V, p.pts); g.lineWidth = large(p, t) + 7; g.strokeStyle = T.accent; g.globalAlpha = .28 + .2 * Math.sin(O.t * 5); g.stroke(); g.globalAlpha = 1; }
+    // les skieurs sur les pistes : ils godillent un peu, et se répartissent sur la largeur
+    for(const k of G.glisse){ const p = G.pistes.find(q => q.id === k.p); if(!p) continue; const q = pointA(p, k.s), e = Math.sin(k.s * .16 + k.o * 6) * t.piste * .16 + (k.o - .5) * (large(p, t) - t.piste); const x = versX(V, q[0]) - q[3] * e, y = versY(V, q[1]) + q[2] * e; g.fillStyle = T.pistes[k.sk.n]; g.strokeStyle = nuit ? '#0E1622' : '#FFFFFF'; g.lineWidth = 2; forme(g, k.sk.f, x, y, t.sk * 1.12); g.fill(); g.stroke(); }
     // les véhicules : ceux qui montent d'un côté du câble, ceux qui descendent de l'autre
     for(const q of G.rem){ const a = G.noeuds[q.a], b = G.noeuds[q.b], ux = (b.x - a.x) / q.L, uy = (b.y - a.y) / q.L, ang = Math.atan2(uy, ux), dec = q.type === 'teleski' ? 0 : t.cab * (q.type === 'telepherique' ? 11 : 7.5), cab = P.REM[q.type].cabines;
       q.v.forEach((v, i) => { const monte = cab ? i === 0 : v.u < q.L, s = cab ? v.u : v.u < q.L ? v.u : 2 * q.L - v.u, c = monte ? 1 : -1; if(q.fan && !v.pax.length) return; if(q.type === 'teleski' && !monte) return;
@@ -157,7 +171,12 @@
     // les lieux
     for(const n of L){ const x = versX(V, n.x), y = versY(V, n.y), neuf = n.neuf ? clamp((O.t - (O.vuNeuf && O.vuNeuf[n.id] || 0)) / .5, 0, 1) : 1, r = t.noeud * (neuf < 1 ? 1.7 - .7 * neuf : 1);
       if(neuf < 1){ g.beginPath(); g.arc(x, y, r * (1 + 3 * (1 - neuf)), 0, 6.2832); g.strokeStyle = T.accent; g.lineWidth = 3 * neuf; g.stroke(); }
-      forme(g, n.lieu, x, y, r); g.lineWidth = r * .44; g.strokeStyle = T.encre; g.fillStyle = nuit ? '#0F1826' : '#FFFFFF'; g.fill(); g.stroke(); }
+      const blanc = nuit ? '#0F1826' : '#FFFFFF', gris = nuit ? '#7C8BA1' : '#8A94A3';
+      forme(g, n.lieu, x, y, r); g.lineWidth = r * .44; g.strokeStyle = n.ferme ? gris : T.encre; g.fillStyle = blanc; g.fill(); g.stroke();
+      if(n.lieu === 2) couverts(g, x, y, r, n.ferme ? gris : T.encre);
+      // un restaurant qui attend d'être relié : fermé, avec son altitude
+      if(n.ferme){ g.beginPath(); g.arc(x, y, r * 1.95, 0, 6.2832); g.setLineDash([5, 5]); g.lineDashOffset = -O.t * 9; g.lineWidth = 2; g.strokeStyle = T.accent; g.stroke(); g.setLineDash([]);
+        const m = Math.round(n.z) + ' m · à relier'; g.font = '800 11px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const l = g.measureText(m).width + 14, cx = clamp(x, l / 2 + (V.w > 300 ? 50 : 4), V.w - l / 2 - 4), cy = y + r * 1.95 + 13; g.fillStyle = T.accent; g.beginPath(); g.roundRect(cx - l / 2, cy - 9, l, 18, 9); g.fill(); g.fillStyle = '#FFFFFF'; g.fillText(m, cx, cy + .5); } }
     // ceux qui attendent, et l'anneau de débordement
     for(const id in G.noeuds){ const n = G.noeuds[id]; if(!n.att.length && !n.deb) continue; const x = versX(V, n.x), y = versY(V, n.y), r = n.lieu !== null ? t.noeud : t.gare, pas = t.sk * 2.35, cap = P.capacite(G, n);
       if(n.deb > 0){ const R0 = r * 2.05; g.beginPath(); g.moveTo(x, y); g.arc(x, y, R0, -Math.PI / 2, -Math.PI / 2 + n.deb * 6.2832); g.closePath(); g.fillStyle = T.alerte + '55'; g.fill(); g.beginPath(); g.arc(x, y, R0, -Math.PI / 2, -Math.PI / 2 + n.deb * 6.2832); g.lineWidth = 3; g.strokeStyle = T.alerte; g.stroke(); if(n.lieu !== null){ forme(g, n.lieu, x, y, r); g.lineWidth = r * .44; g.strokeStyle = n.deb > .6 && Math.sin(O.t * 10) > 0 ? T.alerte : T.encre; g.fillStyle = nuit ? '#0F1826' : '#FFFFFF'; g.fill(); g.stroke(); } }
@@ -169,6 +188,18 @@
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 12px "Bricolage Grotesque", system-ui, sans-serif'; g.lineWidth = 3;
     for(const e of O.effets){ const k = e.t / .9, x = versX(V, e.x), y = versY(V, e.y); g.globalAlpha = 1 - k; g.strokeStyle = T.pistes[e.l]; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, t.noeud * (1.2 + k * 1.5), 0, 6.2832); g.stroke();
       if(e.p){ g.lineWidth = 3; g.strokeStyle = nuit ? '#0F1826' : '#fff'; g.fillStyle = nuit ? '#7FE3AE' : '#1B8E50'; g.strokeText('+' + e.p + ' €', x, y - t.noeud * 1.7 - k * 16); g.fillText('+' + e.p + ' €', x, y - t.noeud * 1.7 - k * 16); } g.globalAlpha = 1; }
+  }
+  // le conseil : la piste ou la remontée à tracer, en pointillés ; ou bien ce qu'il faut améliorer, entouré
+  function conseil(V, G, c, t0){
+    const { g, T, cam } = V, t = tailles(cam.z), b = .5 + .5 * Math.sin(t0 * 4); g.lineJoin = g.lineCap = 'round';
+    const rond = (x, y, r) => { g.beginPath(); g.arc(versX(V, x), versY(V, y), r + b * 4, 0, 6.2832); g.lineWidth = 3; g.strokeStyle = T.accent; g.stroke(); };
+    if(c.k === 'piste' || c.k === 'remontee'){
+      const L = c.k === 'piste' ? c.A.pts : [[G.noeuds[c.a].x, G.noeuds[c.a].y], [G.noeuds[c.b].x, G.noeuds[c.b].y]], coul = c.k === 'piste' ? T.pistes[c.coul] : T.encre, e = t.piste * (c.k === 'piste' ? .8 : .55);
+      chemin(V, L); g.lineWidth = t.piste + 7; g.strokeStyle = T.bord; g.globalAlpha = .72; g.stroke(); g.globalAlpha = 1; g.setLineDash([e * .1, e * 2.1]); g.lineDashOffset = -t0 * 16; g.lineWidth = e; g.strokeStyle = coul; g.stroke(); g.setLineDash([]); g.lineDashOffset = 0;
+      rond(L[0][0], L[0][1], t.noeud * 1.6); const f = L[L.length - 1]; g.globalAlpha = .55; rond(f[0], f[1], t.noeud * 1.6); g.globalAlpha = 1; }
+    else if(c.k === 'elargir'){ const p = G.pistes.find(q => q.id === c.p); if(p){ chemin(V, p.pts); g.lineWidth = large(p, t) + 12 + b * 5; g.strokeStyle = T.accent; g.globalAlpha = .45; g.stroke(); g.globalAlpha = 1; } }
+    else if(c.k === 'ameliorer'){ const q = G.rem.find(z => z.id === c.q); if(q){ const u = G.noeuds[q.a], v = G.noeuds[q.b]; chemin(V, [[u.x, u.y], [v.x, v.y]]); g.lineWidth = t.piste * 2.2 + b * 5; g.strokeStyle = T.accent; g.globalAlpha = .45; g.stroke(); g.globalAlpha = 1; } }
+    else if(c.k === 'agrandir'){ const n = G.noeuds[c.n]; if(n) rond(n.x, n.y, t.noeud * 1.9); }
   }
   // ce que le doigt est en train de tracer
   function apercu(V, G, A, type, t0){
@@ -182,5 +213,5 @@
     for(const e of A.passages || []){ g.beginPath(); g.arc(versX(V, e.n.x), versY(V, e.n.y), t.noeud * 1.5, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = T.accent; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); }
     for(const e of [A.dep, A.arr]) if(e){ g.beginPath(); g.arc(versX(V, e.x), versY(V, e.y), t.noeud * 1.65 + Math.sin(t0 * 7) * 1.5, 0, 6.2832); g.lineWidth = 2.4; g.strokeStyle = T.accent; g.stroke(); }
   }
-  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, forme, tailles, fondParMorceaux, versX, versY, COTE, cabine, remontee, pointA, echelle, profil };
+  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, conseil, couverts, forme, tailles, fondParMorceaux, versX, versY, COTE, cabine, remontee, pointA, echelle, profil };
 })(window);

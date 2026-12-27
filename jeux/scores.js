@@ -298,11 +298,11 @@ window.AltitudeScores = (() => {
       ep('blocs', 'niveau', 'Marathon · niveau atteint', bl.niveauMax || 0, `niveau ${bl.niveauMax || 0}`);
       J.blocs.stats = { 'Parties':bl.parties, 'Lignes':fmt(bl.lignes || 0), 'Blocs (4 lignes)':bl.blocs || 0, 'Meilleure partie (lignes)':bl.lignesMax || 0 };
     }
-    // Plan des pistes : chaque montagne et le meilleur défi du jour (clients servis ; les records d'avant la version 252, sans budget, ne se comparent plus)
+    // Plan des pistes : chaque montagne et le meilleur défi du jour (clients servis ; les records d'avant la version 260, avec d'autres règles, ne se comparent plus)
     const pdp = lire('pistes-records');
-    if(pdp && pdp.parties && pdp.regle === 2){
+    if(pdp && pdp.parties && pdp.regle === 3){
       jeu('pistes', 'Plan des pistes', '🗺️');
-      const NM = { clarines:'Les Clarines', deuxcols:'Les Deux Cols', lacblanc:'Le Lac Blanc', cirque:'Le Grand Cirque', glacier:'Le Glacier', volcan:'Le Volcan' };
+      const NM = { superbagneres:'Superbagnères', peyragudes:'Peyragudes', cauterets:'Cauterets', saintlary:'Saint-Lary', axdomaines:'Ax 3 Domaines', tourmalet:'Grand Tourmalet', laclusaz:'La Clusaz', serreche:'Serre Chevalier', deuxalpes:'Les Deux Alpes', alpedhuez:'Alpe d\'Huez', tignes:'Tignes', chamonix:'Chamonix' };
       for(const [id, r] of Object.entries(pdp.cartes || {})) if(r.score) ep('pistes', id, NM[id] || id, r.score, `${fmt(r.score)} clients · semaine ${r.semaine}`);
       if(pdp.defiMeilleur) ep('pistes', 'defi', 'Meilleur défi du jour', pdp.defiMeilleur, `${fmt(pdp.defiMeilleur)} clients`);
       J.pistes.stats = { 'Parties':pdp.parties, 'Clients servis':fmt(pdp.total || 0), 'Montées en remontée':fmt(pdp.montes || 0), 'Semaine la plus loin':pdp.semaineMax || 1 };
