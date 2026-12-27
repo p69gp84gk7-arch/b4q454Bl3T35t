@@ -1,8 +1,11 @@
 /* Altitude Arcade — Dichotomie (recherche de panne) : écrans, carte, gestes du technicien, bilan et records.
-   La simulation est dans simulation.js (window.PanneSim), le réseau dans reseau.js. */
+   La simulation est dans simulation.js (window.PanneSim pour Superbagnères, window.PanneMoteur pour un autre réseau),
+   le réseau de Superbagnères dans reseau.js, les stations au hasard dans stations.js.
+   S est la simulation de la station où l'on dépanne : elle change quand on change de station (allerA). */
 (() => {
   'use strict';
-  const S = window.PanneSim, $ = id => document.getElementById(id);
+  const BASE = window.PanneSim, $ = id => document.getElementById(id);
+  let S = BASE;
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const lire = (k, d) => { try{ const v = JSON.parse(localStorage.getItem(k)); return v ?? d; }catch(e){ return d; } };
   const ecrire = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
@@ -10,7 +13,7 @@
   const pl = (n, m, p) => `${fmt(n)} ${n > 1 ? (p || m + 's') : m}`;
   // le chrono (en secondes) : 1:05, ou 1 h 02:05
   const chrono = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0'); return h ? `${h} h ${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`; };
-  const NB = S.VRAIS.length;
+  let NB = S.VRAIS.length;
   const nomC = id => { const c = S.PAR_ID[id]; return c ? (c.zone === 'SDM' ? c.nom : c.nom) : id; };
   const zoneC = id => { const c = S.PAR_ID[id]; return c ? c.zone.charAt(0).toUpperCase() + c.zone.slice(1) : ''; };
   const nomCanon = id => S.PAR_ID[id] && S.PAR_ID[id].zone === 'SDM' ? S.PAR_ID[id].nom : `canon ${nomC(id)} (${zoneC(id)})`;
@@ -19,6 +22,7 @@
 
   /* ---------- les records ---------- */
   let REC = Object.assign({ parties:0, reussies:0, niveaux:{} }, lire('panne-records', {}));
+  REC.hasard = Object.assign({ parties:0, reussies:0, serie:0, record:0, niveaux:{} }, REC.hasard);
   // les règles ont changé (version 186 : le signal, les répéteurs, un canon exclu ne coupe plus la ligne) : les étoiles et les
   // records repartent de zéro ; les niveaux déjà joués restent ouverts
   const REGLES = 2;
@@ -28,33 +32,53 @@
     REC.defis = {}; REC.regles = REGLES; REC.reprise = !!avant;
     if(avant) ecrire('panne-records', REC);
   }
-  const etoilesTotal = () => Object.values(REC.niveaux).reduce((s, n) => s + (n.etoiles || 0), 0);
+  const compteEtoiles = N => BASE.NIVEAUX.reduce((s, v) => s + ((N[v.id] || {}).etoiles || 0), 0);
+
+  /* ---------- la station : Superbagnères, ou une station au hasard ---------- */
+  let alea = null;                                                    // la station au hasard du moment (sa simulation)
+  const TAILLES = window.PANNE_STATIONS.TAILLES, nomStation = () => S.R.hasard ? S.R.nom : 'Superbagnères';
+  function allerA(sim){ S = sim; NB = S.VRAIS.length; }
+  // la même graine redonne la même station : on la retrouve en revenant dans le jeu
+  function stationAuHasard(neuve, taille){
+    const A = REC.alea || {}; if(taille) A.taille = taille; if(!TAILLES[A.taille]) A.taille = 'petite';
+    if(neuve || !A.graine) A.graine = Math.floor(Math.random() * 1e9) + 1;
+    if(!alea || alea.R.graine !== A.graine || alea.R.taille !== A.taille) for(let k = 0; k < 5; k++){ alea = window.PANNE_STATIONS.generer(A.graine, A.taille, window.PanneMoteur); if(alea) break; A.graine = Math.floor(Math.random() * 1e9) + 1; }
+    REC.alea = A; REC.lieu = alea ? 'hasard' : 'sb'; ecrire('panne-records', REC); allerA(alea || BASE); return alea;
+  }
 
   /* ---------- écrans ---------- */
   const ecran = id => { ['eAccueil', 'eJeu', 'eFin', 'eAide'].forEach(e => $(e).hidden = e !== id); if(id === 'eJeu') requestAnimationFrame(() => { taille(); dessiner(); }); window.scrollTo(0, 0); };
-  function accueil(){
-    ecran('eAccueil');
-    const n = REC.niveaux;
-    $('cRecords').innerHTML = `<h3>Tes records</h3><div class="stats"><div><b>${etoilesTotal()}</b><small>étoiles / ${S.NIVEAUX.length * 3}</small></div><div><b>${REC.reussies}</b><small>pannes réparées</small></div><div><b>${REC.parties}</b><small>parties</small></div><div><b>${REC.parties ? Math.round(100 * REC.reussies / REC.parties) + ' %' : '—'}</b><small>de réussite</small></div></div>`;
-    if(REC.reprise) $('cRecords').innerHTML += `<p class="sous" style="font-size:.8rem;margin-top:8px">Les règles ont changé (mesure du signal, répéteurs, un canon exclu ne coupe plus la ligne) : les étoiles repartent de zéro. Les pannes déjà ouvertes le restent.</p>`;
-    const D = S.defiDuJour(), fait = (REC.defis || {})[D.defi];
-    $('cDefi').innerHTML = `<h3>🗓 Défi du jour</h3><p class="sous">La même panne pour tout le monde aujourd'hui (une panne mystère, qui change chaque jour).</p>
+  function accueil(reste){
+    const y = window.scrollY; ecran('eAccueil'); if(reste === true) window.scrollTo(0, y);
+    if(REC.lieu === 'hasard') stationAuHasard(); else allerA(BASE);
+    const au = S.R.hasard, F = au ? REC.hasard : REC, n = F.niveaux;
+    $('cStation').innerHTML = `<h3>📍 Où dépanner ?</h3><div class="lieux"><button data-lieu="sb" aria-pressed="${!au}"><b>🏔 Superbagnères</b><small>le vrai réseau, ${BASE.VRAIS.length} canons</small></button><button data-lieu="hasard" aria-pressed="${!!au}"><b>🎲 Station au hasard</b><small>inventée, toujours différente</small></button></div>` + (au ? `
+      <div class="tailles">${Object.entries(TAILLES).map(([k, t]) => `<button data-taille="${k}" aria-pressed="${S.R.taille === k}"><b>${t.nom}</b><small>${t.texte}</small></button>`).join('')}</div>
+      <div class="apercu"><canvas id="apercu" aria-label="La carte de la station ${esc(S.R.nom)}"></canvas><div><b>${esc(S.R.nom)}</b><small>${fmt(S.R.altitude[0])} – ${fmt(S.R.altitude[1])} m</small></div></div>
+      <div class="stats"><div><b>${NB}</b><small>canons</small></div><div><b>${S.REPETEURS.size}</b><small>répéteurs</small></div><div><b>${S.DEPARTS.length}</b><small>transfos</small></div><div><b>${S.R.pistes.length}</b><small>pistes</small></div></div>
+      <button class="btn gros" id="bSurprise" style="margin-top:10px">▶ Une panne surprise</button><button class="btn" id="bAutre" style="margin-top:8px;width:100%">🎲 Une autre station</button>` : '');
+    if(au){ $('bSurprise').onclick = () => demarrer('surprise'); $('bAutre').onclick = () => { stationAuHasard(true); accueil(true); }; requestAnimationFrame(apercu); }
+    $('cRecords').innerHTML = `<h3>${au ? 'Tes records dans les stations au hasard' : 'Tes records à Superbagnères'}</h3><div class="stats"><div><b>${compteEtoiles(n)}</b><small>étoiles / ${S.NIVEAUX.length * 3}</small></div><div><b>${F.reussies}</b><small>pannes réparées</small></div>${au ? `<div><b>${F.serie}</b><small>de suite</small></div><div><b>${F.record}</b><small>meilleure série</small></div>` : `<div><b>${F.parties}</b><small>parties</small></div><div><b>${F.parties ? Math.round(100 * F.reussies / F.parties) + ' %' : '—'}</b><small>de réussite</small></div>`}</div>`;
+    if(REC.reprise && !au) $('cRecords').innerHTML += `<p class="sous" style="font-size:.8rem;margin-top:8px">Les règles ont changé (mesure du signal, répéteurs, un canon exclu ne coupe plus la ligne) : les étoiles repartent de zéro. Les pannes déjà ouvertes le restent.</p>`;
+    const D = BASE.defiDuJour(), fait = (REC.defis || {})[D.defi];
+    $('cDefi').innerHTML = `<h3>🗓 Défi du jour</h3><p class="sous">La même panne pour tout le monde aujourd'hui, à Superbagnères (une panne mystère, qui change chaque jour).</p>
       ${fait ? `<p class="sous" style="margin-top:6px">✅ Réussi : <b style="color:var(--or)">${'★'.repeat(fait.etoiles)}${'☆'.repeat(3 - fait.etoiles)}</b> · ${pl(fait.gestes, 'geste')} · ⏱ ${chrono(fait.temps)}</p>` : ''}
       <button class="btn gros" id="bDefi" style="margin-top:10px">${fait ? '↻ Rejouer le défi du jour' : '▶ Jouer le défi du jour'}</button>`;
     $('bDefi').onclick = () => demarrer(null, true);
     const carteNiv = (v, i) => {
-      if(!ouvert(i)) return `<button class="niv verrou" data-n="${v.id}" data-verrou="1"><b>🔒 ${i + 1}. ${esc(v.nom)}</b><small>Réussis « ${esc(S.NIVEAUX[i - 1].nom)} » pour débloquer cette panne.</small></button>`;
-      const r = n[v.id] || {}, ico = { dialogue:'✂️', ligne:'📡', elec:'🔌', court:'⚡', intermittent:'〰️', double:'✌️', mystere:'❓', adresse:'🔢', paire:'⇆', parasite:'🛡', repeteur:'📶', faible:'📉', cachee:'🫥', expert2:'🎓', expert3:'🏆' }[v.id];
+      if(!au && !ouvert(i)) return `<button class="niv verrou" data-n="${v.id}" data-verrou="1"><b>🔒 ${i + 1}. ${esc(v.nom)}</b><small>Réussis « ${esc(S.NIVEAUX[i - 1].nom)} » pour débloquer cette panne.</small></button>`;
+      const r = n[v.id] || {}, ico = { dialogue:'✂️', ligne:'📡', elec:'🔌', court:'⚡', intermittent:'〰️', adresse:'🔢', paire:'⇆', repeteur:'📶', faible:'📉' }[v.id];
       return `<button class="niv ${v.palier}" data-n="${v.id}"><b>${ico} ${i + 1}. ${esc(v.nom)}</b><small>${esc(v.texte)}</small>
         <span class="et">${'★'.repeat(r.etoiles || 0)}${'☆'.repeat(3 - (r.etoiles || 0))}</span>
         <span class="rec">${r.reussies ? `Meilleur : ${pl(r.gestes, 'geste')}${r.temps != null ? ` · ⏱ ${chrono(r.temps)}` : ''}` : 'Pas encore réussi'}</span></button>`;
     };
     const reussis = S.NIVEAUX.filter(v => (n[v.id] || {}).reussies).length;
-    $('cNiveaux').innerHTML = `<div class="progres" role="img" aria-label="${reussis} pannes réussies sur ${S.NIVEAUX.length}"><i style="width:${Math.round(100 * reussis / S.NIVEAUX.length)}%"></i></div><p class="sous" style="margin-bottom:6px">Le parcours, de la panne la plus simple à la plus sournoise : chaque panne réussie débloque la suivante. <b>${reussis} / ${S.NIVEAUX.length}</b> réussies.</p>` +
+    $('cNiveaux').innerHTML = `<div class="progres" role="img" aria-label="${reussis} pannes réussies sur ${S.NIVEAUX.length}"><i style="width:${Math.round(100 * reussis / S.NIVEAUX.length)}%"></i></div><p class="sous" style="margin-bottom:6px">${au ? `Choisis la sorte de panne à chercher : elles sont toutes ouvertes ici.` : 'Le parcours, de la panne la plus simple à la plus difficile : chaque panne réussie débloque la suivante.'} <b>${reussis} / ${S.NIVEAUX.length}</b> réussies.</p>` +
       Object.entries(S.PALIERS).map(([p, titre]) => `<h3 style="margin-top:8px">${titre}</h3><div class="niveaux">${S.NIVEAUX.map((v, i) => v.palier === p ? carteNiv(v, i) : '').join('')}</div>`).join('');
   }
   // un niveau est ouvert si c'est le premier, s'il a déjà été joué, ou si le précédent est réussi
   const ouvert = i => i === 0 || !!(REC.niveaux[S.NIVEAUX[i].id] || {}).fois || !!(REC.niveaux[S.NIVEAUX[i - 1].id] || {}).reussies;
+  $('cStation').onclick = e => { const l = e.target.closest('[data-lieu]'), t = e.target.closest('[data-taille]'); if(l){ if(l.dataset.lieu === 'hasard') stationAuHasard(); else { REC.lieu = 'sb'; ecrire('panne-records', REC); } accueil(true); } else if(t){ stationAuHasard(true, t.dataset.taille); accueil(true); } };
   $('cNiveaux').onclick = e => { const b = e.target.closest('[data-n]'); if(!b) return; if(b.dataset.verrou){ b.classList.add('secoue'); setTimeout(() => b.classList.remove('secoue'), 400); return; } demarrer(b.dataset.n); };
   $('bAide').onclick = () => ecran('eAide');
   $('bAideRetour').onclick = () => accueil();
@@ -62,12 +86,16 @@
   /* ---------- la partie ---------- */
   let P = null;
   function demarrer(nivId, defi){
-    const p = defi ? S.defiDuJour() : S.nouvellePartie(nivId);
+    if(defi) allerA(BASE);
+    const surprise = nivId === 'surprise', p = defi ? S.defiDuJour() : S.nouvellePartie(surprise ? S.NIVEAUX[Math.floor(Math.random() * S.NIVEAUX.length)].id : nivId);
     if(defi) p.niveau = { id:'defi', nom:'Défi du jour' };
+    if(surprise) p.surprise = true;
     P = Object.assign(p, { gestes:0, faux:0, mesures:0, vus:{}, diag:{}, cont:{}, regard:null, journal:[], fini:false, sel:null, vue:'dia', revele:false, t0:Date.now(), achats:0 });
     const C = S.calculer(P.E); P.dernierN = C.parlent.size;
     journal(`🚨 <b>Alarme supervision</b> : ${pl(NB - C.parlent.size, 'canon')} ne communiquent plus. Le chrono est lancé !`);
-    if(!defi && p.niveau.methode) journal(`💡 <b>${esc(p.niveau.nom)}</b> : ${esc(p.niveau.methode)}`, 'bon');
+    if(S.R.hasard) journal(`📍 <b>${esc(S.R.nom)}</b> : ${pl(NB, 'canon')}, ${pl(S.REPETEURS.size, 'répéteur')}, ${pl(S.DEPARTS.length, 'transfo')}. Le signal part de ${S.TETES.map(nomC).join(' et de ')}.`);
+    if(surprise) journal('🎲 <b>Panne surprise</b> : à vous de deviner sa sorte. Commencez par les mesures aux répéteurs 📶 et par la tension.', 'bon');
+    if(!defi && !surprise && p.niveau.methode) journal(`💡 <b>${esc(p.niveau.nom)}</b> : ${esc(p.niveau.methode)}`, 'bon');
     cadre = false; ecran('eJeu'); majVues(); panneau(); etat(); requestAnimationFrame(ajuster);
   }
   function journal(t, cls){ P.journal.unshift({ t:P.E.t, h:`<b>${chrono(P.E.t)}</b> · ${t}`, cls }); if(P.journal.length > 80) P.journal.pop(); }
@@ -100,7 +128,7 @@
     if(S.toutVa(P.E)) return finir(true);
     etat(); panneau(); dessiner();
   }
-  // les pièces de rechange : 💳 modules (un canon qui brouille, une adresse en double), 🧰 kits (câble, liaison, court-circuit, blindage, répéteur)
+  // les pièces de rechange : 💳 modules (un canon qui brouille, une adresse en double), 🧰 kits (câble, liaison, court-circuit, répéteur)
   const PIECES = { modules:'module', kits:'kit de réparation' };
   // il faut une pièce en main pour tenter une réparation (stock vide : on propose d'en acheter, c'est gratuit) ;
   // elle n'est consommée que si la réparation était la bonne
@@ -137,7 +165,7 @@
     return ({ bonne:`<b class="ok">bonne</b> · ${c.ohms} Ω (normal)`, 'abîmée':`<b class="vo">abîmée</b> : ${c.ohms} Ω au lieu de ${c.normal} Ω`, coupée:'<b class="ko">coupée</b> : rien ne passe', croisée:'<b class="ko">fils A et B inversés</b>', bon:'<b class="ok">bon</b> : le courant passe', coupé:'<b class="ko">coupé</b> : le courant ne passe pas' })[c.etat] + barre;
   };
   const conseilCont = c => ({
-    bonne:'Ce câble est bon. Si le signal chute ici, le défaut est ailleurs (un parasite, par exemple, ne se voit pas au testeur).',
+    bonne:'Ce câble est bon : le défaut est ailleurs.',
     'abîmée':'Câble usé : il laisse passer le signal mais l’affaiblit. Refaites-le (🧰).',
     coupée:'Câble coupé : rien ne passe, tout ce qui est après se tait. Refaites-le (🧰).',
     croisée:'Les deux fils sont inversés : le signal arrive mais illisible. Inversez A/B (⇆).',
@@ -155,7 +183,7 @@
     if(d.reponse === 'conflit') return 'Il a du courant et un bon signal, mais il répond en même temps qu’un autre canon : adresse en double. Changez son module (ou celui de l’autre).';
     if(d.qualite === 'absent') return 'Aucun signal : la ligne est coupée avant ce canon (ou le répéteur d’avant ne renvoie rien). Remontez vers la tête jusqu’à retrouver du signal.';
     if(d.qualite === 'brouillé') return d.bruit >= 90 ? 'Bruit au maximum : le module fautif est ici, ou juste à côté. Excluez ce canon : si tout revient, c’est lui.' : d.bruit >= 50 ? 'Bruit fort : le fautif est proche. Mesurez de chaque côté, le bruit monte en s’approchant de lui.' : 'Bruit faible : le fautif est loin dans ce tronçon. Allez du côté où le bruit monte.';
-    if(d.qualite === 'illisible') return 'Du signal, mais illisible : une paire A/B inversée (ou un parasite) avant ce canon. Cherchez le dernier canon où le signal est encore net.';
+    if(d.qualite === 'illisible') return 'Du signal, mais illisible : une paire A/B inversée avant ce canon. Cherchez le dernier canon où le signal est encore net.';
     if(d.qualite === 'faible') return `Signal trop faible pour être lu (d’habitude ${d.normal} % ici) : une liaison abîmée l’a affaibli avant ce canon. Cherchez où il chute d’un coup.`;
     if(tropBas(d)) return `Le canon lit encore le signal, mais il est bien plus bas que d’habitude (${d.normal} % ici) : il a chuté avant ce canon. Remontez pour trouver où, c’est une liaison abîmée.`;
     if(d.reponse === 'éteint') return 'Le signal passe très bien, mais ce canon n’a pas de courant : cherchez côté électricité (vue ⚡).';
@@ -196,7 +224,6 @@
     }); },
     repeteur:id => { if(!P.fini && piece('kits')) agir(true, () => reparer(panne('repeteur', id), 'kits', `Répéteur du ${nomCanon(id)} changé : <b>il ne renvoyait plus le signal !</b>`, `Répéteur du ${nomCanon(id)} changé… l'ancien marchait très bien.`)); },
     inverser:(k, ou) => { const l = S.L_PAR_K[k]; agir(true, () => reparer(panne('paire', k), null, `Paire A/B inversée sur la liaison ${nomC(l.a)} – ${nomC(l.b)} : <b>elle était à l'envers !</b>`, `Paire inversée sur ${nomC(l.a)} – ${nomC(l.b)}… elle était bien branchée (remise comme avant).`)); },
-    blinder:(k, ou) => { const l = S.L_PAR_K[k]; if(!P.fini && piece('kits')) agir(true, () => reparer(panne('parasite', k), 'kits', `Liaison ${nomC(l.a)} – ${nomC(l.b)} blindée et écartée du câble de puissance : <b>plus de parasites !</b>`, `Liaison ${nomC(l.a)} – ${nomC(l.b)} blindée… elle n'était pas parasitée.`)); },
     court:id => { if(!P.fini && piece('kits')) agir(true, () => reparer(panne('court', id), 'kits', `Court-circuit réparé au ${nomCanon(id)} (réarmez le transfo)`, `Pas de court-circuit au ${nomCanon(id)}.`)); },
     repLiaison:(k, ou) => { const l = S.L_PAR_K[k]; if(!P.fini && piece('kits')) agir(true, () => {
       const f = panne('cableFaible', k);
@@ -221,7 +248,7 @@
     P.fini = true; P.reussi = ok; P.E.t = temps();
     const score = P.gestes + 3 * P.faux, opt = P.E.optimum;
     P.etoiles = !ok ? 0 : score <= opt + 2 ? 3 : score <= 2 * opt + 3 ? 2 : 1;
-    REC.parties++; if(ok) REC.reussies++;
+    const au = !!S.R.hasard && !P.defi, F = au ? REC.hasard : REC; F.parties++; if(ok) F.reussies++; if(au){ F.serie = ok ? F.serie + 1 : 0; F.record = Math.max(F.record, F.serie); }
     const t = Math.round(P.E.t);
     if(P.defi){
       // le défi du jour : le meilleur résultat de la journée (les 30 derniers jours sont gardés)
@@ -233,7 +260,7 @@
       }
       Object.keys(REC.defis).sort().slice(0, -30).forEach(k => delete REC.defis[k]);
     } else {
-      const r = REC.niveaux[P.niveau.id] = REC.niveaux[P.niveau.id] || { etoiles:0, fois:0, reussies:0 };
+      const r = F.niveaux[P.niveau.id] = F.niveaux[P.niveau.id] || { etoiles:0, fois:0, reussies:0 };
       r.fois++;
       if(ok){
         r.reussies++; r.etoiles = Math.max(r.etoiles || 0, P.etoiles);
@@ -241,33 +268,33 @@
         if(r.temps == null || t < r.temps) r.temps = t;
       }
     }
-    { const i = S.NIVEAUX.findIndex(v => v.id === P.niveau.id); P.debloque = ok && !P.defi && i >= 0 && S.NIVEAUX[i + 1] && (REC.niveaux[P.niveau.id] || {}).reussies === 1; }
-    REC.dernier = { nom:P.niveau.nom, etoiles:P.etoiles, reussi:ok, gestes:P.gestes };
+    { const i = S.NIVEAUX.findIndex(v => v.id === P.niveau.id); P.debloque = ok && !P.defi && !au && i >= 0 && S.NIVEAUX[i + 1] && (REC.niveaux[P.niveau.id] || {}).reussies === 1; }
+    REC.dernier = { nom:P.niveau.nom + (au ? ` (${S.R.nom})` : ''), etoiles:P.etoiles, reussi:ok, gestes:P.gestes };
     ecrire('panne-records', REC);
     bilan();
   }
   function decrire(p){
     const C0 = (() => { const E = S.nouvelEtat(); E.pannes = [Object.assign({}, p, { repare:false, intermittent:false })]; S.stabiliser(E); return S.calculer(E); })();
     const ok = p.repare ? ` <b class="ok">· réparée à ${chrono(p.trouve)}</b>` : ' <b class="ko">· pas trouvée</b>';
-    const cache = p.cachee ? ' <i>(cachée derrière l’autre panne)</i>' : '', muets = pl(NB - C0.parlent.size, 'canon');
+    const muets = pl(NB - C0.parlent.size, 'canon');
     if(p.type === 'contaminant') return `📡 <b>${nomCanon(p.canon)}</b> : son module envoyait n'importe quoi sur le câble. Il brouillait les ${pl(C0.brouille.size, 'canon')} de son tronçon${p.intermittent ? ', <b>par intermittence</b>' : ''} ; ${muets} muets en tout (changer le module).${ok}`;
     if(p.type === 'repeteur') return `📶 <b>Répéteur du ${nomCanon(p.canon)}</b> en panne : il ne renvoyait plus le signal, ${muets} muets après lui (changer le répéteur).${ok}`;
-    if(p.type === 'cableDia'){ const l = S.L_PAR_K[p.k]; return `✂️ <b>Liaison de dialogue ${nomC(l.a)} – ${nomC(l.b)}</b> (${zoneC(l.a)}) coupée : plus aucun signal après elle, ${muets} muets.${cache}${ok}`; }
+    if(p.type === 'cableDia'){ const l = S.L_PAR_K[p.k]; return `✂️ <b>Liaison de dialogue ${nomC(l.a)} – ${nomC(l.b)}</b> (${zoneC(l.a)}) coupée : plus aucun signal après elle, ${muets} muets.${ok}`; }
     if(p.type === 'cableFaible'){ const l = S.L_PAR_K[p.k]; return `📉 <b>Liaison de dialogue ${nomC(l.a)} – ${nomC(l.b)}</b> (${zoneC(l.a)}) abîmée : le signal y perdait plus de la moitié de sa force, ${muets} trop loin pour le lire.${ok}`; }
     if(p.type === 'cableElec'){ const c = S.C_PAR_K[p.k], n = S.VRAIS.filter(v => !C0.alim(v.id)).length; return `🔌 <b>Câble électrique ${nomLien(c)}</b> coupé : ${pl(n, 'canon')} sans courant${NB - C0.parlent.size > n ? `, dont un répéteur : ${muets} muets en tout` : ''}.${ok}`; }
     if(p.type === 'court') return `⚡ <b>${nomCanon(p.canon)}</b> en court-circuit : ${esc(S.D_PAR_ID[S.ORIGINE[p.canon]].nom)} disjonctait.${ok}`;
     if(p.type === 'adresse') return `🔢 <b>${nomCanon(p.canons[0])}</b> et <b>${nomCanon(p.canons[1])}</b> avaient la même adresse : ils répondaient en même temps et la supervision ne comprenait ni l'un ni l'autre (changer le module de l'un des deux).${ok}`;
-    if(p.type === 'paire'){ const l = S.L_PAR_K[p.k]; return `⇆ <b>Liaison ${nomC(l.a)} – ${nomC(l.b)}</b> (${zoneC(l.a)}) : paire A/B inversée, le signal était illisible après elle (${muets}).${cache}${ok}`; }
-    if(p.type === 'parasite'){ const l = S.L_PAR_K[p.k]; return `🛡 <b>Liaison ${nomC(l.a)} – ${nomC(l.b)}</b> (${zoneC(l.a)}) parasitée par le câble de puissance de ${esc(S.D_PAR_ID[p.transfo].nom)} : couper ce transfo la faisait revenir.${ok}`; }
+    if(p.type === 'paire'){ const l = S.L_PAR_K[p.k]; return `⇆ <b>Liaison ${nomC(l.a)} – ${nomC(l.b)}</b> (${zoneC(l.a)}) : paire A/B inversée, le signal était illisible après elle (${muets}).${ok}`; }
     return '';
   }
   function bilan(){
     ecran('eFin');
     // le niveau suivant du parcours, s'il est ouvert
-    const i = S.NIVEAUX.findIndex(v => v.id === P.niveau.id), suiv = !P.defi && i >= 0 && S.NIVEAUX[i + 1] && ouvert(i + 1) ? S.NIVEAUX[i + 1] : null;
+    const i = S.NIVEAUX.findIndex(v => v.id === P.niveau.id), suiv = !P.defi && !S.R.hasard && i >= 0 && S.NIVEAUX[i + 1] && ouvert(i + 1) ? S.NIVEAUX[i + 1] : null;
     $('bSuivant').hidden = !suiv;
     if(suiv){ $('bSuivant').textContent = `${P.debloque ? '🔓 Débloqué : ' : 'Niveau suivant : '}${suiv.nom} ▶`; $('bSuivant').onclick = () => demarrer(suiv.id); }
-    $('fTitre').textContent = (P.defi ? '🗓 Défi du jour · ' : '') + (P.reussi ? '✅ Panne réparée, tout communique !' : '🏳 Dépannage abandonné');
+    const au = !!S.R.hasard && !P.defi; $('bNouvelle').hidden = !au; $('bRejouer').textContent = au ? '↻ Une autre panne ici' : '↻ Une autre panne';
+    $('fTitre').textContent = (P.defi ? '🗓 Défi du jour · ' : au ? `📍 ${S.R.nom} · ` : '') + (P.reussi ? '✅ Panne réparée, tout communique !' : '🏳 Dépannage abandonné');
     $('fEtoiles').textContent = '★'.repeat(P.etoiles) + '☆'.repeat(3 - P.etoiles);
     $('fTexte').innerHTML = (P.reussi ? `En <b>⏱ ${chrono(P.E.t)}</b>. ` : '') +
       `Une bonne dichotomie : environ <b>${pl(P.E.optimum, 'geste')}</b>. Vous : <b>${pl(P.gestes, 'geste')}</b>${P.faux ? `, dont ${pl(P.faux, 'mauvaise réparation', 'mauvaises réparations')} (comptée${P.faux > 1 ? 's' : ''} triple${P.faux > 1 ? 's' : ''})` : ''}.`;
@@ -275,7 +302,8 @@
     $('fPanne').innerHTML = P.E.pannes.map(p => `<div>${decrire(p)}</div>`).join('');
   }
   $('bVoir').onclick = () => { P.revele = true; P.vue = P.E.pannes.every(p => p.type === 'cableElec' || p.type === 'court') ? 'elec' : 'dia'; majVues(); ecran('eJeu'); panneau(); etat(); };
-  $('bRejouer').onclick = () => P.defi ? demarrer(null, true) : demarrer(P.niveau.id);
+  $('bRejouer').onclick = () => P.defi ? demarrer(null, true) : demarrer(P.surprise ? 'surprise' : P.niveau.id);
+  $('bNouvelle').onclick = () => { stationAuHasard(true); demarrer('surprise'); };
   $('bMenu').onclick = () => accueil();
   $('bQuitter').onclick = () => {
     if(P.revele || P.fini){ if(P.fini) bilan(); else accueil(); return; }
@@ -290,7 +318,7 @@
     $('jMesures').textContent = `💳 ${P.E.stock.modules} · 🧰 ${P.E.stock.kits} 🛒`;
     $('jLampe').classList.toggle('ko', n < NB);
     $('jCompte').textContent = `${n} / ${NB} canons communiquent`;
-    $('jSous').textContent = P.revele ? 'Les pannes sont entourées en jaune.' : n < NB ? `${pl(NB - n, 'canon')} hors communication${P.defi ? ' · défi du jour' : ''}` : 'Tout communique : vérifiez que tout est réparé.';
+    $('jSous').textContent = (S.R.hasard ? S.R.nom + ' · ' : '') + (P.revele ? 'Les pannes sont entourées en jaune.' : n < NB ? `${pl(NB - n, 'canon')} hors communication${P.defi ? ' · défi du jour' : ''}` : 'Tout communique : vérifiez que tout est réparé.');
   }
   function bouton(txt, min, fn, cls){ return `<button class="btn ${cls || ''}" data-f="${fn}">${txt}${min ? `<span class="min">${min} min</span>` : ''}</button>`; }
   // une petite explication sous un geste : ce qu'il fait, à quoi il sert
@@ -298,9 +326,9 @@
   // les gestes sur une liaison de dialogue (dans la fiche d'un canon ou de la liaison)
   const gestesLiaison = (l, depuis) => {
     const a = depuis ? `~${depuis}` : '';
-    return bouton('📏 Continuité', 0, `continuite~${l.k}${a}`, 'act') + bouton(P.E.debr.has(l.k) ? '🔗 Rebrancher' : '✂ Débrancher', 0, `liaison~${l.k}${a}`, 'act') + bouton('🧰 Refaire', 0, `repLiaison~${l.k}${a}`, 'rep') + bouton('⇆ Inverser A/B', 0, `inverser~${l.k}${a}`, 'rep') + bouton('🛡 Blinder', 0, `blinder~${l.k}${a}`, 'rep');
+    return bouton('📏 Continuité', 0, `continuite~${l.k}${a}`, 'act') + bouton(P.E.debr.has(l.k) ? '🔗 Rebrancher' : '✂ Débrancher', 0, `liaison~${l.k}${a}`, 'act') + bouton('🧰 Refaire', 0, `repLiaison~${l.k}${a}`, 'rep') + bouton('⇆ Inverser A/B', 0, `inverser~${l.k}${a}`, 'rep');
   };
-  const EXP_LIAISON = exp('<b>📏 Continuité</b> teste le câble lui-même (testeur de câble) : bon, coupé, abîmé ou croisé. <b>✂ Débrancher</b> coupe la ligne ici : plus rien ne passe après. Ça sert à couper un tronçon en deux, pour voir de quel côté est le défaut (pensez à rebrancher). <b>🧰 Refaire</b> répare une liaison coupée ou abîmée. <b>⇆ Inverser A/B</b> remet les deux fils dans le bon sens. <b>🛡 Blinder</b> protège une liaison parasitée par un câble de puissance.');
+  const EXP_LIAISON = exp('<b>📏 Continuité</b> teste le câble lui-même (testeur de câble) : bon, coupé, abîmé ou croisé. <b>✂ Débrancher</b> coupe la ligne ici : plus rien ne passe après. Ça sert à couper un tronçon en deux, pour voir de quel côté est le défaut (pensez à rebrancher). <b>🧰 Refaire</b> répare une liaison coupée ou abîmée. <b>⇆ Inverser A/B</b> remet les deux fils dans le bon sens.');
   /* ---------- la courbe du signal, de la tête jusqu'au canon ---------- */
   // en pointillé : la force normale du signal le long du câble ; les points : vos mesures. Là où la courbe chute, le défaut est juste avant.
   function courbe(id){
@@ -403,7 +431,7 @@
     P.cleVue = cle;
     let h = '';
     if(P.revele){
-      h = `<p class="aideJ">Les pannes de cette nuit sont entourées en <b style="color:var(--volt)">jaune</b>.</p><div class="ligneA"><button class="btn gros" data-f="bilan">Bilan ›</button></div>`;
+      h = `<p class="aideJ">La panne de cette nuit est entourée en <b style="color:var(--volt)">jaune</b>.</p><div class="ligneA"><button class="btn gros" data-f="bilan">Bilan ›</button></div>`;
       el.innerHTML = h; brancher(); return;
     }
     if(!s){
@@ -468,13 +496,13 @@
       h += `<h2>🛒 Acheter des pièces <small>gratuit, livré tout de suite</small></h2>`;
       h += `<div class="mesure">En stock : <b>💳 ${P.E.stock.modules}</b> module${P.E.stock.modules > 1 ? 's' : ''} · <b>🧰 ${P.E.stock.kits}</b> kit${P.E.stock.kits > 1 ? 's' : ''} de réparation${P.achats ? ` · ${pl(P.achats, 'pièce')} achetée${P.achats > 1 ? 's' : ''}` : ''}</div>`;
       h += `<div class="ligneA">${bouton('+1 💳 module', 0, 'acheter~modules', 'act')}${bouton('+1 🧰 kit de réparation', 0, 'acheter~kits', 'act')}</div>`;
-      h += `<p class="aideJ">💳 modules : changer le module d'un canon (il brouille, ou son adresse est en double). 🧰 kits : refaire un câble ou une liaison, blinder, réparer un court-circuit, changer un répéteur. Une pièce n'est utilisée que si la réparation était la bonne.</p>`;
+      h += `<p class="aideJ">💳 modules : changer le module d'un canon (il brouille, ou son adresse est en double). 🧰 kits : refaire un câble ou une liaison, réparer un court-circuit, changer un répéteur. Une pièce n'est utilisée que si la réparation était la bonne.</p>`;
     } else if(s.type === 'transfo'){
       const d = s.id, v = P.vus[d], nb = S.VRAIS.filter(c => S.ORIGINE[c.id] === d).length, reps = [...S.REPETEURS].filter(r => S.ORIGINE[r] === d).map(nomC);
       h += `<h2>⚡ ${esc(S.D_PAR_ID[d].nom)} <small>${pl(nb, 'canon')} alimentés en temps normal${reps.length ? ` · répéteur${reps.length > 1 ? 's' : ''} ${reps.join(', ')}` : ''}</small></h2>`;
       h += `<div class="mesure">${v ? `Vu à ${chrono(v.t)} : <b class="${v.etat === 'en service' || v.etat === 'réarmé' ? 'ok' : 'ko'}">${v.etat}</b>` : 'État : pas encore vu (allez voir sur place).'}</div>`;
       h += `<div class="ligneA">${bouton('👀 Aller voir', 0, `voir~${d}`)}${bouton('⚡ Réarmer', 0, `rearmer~${d}`, 'act')}${bouton(P.E.depOuv.has(d) ? '⚡ Remettre en service' : '⭘ Couper', 0, P.E.depOuv.has(d) ? `rearmer~${d}` : `couper~${d}`, 'act')}</div>`;
-      h += exp(`<b>👀 Aller voir</b> dit s’il est en service ou disjoncté. <b>⚡ Réarmer</b> le remet en route : s’il redisjoncte aussitôt, un court-circuit est encore alimenté. <b>⭘ Couper</b> éteint tous ses canons${reps.length ? ' (et ses répéteurs : ce qui est après eux se tait aussi)' : ''} : utile pour démasquer un parasite.`);
+      h += exp(`<b>👀 Aller voir</b> dit s’il est en service ou disjoncté. <b>⚡ Réarmer</b> le remet en route : s’il redisjoncte aussitôt, un court-circuit est encore alimenté. <b>⭘ Couper</b> éteint tous ses canons${reps.length ? ' (et ses répéteurs : ce qui est après eux se tait aussi)' : ''} : pour isoler une panne de courant.`);
     }
     h += `<div class="ligneA"><button class="btn" data-f="fermer">✕ Fermer</button></div>`;
     el.innerHTML = h; brancher(); el.scrollTop = haut;
@@ -524,6 +552,28 @@
       acc += l;
     }
   }
+  /* le décor d'une station au hasard : le relief, les pistes, les remontées, la retenue d'eau (Superbagnères n'en a pas) */
+  const PISTES = { verte:'#4FBF7A', bleue:'#4FA3F0', rouge:'#F0655A', noire:'#AEB9CC' };
+  function decor(c, V, R, petit){
+    if(!R.hasard) return; const X = x => x * V.s + V.tx, Y = y => y * V.s + V.ty;
+    if(!R.dessin){ const D = { fines:new Path2D(), fortes:new Path2D(), pistes:[] }; for(const q of R.courbes) for(let i = 0; i < q.S.length; i += 4){ const p = q.forte ? D.fortes : D.fines; p.moveTo(q.S[i], q.S[i + 1]); p.lineTo(q.S[i + 2], q.S[i + 3]); } for(const p of R.pistes){ const t = new Path2D(); p.pts.forEach(([x, y], i) => i ? t.lineTo(x, y) : t.moveTo(x, y)); D.pistes.push(t); } Object.defineProperty(R, 'dessin', { value:D }); }
+    const D = R.dessin; c.save(); c.translate(V.tx, V.ty); c.scale(V.s, V.s); c.lineCap = c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(150,185,230,.11)'; c.lineWidth = .9 / V.s; c.stroke(D.fines); c.strokeStyle = 'rgba(150,185,230,.2)'; c.lineWidth = 1.1 / V.s; c.stroke(D.fortes);
+    R.pistes.forEach((p, i) => { c.strokeStyle = 'rgba(214,230,250,.09)'; c.lineWidth = 58; c.stroke(D.pistes[i]); c.globalAlpha = .17; c.strokeStyle = PISTES[p.couleur]; c.lineWidth = 40; c.stroke(D.pistes[i]); c.globalAlpha = 1; });
+    const w = R.retenue; c.fillStyle = 'rgba(79,163,240,.34)'; c.strokeStyle = 'rgba(140,200,250,.6)'; c.lineWidth = 1.4 / V.s; c.beginPath(); c.ellipse(w.x, w.y, w.rx, w.ry, .2, 0, 7); c.fill(); c.stroke(); c.restore();
+    c.strokeStyle = 'rgba(234,241,251,.32)'; c.fillStyle = 'rgba(234,241,251,.5)'; c.lineWidth = 1; for(const m of R.remontees){ const a = [X(m.a[0]), Y(m.a[1])], b = [X(m.b[0]), Y(m.b[1])], n = Math.max(2, Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) / 16)); c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); for(let i = 0; i <= n; i++){ const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n, q = i % n ? 1.1 : 3; c.fillRect(x - q, y - q, 2 * q, 2 * q); } }
+    for(const p of R.sommets){ const x = X(p.x), y = Y(p.y) - 16; c.fillStyle = 'rgba(234,241,251,.45)'; c.beginPath(); c.moveTo(x - 7, y + 5); c.lineTo(x, y - 6); c.lineTo(x + 7, y + 5); c.fill(); }
+    // le nom des pistes, écrit le long du tracé
+    if(!petit && V.s > .2) for(const p of R.pistes){ const k = Math.floor(p.pts.length * .42), a = p.pts[Math.max(0, k - 4)], b = p.pts[Math.min(p.pts.length - 1, k + 4)]; let t = Math.atan2(b[1] - a[1], b[0] - a[0]); if(t > Math.PI / 2) t -= Math.PI; if(t < -Math.PI / 2) t += Math.PI; c.save(); c.translate(X(p.pts[k][0]), Y(p.pts[k][1])); c.rotate(t); c.fillStyle = PISTES[p.couleur]; c.globalAlpha = .85; c.font = 'bold 10px system-ui'; c.textAlign = 'center'; c.fillText(p.nom, 0, 14); c.restore(); }
+  }
+  // l'aperçu de la station sur l'accueil : le décor, la ligne de dialogue, les canons, les transfos
+  function apercu(){
+    const e = $('apercu'); if(!e || !S.R.hasard) return; const w = e.clientWidth, h = e.clientHeight, k = window.devicePixelRatio || 1; if(!w) return; e.width = w * k; e.height = h * k; const c = e.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0);
+    const pts = [...S.CANONS, ...S.DEPARTS], x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y)), s = Math.min((w - 36) / (x1 - x0), (h - 52) / (y1 - y0)), Q = { s, tx:(w - (x1 - x0) * s) / 2 - x0 * s, ty:34 + (h - 52 - (y1 - y0) * s) / 2 - y0 * s }, X = x => x * s + Q.tx, Y = y => y * s + Q.ty;
+    decor(c, Q, S.R, true); c.strokeStyle = 'rgba(47,212,122,.75)'; c.lineWidth = 1.3; for(const l of S.LIAISONS){ const p = S.R.geomLiaisons[l.k]; c.beginPath(); p.forEach((v, i) => i ? c.lineTo(X(v[0]), Y(v[1])) : c.moveTo(X(v[0]), Y(v[1]))); c.stroke(); }
+    const q = Math.max(1.8, Math.min(3, s * 13)); for(const v of S.VRAIS){ c.fillStyle = S.REPETEURS.has(v.id) ? '#5AA9FF' : '#2FD47A'; c.beginPath(); c.arc(X(v.x), Y(v.y), S.REPETEURS.has(v.id) ? q + 1.2 : q, 0, 7); c.fill(); } for(const d of S.DEPARTS){ c.fillStyle = d.couleur; c.fillRect(X(d.x) - 3.5, Y(d.y) - 3.5, 7, 7); } for(const t of S.CANONS.filter(v => v.zone === 'SDM')){ c.fillStyle = '#fff'; c.fillRect(X(t.x) - 4.5, Y(t.y) - 4.5, 9, 9); }
+  }
+  addEventListener('resize', () => { if(!$('eAccueil').hidden) apercu(); });
   let anim = 0;
   function dessiner(){
     if($('eJeu').hidden || !P) return;
@@ -532,6 +582,7 @@
     if(!P.cacheC || P.cacheC.cle !== cle) P.cacheC = { cle, C:S.calculer(P.E) };
     const C = P.cacheC.C, elec = P.vue === 'elec', r = Math.max(3.2, Math.min(9, V.s * 9)), lbl = V.s > .55;
     g.lineCap = 'round'; g.lineJoin = 'round';
+    decor(g, V, S.R, false);
     // les tracés des câbles (fond)
     g.strokeStyle = 'rgba(160,190,230,.10)'; g.lineWidth = 1.2; S.R.traces.forEach(trait);
     // les liaisons de dialogue
@@ -680,8 +731,10 @@
   $('jMesures').onclick = () => { if(!P || P.fini || P.revele) return; P.sel = { type:'achat' }; panneau(); dessiner(); $('panneau').scrollTop = 0; };
 
   /* ---------- démarrage ---------- */
-  window.Panne = { get P(){ return P; }, vue:() => ({ ...V }), demarrer, G, accueil, toucher, S, chrono, choisir:o => { P.sel = o; panneau(); dessiner(); } };
-  if(/[?&]test\b/.test(location.search)){ document.body.innerHTML = `<pre style="padding:16px;color:#EAF1FB;white-space:pre-wrap">${S.tests().join('\n')}</pre>`; return; }
+  window.Panne = { get P(){ return P; }, get S(){ return S; }, vue:() => ({ ...V }), demarrer, stationAuHasard, G, accueil, toucher, chrono, choisir:o => { P.sel = o; panneau(); dessiner(); } };
+  if(/[?&]test\b/.test(location.search)){ document.body.innerHTML = `<pre style="padding:16px;color:#EAF1FB;white-space:pre-wrap">${S.tests().join('\n')}</pre>`;
+    // puis des stations au hasard, quelques-unes par taille
+    const suite = Object.keys(TAILLES).flatMap(t => [1, 2, 3].map(n => [t, n * 7717])), une = () => { const x = suite.shift(); if(!x) return; const Z = window.PANNE_STATIONS.generer(x[1], x[0], window.PanneMoteur), T = Z ? Z.tests() : ['❌ pas de station'], mal = T.filter(l => l.startsWith('❌')); document.querySelector('pre').textContent += `\n${mal.length ? '❌' : '✅'} station au hasard (${TAILLES[x[0]].nom.toLowerCase()}) ${Z ? `${Z.R.nom} : ${Z.VRAIS.length} canons, ${T.length - mal.length} contrôles` : ''} ${mal.join(' · ')}`; setTimeout(une, 0); }; une(); return; }
   accueil();
   if('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));
   if('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if(!window.ddRecharge){ window.ddRecharge = true; location.reload(); } });
