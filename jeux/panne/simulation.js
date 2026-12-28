@@ -1,5 +1,6 @@
 /* Altitude Arcade — Recherche de panne : la simulation (aucun dessin ici).
-   Le réseau (reseau.js) : des canons reliés par des liaisons de dialogue (avec un sens : le dialogue part des têtes),
+   PanneMoteur(réseau) fabrique la simulation d'un réseau : Superbagnères (reseau.js, window.PanneSim) ou une station au
+   hasard (stations.js). Le réseau : des canons reliés par des liaisons de dialogue (avec un sens : le dialogue part des têtes),
    et par des câbles électriques qui partent des transfos.
    Les règles du dialogue (version 186, d'après le terrain) :
    - Le câble de dialogue TRAVERSE les canons : un canon exclu (interrupteur ouvert) ou sans courant ne répond plus,
@@ -10,11 +11,11 @@
    - Un canon répond s'il est branché, alimenté, et s'il reçoit un signal assez fort, lisible et pas brouillé.
    - Les pannes cachées : liaison coupée, liaison abîmée (elle affaiblit le signal), module qui brouille tout son tronçon
      (parfois par intermittence), répéteur en panne, câble électrique coupé, court-circuit (le transfo disjoncte),
-     adresse en double (deux canons qui ne répondent plus), paire A/B inversée, câble de puissance voisin.
-   Window.PanneSim expose tout pour le jeu et pour les tests (PanneSim.tests()). */
-(() => {
+     adresse en double (deux canons qui ne répondent plus), paire A/B inversée.
+     (Les pannes « sournoises » et « expert », dont le câble de puissance voisin, ont été retirées en v266.)
+   window.PanneSim expose tout pour le jeu et pour les tests (PanneSim.tests()). */
+window.PanneMoteur = R => {
   'use strict';
-  const R = window.RESEAU_PANNE;
   const ek = (a, b) => a < b ? a + '|' + b : b + '|' + a;
   const CANONS = R.canons, PAR_ID = Object.fromEntries(CANONS.map(c => [c.id, c]));
   const VRAIS = CANONS.filter(c => c.zone !== 'SDM');                 // les canons (sans les salles des machines)
@@ -34,7 +35,7 @@
   LIAISONS.forEach(l => { const g = (R.geomLiaisons || {})[l.k] || [[PAR_ID[l.a].x, PAR_ID[l.a].y], [PAR_ID[l.b].x, PAR_ID[l.b].y]]; let s = 0; for(let i = 1; i < g.length; i++) s += Math.hypot(g[i][0] - g[i - 1][0], g[i][1] - g[i - 1][1]); LON[l.k] = s; });
   // Le signal : il perd 63 % de sa force tous les PORTEE mètres ; sous SEUIL %, un canon (ou un répéteur) ne le lit plus.
   // (réglé sur le réseau : le canon le plus loin d'un répéteur, à 1 960 m, reçoit encore 45 %)
-  const PORTEE = 2450, SEUIL = 25, ABIME = .4, PORTEE_BRUIT = 900;
+  const PORTEE = 2450, SEUIL = 25, ABIME = R.abime || .4, PORTEE_BRUIT = 900;
 
   /* ---------- hasard reproductible ---------- */
   function alea(graine){ let s = graine >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -87,10 +88,9 @@
     const de = courant(E);
     const alim = id => !CABLES_SANS.has(id) || !!de[id];
     const vit = id => !E.off.has(id) && alim(id);                    // le module du canon est branché sur le réseau et alimenté
-    const transfoEnService = d => !E.depOuv.has(d) && !E.disj.has(d);
     const coupee = l => E.debr.has(l.k) || enPanne(E, 'cableDia', l.k);
-    // une liaison illisible : paire A/B inversée, ou parasitée par le câble de puissance d'un transfo en service
-    const illisible = l => E.pannes.some(p => !p.repare && p.k === l.k && (p.type === 'paire' || (p.type === 'parasite' && transfoEnService(p.transfo))));
+    // une liaison illisible : paire A/B inversée
+    const illisible = l => enPanne(E, 'paire', l.k);
     const perte = l => Math.exp(-LON[l.k] / PORTEE) * (enPanne(E, 'cableFaible', l.k) ? ABIME : 1);
     // un répéteur marche s'il a du courant et s'il n'est pas en panne (l'interrupteur du canon ne le concerne pas)
     const repActif = id => REPETEURS.has(id) && alim(id) && !enPanne(E, 'repeteur', id);
@@ -151,7 +151,6 @@
   function chemin(id){ const c = []; for(let x = id; x; x = PARENT[x]) c.unshift({ id:x, d:DIST[x] || 0 }); return c; }
   // La mesure de continuité d'un câble (à l'ohmmètre, d'un bout à l'autre) : elle dit l'état du câble lui-même.
   // Liaison de dialogue : bonne, coupée, abîmée (résistance trop forte) ou croisée (fils A et B inversés).
-  // Un parasite ne se voit pas à l'ohmmètre : la liaison parasitée est « bonne ».
   const OHM_PAR_M = .19;                                  // la boucle des deux fils, en ohms par mètre
   // (le testeur isole le câble : peu importe qu'il soit branché ou non, ou que le tronçon soit ouvert)
   function continuite(E, k, elec){
@@ -185,19 +184,8 @@
   // en aval d'un canon (dans le sens du dialogue)
   function aval(id){ const vu = new Set([id]), pile = [id]; while(pile.length){ const x = pile.pop(); for(const l of LIAISONS_DE[x] || []){ const y = versDe(l, x); if(y && !vu.has(y)){ vu.add(y); pile.push(y); } } } vu.delete(id); return vu; }
   const log2 = n => Math.ceil(Math.log2(Math.max(1, n)));
-  const posDe = id => id.startsWith('src/') ? D_PAR_ID[id.slice(4)] : PAR_ID[id];
   // le tronçon d'un canon : les canons entre les mêmes répéteurs que lui (ceux qu'il brouillerait)
   function troncon(id){ const E = nouvelEtat(); E.pannes = [{ type:'contaminant', canon:id }]; return calculer(E).brouille; }
-  // la distance d'un point aux câbles électriques d'un transfo (les câbles longent souvent les liaisons de dialogue)
-  function distTransfo(d, m){
-    let best = Infinity;
-    for(const c of CABLES){
-      const x = c.a.startsWith('src/') ? c.b : c.a; if(ORIGINE[x] !== d && c.a !== 'src/' + d && c.b !== 'src/' + d) continue;
-      const g = (R.geomCables || {})[c.k] || [[posDe(c.a).x, posDe(c.a).y], [posDe(c.b).x, posDe(c.b).y]];
-      for(const p of g) best = Math.min(best, Math.hypot(p[0] - m[0], p[1] - m[1]));
-    }
-    return best;
-  }
   const TYPES = {
     dialogue:{ nom:'Liaison de dialogue coupée', ico:'✂️' },
     faible:{ nom:'Liaison abîmée (signal faible)', ico:'📉' },
@@ -208,8 +196,6 @@
     intermittent:{ nom:'Brouillage intermittent', ico:'〰️' },
     adresse:{ nom:'Adresse en double', ico:'🔢' },
     paire:{ nom:'Paire A/B inversée', ico:'⇆' },
-    parasite:{ nom:'Câble de puissance voisin', ico:'🛡' },
-    cachee:{ nom:'Panne cachée derrière une autre', ico:'🫥' },
   };
   // combien de canons une panne fait taire, seule sur le réseau
   const perdus = p => { const E = nouvelEtat(); E.pannes = [p]; stabiliser(E); return VRAIS.length - calculer(E).parlent.size; };
@@ -245,46 +231,12 @@
       return c && { type:'cableElec', k:c.k };
     }
     if(type === 'paire'){ const l = choisir(liaisonsAvec(4).filter(l => perdus({ type:'paire', k:l.k }) >= 4).map(l => ({ k:l.k }))); return l && { type:'paire', k:l.k }; }
-    if(type === 'parasite'){
-      // un transfo dont le courant ne fait pas vivre les canons d'après la liaison : le couper fait revenir le dialogue
-      const essais = liaisonsAvec(6).map(l => ({ k:l.k })).sort(() => r() - .5);
-      for(const e of essais){
-        if(pris.has(e.k)) continue;
-        const l = L_PAR_K[e.k], y = boutDe(l), apres = [y, ...aval(y)];
-        const m = [(posDe(l.a).x + posDe(l.b).x) / 2, (posDe(l.a).y + posDe(l.b).y) / 2];
-        const proches = DEPARTS.slice().sort((a, b) => distTransfo(a.id, m) - distTransfo(b.id, m));
-        for(const d of proches.slice(0, 3)){
-          if(apres.some(x => ORIGINE[x] === d.id)) continue;
-          const E = nouvelEtat(); E.pannes = [{ type:'parasite', k:e.k, transfo:d.id }];
-          const avant = calculer(E).parlent.size; E.depOuv.add(d.id); const C = calculer(E);
-          if(apres.filter(x => C.parlent.has(x)).length >= 3 && avant <= VRAIS.length - 4) return { type:'parasite', k:e.k, transfo:d.id };
-        }
-      }
-      return null;
-    }
     if(type === 'adresse'){
       // deux canons qui ont du courant, pas trop près l'un de l'autre
       const l = VRAIS.filter(c => !pris.has(c.id) && ORIGINE[c.id]);
       for(let n = 0; n < 60; n++){
         const a = l[Math.floor(r() * l.length)], b = l[Math.floor(r() * l.length)];
         if(a && b && a !== b && Math.hypot(a.x - b.x, a.y - b.y) > 300) return { type:'adresse', canons:[a.id, b.id] };
-      }
-      return null;
-    }
-    if(type === 'cachee'){
-      // une première panne qui fait taire beaucoup de canons, et une deuxième plus loin derrière elle
-      const sortes = ['dialogue', 'paire'];
-      for(let n = 0; n < 60; n++){
-        const p1 = tirerPanne(sortes[Math.floor(r() * 2)], r, deja); if(!p1) continue;
-        const ici = boutDe(L_PAR_K[p1.k]), loin = aval(ici);
-        if(loin.size < 8) continue;
-        const cand = LIAISONS.filter(l => { const y = boutDe(l), x = y === l.b ? l.a : l.b; return y && loin.has(x) && x !== ici && aval(y).size >= 2; });
-        if(!cand.length) continue;
-        const l2 = cand[Math.floor(r() * cand.length)], s2 = sortes[Math.floor(r() * 2)];
-        const p2 = { type:s2 === 'paire' ? 'paire' : 'cableDia', k:l2.k };
-        if(p2.k === p1.k) continue;
-        p1.genre = p1.type === 'cableDia' ? 'dialogue' : p1.type; p2.genre = p2.type === 'cableDia' ? 'dialogue' : p2.type; p2.cachee = true;
-        return [p1, p2];
       }
       return null;
     }
@@ -300,7 +252,6 @@
     const E = nouvelEtat(); E.pannes = [p]; stabiliser(E); const C = calculer(E);
     const dansTroncon = id => log2(troncon(id).size);
     if(p.type === 'cableDia' || p.type === 'cableFaible' || p.type === 'paire') return 2 + dansTroncon(boutDe(L_PAR_K[p.k]) || L_PAR_K[p.k].a) + 1;
-    if(p.type === 'parasite') return 2 + dansTroncon(boutDe(L_PAR_K[p.k]) || L_PAR_K[p.k].a) + 3;       // et couper puis remettre le transfo
     if(p.type === 'contaminant') return 2 + dansTroncon(p.canon) + 1 + (p.intermittent ? 2 : 0);
     if(p.type === 'repeteur') return 4;                                        // deux ou trois mesures, le changement
     if(p.type === 'adresse') return 3;                                         // deux mesures, le module
@@ -310,9 +261,8 @@
   }
 
   // Les niveaux
-  const SOURNOISES = ['adresse', 'paire', 'parasite', 'repeteur', 'cachee', 'ligne', 'faible'];
-  // Le parcours : de la panne la plus simple à la plus sournoise ; chaque niveau se débloque en réussissant le précédent
-  const PALIERS = { debutant:'Débutant', confirme:'Confirmé', sournois:'Sournois', expert:'Expert' };
+  // Le parcours : de la panne la plus simple à la plus difficile ; chaque niveau se débloque en réussissant le précédent
+  const PALIERS = { debutant:'Débutant', confirme:'Confirmé' };
   const NIVEAUX = [
     { id:'dialogue', palier:'debutant', nom:'La liaison arrachée', texte:'Une liaison de dialogue a été coupée (une dameuse, un rongeur…) : après elle, plus aucun signal. Mesurez le signal pour trouver où il s’arrête.', types:['dialogue'],
       methode:'Mesurez le signal aux répéteurs 📶 pour trouver le tronçon muet, puis au milieu du tronçon : là où le signal passe de « net » à « absent », la liaison est coupée.' },
@@ -332,35 +282,22 @@
       methode:'Mesurez le signal : il passe de « net » à « illisible » à la liaison inversée. Inversez la paire A/B de cette liaison.' },
     { id:'intermittent', palier:'confirme', nom:'La panne fantôme', texte:'Un module qui brouille son tronçon… de temps en temps : la supervision bouge toute seule. Observez bien avant de conclure.', types:['intermittent'],
       methode:'Attendez que ça brouille pour mesurer le bruit, ou excluez un suspect et regardez si le brouillage revient au cycle suivant.' },
-    { id:'parasite', palier:'sournois', nom:'Le câble voisin', texte:'Une liaison de dialogue longe un câble de puissance : elle est illisible tant que ce transfo est en service.', types:['parasite'],
-      methode:'La mesure dit « illisible », comme une paire inversée. Coupez le transfo dont le câble passe près de la liaison : si le dialogue revient, c’est un parasite, blindez la liaison.' },
-    { id:'cachee', palier:'sournois', nom:'Panne cachée', texte:'Une panne en cache une autre, plus loin sur la même ligne : réparer la première ne fait pas tout revenir.', types:['cachee'],
-      methode:'Réparez la première, puis recommencez la recherche sur ce qui reste muet.' },
-    { id:'double', palier:'sournois', nom:'Double peine', texte:'Deux pannes en même temps, de deux sortes différentes.', types:['double'],
-      methode:'Deux zones muettes : traitez-les l’une après l’autre, comme deux pannes simples.' },
-    { id:'mystere', palier:'sournois', nom:'Panne mystère', texte:'Une panne au hasard parmi toutes les sortes. À vous de deviner laquelle.', types:['mystere'],
-      methode:'Commencez par les mesures aux répéteurs 📶 et la tension : elles disent de quelle famille est la panne.' },
-    { id:'expert2', palier:'expert', nom:'Expert : deux sournoises', texte:'Deux pannes sournoises en même temps.', types:['expert2'], methode:'' },
-    { id:'expert3', palier:'expert', nom:'Expert : trois sournoises', texte:'Trois pannes sournoises en même temps. Pour les dépanneurs chevronnés.', types:['expert3'], methode:'' },
   ];
   function nouvellePartie(niveauId, graine){
     graine = graine || Math.floor(Math.random() * 1e9);
     const r = alea(graine), niv = NIVEAUX.find(n => n.id === niveauId) || NIVEAUX[0], E = nouvelEtat();
-    let types = niv.types;
-    if(types[0] === 'double'){ const l = ['ligne', 'elec', 'dialogue', 'court', 'faible', 'repeteur']; const a = l.splice(Math.floor(r() * l.length), 1)[0]; types = [a, l[Math.floor(r() * l.length)]]; }
-    if(types[0] === 'mystere') types = [['dialogue', 'ligne', 'elec', 'court', 'intermittent', 'faible', 'repeteur', 'paire', 'adresse'][Math.floor(r() * 9)]];
-    if(types[0] === 'expert2' || types[0] === 'expert3'){ const l = SOURNOISES.slice(), n = types[0] === 'expert3' ? 3 : 2; types = []; while(types.length < n) types.push(l.splice(Math.floor(r() * l.length), 1)[0]); }
-    for(const t of types){ const p = tirerPanne(t, r, E.pannes); if(Array.isArray(p)) E.pannes.push(...p); else if(p){ p.genre = t; E.pannes.push(p); } }
+    const types = niv.types;
+    for(const t of types){ const p = tirerPanne(t, r, E.pannes); if(p){ p.genre = t; E.pannes.push(p); } }
     E.optimum = E.pannes.reduce((s, p) => s + optimum(p), 0);
     // le stock de pièces : ce qu'il faut, plus une marge (une mauvaise réparation ne consomme pas de pièce)
     E.stock = { modules:1 + E.pannes.filter(p => p.type === 'contaminant' || p.type === 'adresse').length,
-      kits:Math.max(3, 2 + E.pannes.filter(p => ['cableDia', 'cableFaible', 'cableElec', 'court', 'parasite', 'repeteur'].includes(p.type)).length) };
+      kits:Math.max(3, 2 + E.pannes.filter(p => ['cableDia', 'cableFaible', 'cableElec', 'court', 'repeteur'].includes(p.type)).length) };
     stabiliser(E);
     return { E, niveau:niv, graine, types };
   }
 
   // Le défi du jour : la même panne pour tout le monde ce jour-là (la sorte et la panne viennent de la date)
-  const SORTES_DEFI = ['ligne', 'paire', 'elec', 'repeteur', 'court', 'adresse', 'faible', 'parasite', 'intermittent', 'cachee', 'dialogue', 'double', 'expert2'];
+  const SORTES_DEFI = ['ligne', 'paire', 'elec', 'repeteur', 'court', 'adresse', 'faible', 'intermittent', 'dialogue'];
   function defiDuJour(date){
     date = date || new Date();
     const cle = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -372,6 +309,9 @@
   // Tout est réparé et tout communique ?
   const toutVa = E => E.pannes.every(p => p.repare) && calculer(E).parlent.size === VRAIS.length;
 
+  // Un réseau dessiné au hasard se joue-t-il ? chaque sorte de panne doit pouvoir se tirer, et se voir
+  const jouable = () => NIVEAUX.every((n, i) => { if(!['faible', 'ligne', 'repeteur', 'elec', 'adresse'].includes(n.id)) return true; const Q = nouvellePartie(n.id, 7919 * (i + 1)); return Q.E.pannes.length && (Q.E.pannes[0].intermittent || calculer(Q.E).parlent.size <= VRAIS.length - 2); });
+
   /* ---------- vérifications (index : panne.html?test) ---------- */
   function tests(){
     const res = [], ok = (c, t) => res.push((c ? '✅ ' : '❌ ') + t);
@@ -379,8 +319,8 @@
     ok(C0.parlent.size === N, `réseau normal : ${C0.parlent.size} / ${N} canons communiquent`);
     const mini = Math.min(...VRAIS.map(c => C0.niv[c.id] || 0));
     ok(mini >= SEUIL + 10, `signal normal : le canon le plus faible reçoit ${Math.round(mini)} % (seuil ${SEUIL} %)`);
-    ok(REPETEURS.size === 8 && [...REPETEURS].every(id => PAR_ID[id]), `les ${REPETEURS.size} répéteurs sont sur le réseau`);
-    ok(Object.keys(ORIGINE).length >= 190, `courant normal : ${Object.keys(ORIGINE).length} canons alimentés`);
+    ok(REPETEURS.size === (R.hasard ? REPETEURS.size : 8) && [...REPETEURS].every(id => PAR_ID[id]), `les ${REPETEURS.size} répéteurs sont sur le réseau`);
+    ok(Object.keys(ORIGINE).length >= (R.hasard ? N : 190), `courant normal : ${Object.keys(ORIGINE).length} canons alimentés`);
     for(const n of NIVEAUX) for(let s = 1; s <= 12; s++){
       const P = nouvellePartie(n.id, s * 7919), C = calculer(P.E);
       if(!P.E.pannes.length || (C.parlent.size >= N && !P.E.pannes.some(p => p.intermittent))){ ok(false, `${n.id} #${s} : la panne ne se voit pas (${C.parlent.size})`); continue; }
@@ -418,17 +358,13 @@
     A.E.off.add(a1); ok(calculer(A.E).parlent.has(a2), 'adresse en double : exclure l’un fait répondre l’autre');
     const B = nouvellePartie('paire', 778), yb = boutDe(L_PAR_K[B.E.pannes[0].k]);
     ok(diagnostic(B.E, yb).qualite === 'illisible', 'paire inversée : après la liaison, le signal est illisible');
-    const Cp = nouvellePartie('parasite', 779), pc = Cp.E.pannes[0], yc = boutDe(L_PAR_K[pc.k]);
-    ok(diagnostic(Cp.E, yc).qualite === 'illisible', 'câble voisin : signal illisible aussi');
-    Cp.E.depOuv.add(pc.transfo); ok(calculer(Cp.E).parlent.has(yc), 'câble voisin : couper le transfo fait revenir la liaison');
     // la continuité : elle montre le câble coupé, abîmé ou croisé, et rien sur un câble sain
     ok(continuite(Pf.E, Pf.E.pannes[0].k).etat === 'abîmée' && continuite(B.E, B.E.pannes[0].k).etat === 'croisée' && continuite(nouvelEtat(), LIAISONS[5].k).etat === 'bonne', 'continuité : câble abîmé, paire croisée, câble sain');
-    ok(chemin('hount/318').length > 5 && chemin('hount/318')[0].id === 'SDM/SDM1', `chemin du signal jusqu'au 318 : ${chemin('hount/318').length} canons depuis la salle des machines 1`);
-    const Hc = nouvellePartie('cachee', 781); Hc.E.pannes[0].repare = true;
-    ok(Hc.E.pannes.length === 2 && calculer(Hc.E).parlent.size < N, 'panne cachée : réparer la première ne fait pas tout revenir');
+    if(!R.hasard) ok(chemin('hount/318').length > 5 && chemin('hount/318')[0].id === 'SDM/SDM1', `chemin du signal jusqu'au 318 : ${chemin('hount/318').length} canons depuis la salle des machines 1`);
     return res;
   }
 
-  window.PanneSim = { R, ek, CANONS, PAR_ID, VRAIS, LIAISONS, CABLES, L_PAR_K, C_PAR_K, DEPARTS, D_PAR_ID, TETES, REPETEURS, LIAISONS_DE, CABLES_DE, ORIGINE, TYPES, NIVEAUX, PALIERS, SEUIL, LON, NORMAL, NORMAL_ENTREE, chemin, continuite,
-    nouvelEtat, courant, stabiliser, calculer, diagnostic, actif, nouvellePartie, defiDuJour, toutVa, optimum, versDe, aval, troncon, boutDe, tests };
-})();
+  return { R, ek, CANONS, PAR_ID, VRAIS, LIAISONS, CABLES, L_PAR_K, C_PAR_K, DEPARTS, D_PAR_ID, TETES, REPETEURS, LIAISONS_DE, CABLES_DE, ORIGINE, TYPES, NIVEAUX, PALIERS, SEUIL, LON, NORMAL, NORMAL_ENTREE, chemin, continuite,
+    nouvelEtat, courant, stabiliser, calculer, diagnostic, actif, nouvellePartie, defiDuJour, toutVa, optimum, jouable, versDe, aval, troncon, boutDe, tests };
+};
+window.PanneSim = window.PanneMoteur(window.RESEAU_PANNE);

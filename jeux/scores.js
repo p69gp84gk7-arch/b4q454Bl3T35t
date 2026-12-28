@@ -144,11 +144,13 @@ window.AltitudeScores = (() => {
     // Dichotomie (recherche de panne)
     // (règles 2, version 186 : les records des anciennes règles ne sont plus classés)
     const dp = lire('panne-records');
-    if(dp && dp.parties && dp.regles === 2){
+    const dh = (dp && dp.hasard) || {};      // les stations au hasard, comptées à part
+    if(dp && (dp.parties || dh.parties) && dp.regles === 2){
       jeu('panne', 'Dichotomie', '📡');
-      const NOMSP = { dialogue:'La liaison arrachée', elec:'Le câble électrique', adresse:'Adresse en double', ligne:'Le tronçon brouillé', repeteur:'Le répéteur en panne', faible:'Le signal faible', court:'Le transfo qui saute', paire:'Paire inversée', intermittent:'La panne fantôme', parasite:'Le câble voisin', cachee:'Panne cachée', double:'Double peine', mystere:'Panne mystère', expert2:'Expert : deux sournoises', expert3:'Expert : trois sournoises' };
+      const NOMSP = { dialogue:'La liaison arrachée', elec:'Le câble électrique', adresse:'Adresse en double', ligne:'Le tronçon brouillé', repeteur:'Le répéteur en panne', faible:'Le signal faible', court:'Le transfo qui saute', paire:'Paire inversée', intermittent:'La panne fantôme' };
       for(const [id, r] of Object.entries(dp.niveaux || {})) if(r.reussies && NOMSP[id]) ep('panne', id + '-2', NOMSP[id], (r.etoiles || 0) * 100000 + Math.max(0, 999 - (r.gestes || 0)) * 100 + Math.max(0, 99 - Math.floor((r.temps || 5940) / 60)), `${'★'.repeat(r.etoiles || 0)} · ${r.gestes} geste${r.gestes > 1 ? 's' : ''}${r.temps != null ? ` · ${Math.floor(r.temps / 60)}:${String(r.temps % 60).padStart(2, '0')}` : ''}`);
-      J.panne.stats = { 'Parties':dp.parties, 'Pannes réparées':dp.reussies || 0, 'Défis du jour réussis':dp.defisReussis || 0, 'Étoiles':Object.values(dp.niveaux || {}).reduce((s, r) => s + (r.etoiles || 0), 0) };
+      J.panne.stats = { 'Parties':(dp.parties || 0) + (dh.parties || 0), 'Pannes réparées':dp.reussies || 0, 'Défis du jour réussis':dp.defisReussis || 0, 'Étoiles':Object.entries(dp.niveaux || {}).reduce((s, [id, r]) => s + (NOMSP[id] ? r.etoiles || 0 : 0), 0), 'Stations au hasard : pannes réparées':dh.reussies || 0 };
+      if(dh.record) ep('panne', 'serie-hasard', 'Stations au hasard : meilleure série', dh.record, `${dh.record} panne${dh.record > 1 ? 's' : ''} de suite`);
     }
     // Tir au panier
     const pn = lire('panier-records');
