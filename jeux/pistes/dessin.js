@@ -87,7 +87,7 @@
     g.save(); g.beginPath(); g.moveTo(-10, -10); g.lineTo(w + 10, -10); for(let i = C.length - 1; i >= 0; i--) g.lineTo(C[i][0], C[i][1]); g.closePath(); g.clip();
     const ciel = g.createLinearGradient(0, Math.min(0, haut), 0, Math.max(40, bas)); ciel.addColorStop(0, T.ciel[0]); ciel.addColorStop(1, T.ciel[1]); g.fillStyle = ciel; g.fillRect(0, 0, w, h);
     if(T === THEMES.nuit){ g.fillStyle = 'rgba(255,255,255,.6)'; for(let i = 0; i < 70; i++){ const a = Math.sin(i * 127.1) * 43758.5, b = Math.sin(i * 311.7) * 24634.6; g.fillRect((a - Math.floor(a)) * w, (b - Math.floor(b)) * Math.max(bas, h * .5), i % 5 ? 1 : 1.8, i % 5 ? 1 : 1.8); } }
-    for(let k = 0; k < 2; k++){ g.fillStyle = T.loin[k]; g.beginPath(); g.moveTo(-10, h); for(let x = -10; x <= w + 10; x += 3){ const u = (x - w / 2) / cam.z + cam.x, y = M.H * (.2 + .1 * k) + Math.abs(((u / (190 - 40 * k) + k * .37 + 20) % 1) - .5) * (150 - 40 * k) + Math.sin(u / 37 + k * 2) * 14 + Math.sin(u / 13) * 5; g.lineTo(x, sy(y)); } g.lineTo(w + 10, h); g.fill(); }
+    for(let k = 0; k < 2; k++){ g.fillStyle = T.loin[k]; g.beginPath(); g.moveTo(-10, h); for(let x = -10; x <= w + 10; x += 3){ const u = (x - w / 2) / cam.z + cam.x, q = M.vaste || 1, y = M.H * (.2 + .1 * k) + Math.abs(((u / (190 - 40 * k) / q + k * .37 + 20) % 1) - .5) * (150 - 40 * k) * q + Math.sin(u / 37 / q + k * 2) * 14 * q + Math.sin(u / 13 / q) * 5 * q; g.lineTo(x, sy(y)); } g.lineTo(w + 10, h); g.fill(); }
     g.restore();
     g.beginPath(); C.forEach((c, i) => i ? g.lineTo(c[0], c[1]) : g.moveTo(c[0], c[1])); g.lineWidth = 2; g.lineJoin = 'round'; g.strokeStyle = T.crete; g.stroke();
   }
@@ -95,7 +95,7 @@
 
   /* ---------- Pendant la partie ---------- */
   // V : { g, w, h, cam, T } ; tailles à l'écran selon le zoom
-  function tailles(z){ return { piste:clamp(9 * z, 4.6, 10), noeud:clamp(15 * z, 8.5, 17), gare:clamp(10 * z, 5.5, 11), sk:clamp(5.8 * z, 3.4, 6.4), cab:clamp(z * 1.05, .76, 1.2) }; }
+  function tailles(z){ const loin = clamp((.27 - z) / .09, 0, 1); return { piste:clamp(9 * z, 4.6 - loin * .6, 10), noeud:clamp(15 * z, 8.5 - loin * 1.1, 17), gare:clamp(10 * z, 5.5 - loin * .8, 11), sk:clamp(5.8 * z, 3.4 - loin * .3, 6.4), cab:clamp(z * 1.05, .76, 1.2) }; }
   // l'échelle d'altitude, sur le bord gauche
   function echelle(V, M, y0, y1){
     if(M.dessus) return;                                                   // vue du ciel : les altitudes sont sur les courbes et les sommets
@@ -121,7 +121,7 @@
   const large = (p, t) => t.piste * P.LARGEURS[p.l || 0].trait;
   // les petites maisons autour d'un village : de plus en plus nombreuses quand il grandit
   function maisons(V, n, t){
-    const g = V.g, nuit = V.T === THEMES.nuit, r = t.noeud, x = versX(V, n.x), y = versY(V, n.y), L = [], nb = [2, 4, 7, 11, 16][n.na || 0];
+    const g = V.g, nuit = V.T === THEMES.nuit, r = t.noeud, x = versX(V, n.x), y = versY(V, n.y), L = [], nb = (V.cam.z < .27 ? [2, 3, 4, 5, 7] : [2, 4, 7, 11, 16])[n.na || 0];               // moins de maisons quand on voit toute la montagne
     for(let i = 0; i < nb; i++){ const rang = i < 5 ? 0 : i < 11 ? 1 : 2, k = i - [0, 5, 11][rang], a = Math.PI / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (.56 - rang * .1) + .12 * Math.sin(n.id * 3 + i * 7), d = r * (2.5 + rang * 1.15 + .25 * Math.sin(n.id + i * 5)); L.push([x + Math.cos(a) * d * 1.12, y + Math.sin(a) * d * .82, r * (.56 + .1 * Math.sin(i * 11 + n.id))]); }
     L.sort((a, b) => a[1] - b[1]);
     for(const [a, b, k] of L){ g.fillStyle = nuit ? '#E9C98F' : '#C99B6B'; g.fillRect(a - k * .72, b - k * .5, k * 1.44, k * 1.05); g.fillStyle = nuit ? '#5B6B86' : '#7A4B33'; g.beginPath(); g.moveTo(a - k * 1.02, b - k * .4); g.lineTo(a, b - k * 1.3); g.lineTo(a + k * 1.02, b - k * .4); g.closePath(); g.fill(); g.strokeStyle = nuit ? '#DCE8F8' : '#FFFFFF'; g.lineWidth = Math.max(1, k * .2); g.lineCap = 'round'; g.beginPath(); g.moveTo(a - k * .9, b - k * .56); g.lineTo(a, b - k * 1.34); g.lineTo(a + k * .9, b - k * .56); g.stroke(); }
@@ -184,8 +184,8 @@
       forme(g, n.lieu, x, y, r); g.lineWidth = r * .44; g.strokeStyle = n.ferme ? gris : T.encre; g.fillStyle = blanc; g.fill(); g.stroke();
       if(n.lieu === 2) couverts(g, x, y, r, n.ferme ? gris : T.encre);
       // un restaurant qui attend d'être relié : fermé, avec son altitude
-      if(n.ferme){ g.beginPath(); g.arc(x, y, r * 1.95, 0, 6.2832); g.setLineDash([5, 5]); g.lineDashOffset = -O.t * 9; g.lineWidth = 2; g.strokeStyle = T.accent; g.stroke(); g.setLineDash([]);
-        const m = Math.round(n.z) + ' m · à relier'; g.font = '800 11px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const l = g.measureText(m).width + 14, cx = clamp(x, l / 2 + (V.w > 300 ? 50 : 4), V.w - l / 2 - 4), cy = y + r * 1.95 + 13; g.fillStyle = T.accent; g.beginPath(); g.roundRect(cx - l / 2, cy - 9, l, 18, 9); g.fill(); g.fillStyle = '#FFFFFF'; g.fillText(m, cx, cy + .5); } }
+      if(n.ferme){ const loin = cam.z < .3; g.beginPath(); g.arc(x, y, r * 1.95, 0, 6.2832); g.setLineDash([5, 5]); g.lineDashOffset = -O.t * 9; g.lineWidth = 2; g.strokeStyle = T.accent; g.stroke(); g.setLineDash([]);
+        const m = loin ? 'à relier' : Math.round(n.z) + ' m · à relier'; g.font = (loin ? '800 9.5px' : '800 11px') + ' "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const l = g.measureText(m).width + (loin ? 9 : 14), cx = clamp(x, l / 2 + (V.w > 300 ? 50 : 4), V.w - l / 2 - 4), cy = y + r * 1.95 + (loin ? 10 : 13); g.fillStyle = T.accent; g.beginPath(); g.roundRect(cx - l / 2, cy - 9, l, 18, 9); g.fill(); g.fillStyle = '#FFFFFF'; g.fillText(m, cx, cy + .5); } }
     // ceux qui attendent, et l'anneau de débordement
     for(const id in G.noeuds){ const n = G.noeuds[id]; if(!n.att.length && !n.deb) continue; const x = versX(V, n.x), y = versY(V, n.y), r = n.lieu !== null ? t.noeud : t.gare, pas = t.sk * 2.35, cap = P.capacite(G, n);
       if(n.deb > 0){ const R0 = r * 2.05; g.beginPath(); g.moveTo(x, y); g.arc(x, y, R0, -Math.PI / 2, -Math.PI / 2 + n.deb * 6.2832); g.closePath(); g.fillStyle = T.alerte + '55'; g.fill(); g.beginPath(); g.arc(x, y, R0, -Math.PI / 2, -Math.PI / 2 + n.deb * 6.2832); g.lineWidth = 3; g.strokeStyle = T.alerte; g.stroke(); if(n.lieu !== null){ forme(g, n.lieu, x, y, r); g.lineWidth = r * .44; g.strokeStyle = n.deb > .6 && Math.sin(O.t * 10) > 0 ? T.alerte : T.encre; g.fillStyle = nuit ? '#0F1826' : '#FFFFFF'; g.fill(); g.stroke(); } }
@@ -197,6 +197,14 @@
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 12px "Bricolage Grotesque", system-ui, sans-serif'; g.lineWidth = 3;
     for(const e of O.effets){ const k = e.t / .9, x = versX(V, e.x), y = versY(V, e.y); g.globalAlpha = 1 - k; g.strokeStyle = T.pistes[e.l]; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, t.noeud * (1.2 + k * 1.5), 0, 6.2832); g.stroke();
       if(e.p){ g.lineWidth = 3; g.strokeStyle = nuit ? '#0F1826' : '#fff'; g.fillStyle = nuit ? '#7FE3AE' : '#1B8E50'; g.strokeText('+' + e.p + ' €', x, y - t.noeud * 1.7 - k * 16); g.fillText('+' + e.p + ' €', x, y - t.noeud * 1.7 - k * 16); } g.globalAlpha = 1; }
+  }
+  // quand on a zoomé : une flèche au bord de l'écran montre chaque lieu qui déborde ailleurs. Rend leurs places, pour pouvoir les toucher
+  function alertes(V, G, t0, y0, y1){
+    const { g, T } = V, R0 = 15, l = []; for(const id in G.noeuds){ const n = G.noeuds[id]; if(!(n.deb > 0)) continue; const x = versX(V, n.x), y = versY(V, n.y); if(x > -6 && x < V.w + 6 && y > y0 - 10 && y < y1 + 10) continue;
+      const cx = clamp(x, R0 + 9, V.w - R0 - 9), cy = clamp(y, y0 + R0 + 9, y1 - R0 - 9), a = Math.atan2(y - cy, x - cx), b = .5 + .5 * Math.sin(t0 * 7); g.save(); g.translate(cx, cy); g.beginPath(); g.arc(0, 0, R0 + 3 + b * 3, 0, 6.2832); g.fillStyle = T.alerte + '44'; g.fill();
+      g.save(); g.rotate(a); g.beginPath(); g.moveTo(R0 + 8, 0); g.lineTo(R0 - 3, -8); g.lineTo(R0 - 3, 8); g.closePath(); g.fillStyle = T.alerte; g.fill(); g.restore(); g.beginPath(); g.arc(0, 0, R0, 0, 6.2832); g.fillStyle = T.alerte; g.fill(); g.lineWidth = 2; g.strokeStyle = '#FFFFFF'; g.stroke();
+      g.fillStyle = '#FFFFFF'; if(n.lieu !== null) forme(g, n.lieu, 0, 0, 6.2); else { g.beginPath(); g.arc(0, 0, 4, 0, 6.2832); } g.fill(); g.restore(); l.push({ x:cx, y:cy, n:n.id }); }
+    return l;
   }
   // le conseil : la piste ou la remontée à tracer, en pointillés ; ou bien ce qu'il faut améliorer, entouré
   function conseil(V, G, c, t0){
@@ -222,5 +230,5 @@
     for(const e of A.passages || []){ g.beginPath(); g.arc(versX(V, e.n.x), versY(V, e.n.y), t.noeud * 1.5, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = T.accent; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); }
     for(const e of [A.dep, A.arr]) if(e){ g.beginPath(); g.arc(versX(V, e.x), versY(V, e.y), t.noeud * 1.65 + Math.sin(t0 * 7) * 1.5, 0, 6.2832); g.lineWidth = 2.4; g.strokeStyle = T.accent; g.stroke(); }
   }
-  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, conseil, couverts, forme, tailles, fondParMorceaux, versX, versY, COTE, cabine, remontee, pointA, echelle, profil };
+  R.PISTES_DESSIN = { THEMES, fond, partie, apercu, conseil, alertes, couverts, forme, tailles, fondParMorceaux, versX, versY, COTE, cabine, remontee, pointA, echelle, profil };
 })(window);

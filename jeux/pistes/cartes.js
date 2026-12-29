@@ -7,7 +7,7 @@
    plus : les obstacles ajoutés avec les grandes montagnes de la version 253. besoin : le record à atteindre pour l'ouvrir ; bourse : l'argent du départ (× le montant normal). */
 (R => {
   'use strict';
-  const METRES = 5;
+  const METRES = 5, GRAND = 2;                                          // GRAND : combien de fois plus large et plus haute est une montagne depuis la version 267
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // un tirage au sort dont l'état est un simple nombre (rangé dans la partie : on peut la reprendre)
   const tirage = o => { o.graine = o.graine + 0x6D2B79F5 | 0; let t = Math.imul(o.graine ^ o.graine >>> 15, 1 | o.graine); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -79,27 +79,29 @@
   // petit : la montagne d'avant la version 253 (une partie commencée avant garde la sienne)
   // Rend aussi m : la taille d'une unité en mètres, et e : l'échelle des altitudes (1 sur les anciennes montagnes) pour les seuils en mètres
   // dessus (v263) : la même station vue du ciel. Les sommets de `pics` sont posés dans le plan ; chacun est un cône aux arêtes irrégulières, et la vallée fait le tour.
-  function monde(C, paysage, petit, dessus){
-    if(dessus && C.bas !== undefined) return mondeDessus(C, paysage);
-    const n = bruit(C.graine), n2 = bruit(C.graine + 500), W = petit ? (paysage ? 1040 : 720) : paysage ? 1840 : 1160, H = petit ? (paysage ? 740 : 1040) : paysage ? 940 : 1480, ech = petit ? 1 : 1.5;
+  // grand (v267) : la même station, deux fois plus large et deux fois plus haute (quatre fois plus de place). Les altitudes et les pentes ne changent pas : c'est l'unité qui vaut moins de mètres.
+  function monde(C, paysage, petit, dessus, grand){
+    const vaste = grand && !petit && C.bas !== undefined ? GRAND : 1;
+    if(dessus && C.bas !== undefined) return mondeDessus(C, paysage, vaste);
+    const n = bruit(C.graine), n2 = bruit(C.graine + 500), W = (petit ? (paysage ? 1040 : 720) : paysage ? 1840 : 1160) * vaste, H = (petit ? (paysage ? 740 : 1040) : paysage ? 940 : 1480) * vaste, ech = petit ? 1 : vaste > 1 ? 2.4 : 1.5;
     // une station : du bas au sommet, ses vraies altitudes ; une ancienne montagne : une pente fixe, et un départ assez bas pour ne pas dépasser 4 100 m
     const vraie = C.bas !== undefined, raide = vraie ? (C.haut - C.bas) / (H * (.985 - Math.min(...C.pics.map(p => p[1])))) : C.raide, relief = vraie ? 37 * raide : C.relief, mpu = vraie ? raide / C.pente : METRES;
     const base = vraie ? C.bas - H * .015 * raide : petit || C.ile ? C.base : Math.round(Math.min(C.base - 200, 4100 - .92 * H * C.raide) / 50) * 50, moy = y => base + (H - y) * raide;
     // le relief : de grands replats et de grands murs, des arêtes et des combes qui descendent, puis des détails de plus en plus fins
     const relie = petit ? (x, y) => moy(y) + (n(x / 170, y / 125) + n2(x / 66, y / 62) * .26) * relief : (x, y) => {
       const e = n2((x + n(x / 150, y / 170) * 46) / 104, y / 350 + 5), arete = 1 - 2.2 * Math.sqrt(e * e + .012);
-      return moy(y) + relief * (n(x / 230, y / 165) * .72 + arete * .34 + n2(x / 80, y / 72) * .22 + n(x / 36 + 9, y / 33) * .075 + n2(x / 16, y / 15) * .028);
+      return moy(y) + relief * (n(x / 230, y / 165) * .72 + arete * .34 + n2(x / 80, y / 72) * .22 + n(x / 36 + 9, y / 33) * .075 + n2(x / 16, y / 15) * .028 + (vaste > 1 ? n2(x / 520 + 3, y / 380 + 7) * .95 : 0));
     };
     // sous le village, c'est la vallée : le terrain s'aplatit (le jeu ne va pas jusque-là, on la voit seulement)
     const alt = vraie ? (x, y) => { if(y <= H) return relie(x, y); const d = y - H, k = Math.exp(-d / 70); return base - 70 * raide * (1 - k) + (relie(x, y) - moy(y)) * k; } : relie;
-    const crete = x => { const u = x / W; let y = 9; for(const p of C.pics) y = Math.min(y, p[1] + Math.abs(u - p[0]) * p[2] * (.8 + .2 * Math.min(1, Math.abs(u - p[0]) * 9))); if(!C.ile) y = Math.min(y, .47); return Math.min(y, 1.2) * H + n(x / 46, 3.3) * 15 + n2(x / 15, 7.7) * 6 + (petit ? 0 : n(x / 120, 11.1) * 22 + n2(x / 6, 1.7) * 2.2); };
+    const crete = x => { const u = x / W; let y = 9; for(const p of C.pics) y = Math.min(y, p[1] + Math.abs(u - p[0]) * p[2] * (.8 + .2 * Math.min(1, Math.abs(u - p[0]) * 9))); if(!C.ile) y = Math.min(y, .47); return Math.min(y, 1.2) * H + n(x / 46, 3.3) * 15 + n2(x / 15, 7.7) * 6 + (petit ? 0 : n(x / 120, 11.1) * 22 + n2(x / 6, 1.7) * 2.2) + (vaste > 1 ? n2(x / 270, 21.3) * 52 : 0); };
     const tache = (d, k) => {
       const cx = d[0] * W, cy = d[1] * H, rx = d[2] * ech, ry = d[3] * ech, ca = Math.cos(d[4]), sa = Math.sin(d[4]), bord = a => 1 + .2 * n(Math.cos(a) * 1.3 + k * 9 + 40, Math.sin(a) * 1.3 + 70) + .08 * n2(Math.cos(a) * 3 + k * 5, Math.sin(a) * 3 + 20);
-      const dedans = (x, y, m = 0) => { const dx = x - cx, dy = y - cy, u = (dx * ca + dy * sa) / (rx + m), v = (dy * ca - dx * sa) / (ry + m); return Math.hypot(u, v) < bord(Math.atan2(v, u)); };
+      const dedans = (x, y, m = 0) => { const dx = x - cx, dy = y - cy, loin = (rx > ry ? rx : ry) * 1.31 + m * 1.31; if(dx > loin || dx < -loin || dy > loin || dy < -loin) return false; const u = (dx * ca + dy * sa) / (rx + m), v = (dy * ca - dx * sa) / (ry + m); return Math.hypot(u, v) < bord(Math.atan2(v, u)); };
       const pts = []; for(let i = 0; i < 56; i++){ const a = i / 56 * 2 * Math.PI, q = bord(a), u = Math.cos(a) * rx * q, v = Math.sin(a) * ry * q; pts.push([cx + u * ca - v * sa, cy + u * sa + v * ca]); }
       return { dedans, pts };
     };
-    const L = petit || !C.plus ? C.lacs : C.lacs.concat(C.plus.lacs), B = petit || !C.plus ? C.rochers : C.rochers.concat(C.plus.rochers), lacs = L.map((d, k) => tache(d, k)), rochers = B.map((d, k) => tache(d, k + 20)), MER = C.ile ? moy(H * .925) : -1e9;
+    const sup = vaste > 1 ? obstacles(C, paysage, x => crete(x * W) / H) : null, L = petit || !C.plus && !sup ? C.lacs : C.lacs.concat((sup || C.plus).lacs), B = petit || !C.plus && !sup ? C.rochers : C.rochers.concat((sup || C.plus).rochers), lacs = L.map((d, k) => tache(d, k)), rochers = B.map((d, k) => tache(d, k + 20)), MER = C.ile ? moy(H * .925) : -1e9;
     // ce qu'une piste ne peut pas traverser (m : une marge autour)
     const interdit = (x, y, m = 0) => {
       if(y < crete(x) + 7 + m) return 'ciel';
@@ -109,12 +111,22 @@
       return null;
     };
     let sommet = H; for(let x = 0; x <= W; x += 8) sommet = Math.min(sommet, crete(x));
-    return { C, W, H, paysage:!!paysage, alt, moy, crete, sommet, interdit, lacs:lacs.map(l => l.pts), rochers:rochers.map(l => l.pts), mer:MER, bas:C.ile ? H * .925 : H, zmin:base, zmax:base + H * .9 * raide, petit:!!petit, raide, m:mpu, e:raide / 1.85, courbe:raide < 1 ? 100 : 200 };
+    return { C, W, H, paysage:!!paysage, alt, moy, crete, sommet, interdit, lacs:lacs.map(l => l.pts), rochers:rochers.map(l => l.pts), mer:MER, bas:C.ile ? H * .925 : H, zmin:base, zmax:base + H * .9 * raide, petit:!!petit, vaste, raide, m:mpu, e:raide / 1.85, courbe:vaste > 1 && raide < .5 ? 50 : raide < 1 ? 100 : 200 };
   }
-  function mondeDessus(C, paysage){
-    const n = bruit(C.graine), n2 = bruit(C.graine + 500), W = paysage ? 1840 : 1160, H = paysage ? 940 : 1480, D = C.haut - C.bas, porte = .53 * Math.sqrt(W * H), y0 = Math.min(...C.pics.map(p => p[1]));
+  // les lacs et les barres de rocher en plus d'une grande montagne : un par case, à des endroits tirés au sort (toujours les mêmes pour une station), jamais collés aux autres
+  function obstacles(C, paysage, crete, loin = []){
+    const o = { graine:C.graine * 97 + (paysage ? 5 : 1) }, r = (a, b) => a + (b - a) * tirage(o), lacs = [], rochers = [], P = [...C.lacs, ...C.rochers].map(d => [d[0], d[1]]).concat(loin), nx = paysage ? 6 : 4, ny = paysage ? 3 : 5;
+    for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++){ if(r(0, 1) < .3) continue;
+      for(let e = 0; e < 6; e++){ const x = (i + r(-.1, 1.1)) / nx, y = .16 + (j + r(-.1, 1.1)) / ny * .8, haut = crete ? crete(x) : -1, gros = r(0, 1) < .34; if(x < .03 || x > .97 || y < haut + .07 || y > .95 || P.some(p => Math.hypot((p[0] - x) * (paysage ? 1.7 : 1), (p[1] - y) * (paysage ? 1 : 1.25)) < (gros ? .15 : .1))) continue;
+        P.push([x, y]); if(r(0, 1) < .32 && y > haut + .16) lacs.push(gros ? [x, y, r(48, 78), r(19, 30), r(-.08, .08)] : [x, y, r(20, 36), r(9, 16), r(-.08, .08)]); else rochers.push(gros ? [x, y, r(48, 80), r(9, 14), r(-.2, .2)] : [x, y, r(18, 36), r(7, 11), r(-.3, .3)]); break; } }
+    return { lacs, rochers };
+  }
+  function mondeDessus(C, paysage, vaste = 1){
+    const n = bruit(C.graine), n2 = bruit(C.graine + 500), W = (paysage ? 1840 : 1160) * vaste, H = (paysage ? 940 : 1480) * vaste, D = C.haut - C.bas, porte = .53 * Math.sqrt(W * H), y0 = Math.min(...C.pics.map(p => p[1]));
     // les sommets : en quinconce dans la moitié haute, le plus haut au milieu de la montagne ; le village est dans la vallée, en bas
     const P = C.pics.filter(p => p[0] > -.01 && p[0] < 1.01).sort((a, b) => a[0] - b[0]).map((p, i) => ({ x:clamp(p[0], .12, .88) * W, y:H * (paysage ? .24 + (i % 2) * .16 : .2 + (i % 2) * .15 + (p[1] - y0) * .35), h:1 - (p[1] - y0) * 1.5, k:i }));
+    // une grande montagne a aussi des sommets secondaires, loin du village
+    if(vaste > 1){ const o = { graine:C.graine * 131 + 3 }, r = (a, b) => a + (b - a) * tirage(o); for(let e = 0, m = 0; e < 60 && m < 6; e++){ const x = r(.06, .94), y = r(.06, .95); if(Math.hypot((x - .5) * W, (y - .72) * H) < .27 * Math.sqrt(W * H) || P.some(p => Math.hypot(p.x - x * W, p.y - y * H) < .24 * Math.sqrt(W * H))) continue; P.push({ x:x * W, y:y * H, h:r(.38, .7), k:P.length }); m++; } }
     const brut = (x, y) => {
       let f = 0; for(const p of P){ const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1, a = 1 + .34 * n(dx / d * 1.5 + p.k * 9 + 20, dy / d * 1.5 + 50) + .16 * n2(dx / d * 4 + p.k * 5, dy / d * 4 + 30), v = p.h - (Math.sqrt(d * d + 900) - 30) * a / porte; f += Math.exp(v * 9); }
       return Math.max(-.2, Math.log(f + .9) / 9) + .1 * (1 - y / H);
@@ -123,17 +135,17 @@
     let lo = 9, hi = -9; for(let y = 20; y < H; y += 30) for(let x = 20; x < W; x += 30){ const v = brut(x, y); lo = Math.min(lo, v); hi = Math.max(hi, v); } for(const p of P) hi = Math.max(hi, brut(p.x, p.y));
     const ech = D / (hi - lo), raide = ech / porte * .92, relief = 26 * raide, alt = (x, y) => C.bas + (brut(x, y) - lo) * ech + relief * (n(x / 120, y / 120) * .7 + n2(x / 52, y / 52) * .3 + n(x / 24 + 9, y / 24) * .09 + n2(x / 12, y / 12) * .03);
     const tache = (d, k) => {                                        // les lacs et les barres de rocher, remis dans le plan (un peu plus ronds)
-      let cx = d[0] * W, cy = H * (.2 + d[1] * .72); const rx = d[2] * 1.15, ry = d[3] * 1.75, ca = Math.cos(d[4] * 4 + k), sa = Math.sin(d[4] * 4 + k), bord = a => 1 + .22 * n(Math.cos(a) * 1.3 + k * 9 + 40, Math.sin(a) * 1.3 + 70) + .08 * n2(Math.cos(a) * 3 + k * 5, Math.sin(a) * 3 + 20);
-      const dedans = (x, y, m = 0) => { const dx = x - cx, dy = y - cy, u = (dx * ca + dy * sa) / (rx + m), v = (dy * ca - dx * sa) / (ry + m); return Math.hypot(u, v) < bord(Math.atan2(v, u)); }, pts = [];
+      let cx = d[0] * W, cy = H * (.2 + d[1] * .72); const g = vaste > 1 ? 1.4 : 1, rx = d[2] * 1.15 * g, ry = d[3] * 1.75 * g, ca = Math.cos(d[4] * 4 + k), sa = Math.sin(d[4] * 4 + k), bord = a => 1 + .22 * n(Math.cos(a) * 1.3 + k * 9 + 40, Math.sin(a) * 1.3 + 70) + .08 * n2(Math.cos(a) * 3 + k * 5, Math.sin(a) * 3 + 20);
+      const dedans = (x, y, m = 0) => { const dx = x - cx, dy = y - cy, loin = (rx > ry ? rx : ry) * 1.31 + m * 1.31; if(dx > loin || dx < -loin || dy > loin || dy < -loin) return false; const u = (dx * ca + dy * sa) / (rx + m), v = (dy * ca - dx * sa) / (ry + m); return Math.hypot(u, v) < bord(Math.atan2(v, u)); }, pts = [];
       for(let i = 0; i < 56; i++){ const a = i / 56 * 2 * Math.PI, q = bord(a), u = Math.cos(a) * rx * q, v = Math.sin(a) * ry * q; pts.push([cx + u * ca - v * sa, cy + u * sa + v * ca]); }
       return { dedans, pts };
     };
-    const lacs = C.lacs.map((d, k) => tache(d, k)), rochers = C.rochers.map((d, k) => tache(d, k + 20)), interdit = (x, y, m = 0) => { for(const l of lacs) if(l.dedans(x, y, m)) return 'lac'; for(const l of rochers) if(l.dedans(x, y, m)) return 'rocher'; return null; };
+    const sup = vaste > 1 ? obstacles(C, paysage, null, P.map(p => [p.x / W, (p.y / H - .2) / .72])) : { lacs:[], rochers:[] }, lacs = [...C.lacs, ...sup.lacs].map((d, k) => tache(d, k)), rochers = [...C.rochers, ...sup.rochers].map((d, k) => tache(d, k + 20)), interdit = (x, y, m = 0) => { for(const l of lacs) if(l.dedans(x, y, m)) return 'lac'; for(const l of rochers) if(l.dedans(x, y, m)) return 'rocher'; return null; };
     const T = []; for(let y = 15; y < H; y += 26) for(let x = 15; x < W; x += 26) T.push(alt(x, y)); T.sort((a, b) => a - b);
     const rang = z => { let a = 0, b = T.length; while(a < b){ const m = (a + b) >> 1; if(T[m] < z) a = m + 1; else b = m; } return a / T.length; };
     // les sommets, à marquer sur la carte : on monte jusqu'au point le plus haut du coin
     const sommets = P.map(p => { let x = p.x, y = p.y; for(let k = 0; k < 60; k++){ let m = [x, y, alt(x, y)]; for(let a = 0; a < 8; a++){ const X = x + Math.cos(a * .785) * 7, Y = y + Math.sin(a * .785) * 7, z = alt(X, Y); if(z > m[2]) m = [X, Y, z]; } if(m[0] === x && m[1] === y) break; x = m[0]; y = m[1]; } return { x, y, z:alt(x, y) }; });
-    return { C, W, H, dessus:true, paysage:!!paysage, alt, moy:() => C.bas, crete:() => -1e9, sommet:0, interdit, lacs:lacs.map(l => l.pts), rochers:rochers.map(l => l.pts), mer:-1e9, bas:H, zmin:C.bas, zmax:C.bas + D * .96, petit:false, raide, m:raide / C.pente * 1.16, e:raide / 1.85, courbe:raide < 1.6 ? 100 : 200, rang, sommets };
+    return { C, W, H, dessus:true, paysage:!!paysage, alt, moy:() => C.bas, crete:() => -1e9, sommet:0, interdit, lacs:lacs.map(l => l.pts), rochers:rochers.map(l => l.pts), mer:-1e9, bas:H, zmin:C.bas, zmax:C.bas + D * .96, petit:false, vaste, raide, m:raide / C.pente * 1.16, e:raide / 1.85, courbe:vaste > 1 && raide < .8 ? 50 : raide < 1.6 ? 100 : 200, rang, sommets };
   }
   R.PISTES_CARTES = { CARTES, ANCIENNES, carteDefi, monde, tirage, bruit, METRES, clamp };
 })(typeof window !== 'undefined' ? window : globalThis);
