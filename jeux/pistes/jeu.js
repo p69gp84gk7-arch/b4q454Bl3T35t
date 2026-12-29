@@ -9,7 +9,7 @@
   const cv = $('cv'), g = cv.getContext('2d');
   let theme = lire('pistes-theme', 'jour') === 'nuit' ? 'nuit' : 'jour', son = lire('pistes-son', true) !== false, mode = { zen:'sable', sable:'sable', defi:'defi' }[lire('pistes-mode', 'normal')] || 'normal', dessus = lire('pistes-vue', 'face') === 'dessus';
   let G = null, vitesse = 0, vitAvant = 1, outil = 'piste', W = 0, H = 0, DPR = 1, raf = 0, avant = 0, horloge = 0, sel = null, trace = null, effets = [], vuNeuf = {}, tSauve = 0, tFiche = 0, coach = 0, dernierNav = 0, finT = 0, avis = null, bonusVu = null;
-  const cam = { x:360, y:520, z:.5 }; let but = null, libreCam = false;              // la vue ; but : où elle va ; libreCam : déplacée à la main
+  const cam = { x:360, y:520, z:.5 }; let but = null, libreCam = false, dehors = [];              // la vue ; but : où elle va ; libreCam : déplacée à la main
   const V = { g, w:0, h:0, cam, T:D.THEMES[theme] };
 
   /* ---------- Les icônes des remontées ---------- */
@@ -53,7 +53,7 @@
   // toute la zone de jeu entre le haut et les outils (les marges ne sont mesurées que de temps en temps)
   let marges = null, tMarges = -9;
   function cadrage(){ if(!marges || horloge - tMarges > .3){ const c = $('coach').hidden ? $('conseil') : $('coach'), cote = W > H && H < 600; marges = [hautBarre() + (W > H ? 58 : 84), 92 + (c.hidden || cote ? 0 : c.offsetHeight + 8)]; tMarges = horloge; }
-    const Z = P.zone(G), [h0, h1] = marges, m = 26, w = Z.x1 - Z.x0 + 2 * m, h = Z.y1 - Z.y0 + 2 * m, z = Math.min(W / w, Math.max(120, H - h0 - h1) / h); return { x:(Z.x0 + Z.x1) / 2, y:(Z.y0 + Z.y1) / 2 + (h1 - h0) / 2 / z, z }; }
+    const Z = P.zone(G), [h0, h1] = marges, m = 24, w = Z.x1 - Z.x0, h = Z.y1 - Z.y0, z = Math.min((W - 2 * m) / w, (Math.max(120, H - h0 - h1) - 1.4 * m) / h); return { x:(Z.x0 + Z.x1) / 2, y:(Z.y0 + Z.y1) / 2 + (h1 - h0) / 2 / z, z }; }
   function cadrer(vite){ libreCam = false; marges = null; const c = cadrage(); if(vite){ Object.assign(cam, c); but = null; image = prepare = null; } else { but = { de:{ ...cam }, a:c, t:0 }; preparer(c); } $('bCadre').hidden = true; }
   // comme dans Mini Metro, la vue recule tout doucement à mesure que la station grandit (sauf pendant un tracé, ou si on l'a déplacée)
   function suivre(dt){ if(but || libreCam || trace || pince || glisser || G.fin) return; const c = cadrage(), k = 1 - Math.exp(-dt * 2.4); if(Math.abs(c.z / cam.z - 1) < 2e-5 && Math.hypot(c.x - cam.x, c.y - cam.y) < .02){ Object.assign(cam, c); return; } cam.x += (c.x - cam.x) * k; cam.y += (c.y - cam.y) * k; cam.z += (c.z - cam.z) * k; }
@@ -90,7 +90,7 @@
       D.partie(V, G, { t:horloge, sel, effets, vuNeuf, bloque:(s, n) => G._nav && !P.suivant(G, s, n) });
       if(avis && !(trace && trace.A && !trace.type && avis.c.k !== 'piste')) D.conseil(V, G, avis.c, horloge);
       if(trace && trace.A) D.apercu(V, G, trace.A, trace.type, horloge);
-      D.echelle(V, G._M, hautBarre() + 112, H - 100);
+      D.echelle(V, G._M, hautBarre() + 112, H - 100); dehors = G.fin ? [] : D.alertes(V, G, horloge, hautBarre() + (W > H ? 58 : 132), H - 96);
       if(sel && (tFiche += dt) > .4){ tFiche = 0; fiche(sel, true); }
       if(G.choix && !trace && !pince && !glisser && $('eBonus').hidden && $('ePause').hidden && $('eAide').hidden && $('eMenu').hidden) lundi();
       if(G.fin) finVue(dt);
@@ -163,7 +163,7 @@
 
   /* ---------- Le doigt ---------- */
   const doigts = new Map(); let pince = null, glisser = null;
-  const ra = () => clamp(27 / cam.z, 18, 62);
+  const ra = () => clamp(27 / cam.z, 18, 100);
   cv.addEventListener('pointerdown', e => {
     if(!G) return; audio(); try{ cv.setPointerCapture(e.pointerId); }catch(x){} doigts.set(e.pointerId, [e.clientX, e.clientY]);
     if(doigts.size === 2){ trace = null; glisser = null; info(''); fiche(null); profil(null); const [a, b] = [...doigts.values()]; pince = { d:Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z:cam.z, m:mondeDe((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) }; but = null; return; }
@@ -198,7 +198,7 @@
     if(!doigts.has(e.pointerId)) return; doigts.delete(e.pointerId); if(pince){ if(doigts.size < 2) pince = null; trace = null; return; } if(glisser){ glisser = null; return; }
     if(!G || !trace || trace.id !== e.pointerId) return; const t = trace; trace = null; profil(null);
     if(e.type === 'pointercancel'){ info(''); return; }
-    if(!t.bouge){ toucher(t.brut[0]); return; }
+    if(!t.bouge){ const d = dehors.find(a => Math.hypot(a.x - t.x0, a.y - t.y0) < 28), n = d && G.noeuds[d.n]; if(n) but = { de:{ ...cam }, a:{ x:n.x, y:n.y, z:cam.z }, t:0 }; else toucher(t.brut[0]); return; }
     const A = t.A; if(!A){ info(''); return; }
     if(!A.ok){ sons.non(); if(t.type) dire(A, t.type); info(t.type ? $('info').textContent : RAISONS[A.raison] || 'Impossible ici', V.T.alerte, 2.4); return; }
     if(t.type){ const q = P.poser(G, A); if(q){ sons.pose(); info(q.nom, null, 2.2, P.gratuit(G) ? '' : q.prix ? `−${eur(q.prix)}` : 'offerte'); outil = 'piste'; } }
@@ -229,7 +229,7 @@
       h = tete(`<span class="pic" style="background:var(--encre);color:var(--papier)">${ICO[q.type]}</span>`, q.nom, `${P.placesDe(q)} place${P.placesDe(q) > 1 ? 's' : ''} · ${km(q.L)} · +${fmt(q.dz)} m · ${plur(q.tot, 'passager')}${T.descend ? ' · monte et descend' : ''}`)
         + `<div class="act">${a ? achat('places', 'Plus de places', `${a.de} → ${a.a}`, a.prix) : max('Places')}${b ? achat('vitesse', 'Plus vite', `+${Math.round((b.a / b.de - 1) * 100)} %`, b.prix) : max('Vitesse')}<button class="sup" data-sup="1">Enlever<small>${P.gratuit(G) ? '&nbsp;' : '+' + eur(Math.round(q.prix * .08) * 10)}</small></button></div>`; }
     else if(s.n){ const n = G.noeuds[s.n]; if(!n) return fiche(null); h = ficheLieu(n, tete, achat, max); }
-    else if(P.gratuit(G)) h = tete(`<span class="pic" style="background:var(--acc);font-size:1.4rem">🏖️</span>`, 'Bac à sable', 'Tout est gratuit, et rien ne ferme. À toi de régler la montagne.') + `<div class="regle"><span>Clients</span>${[[.5, 'Peu'], [1, 'Normal'], [2, 'Beaucoup'], [3.5, 'La folie']].map(a => `<button data-aff="${a[0]}" class="${(G.aff || 1) === a[0] ? 'on' : ''}">${a[1]}</button>`).join('')}</div><div class="act"><button data-lieu="1">Un lieu de plus<small>quelque part sur la montagne</small></button></div>`;
+    else if(P.gratuit(G)) h = tete(`<span class="pic" style="background:var(--acc);font-size:1.4rem">🏖️</span>`, 'Bac à sable', 'Tout est gratuit, et rien ne ferme. À toi de régler la montagne.') + `<div class="regle"><span>Clients</span>${[[.5, 'Peu'], [1, 'Normal'], [2, 'Beaucoup'], [3.5, 'La folie']].map(a => `<button data-aff="${a[0]}" class="${(G.aff || 1) === a[0] ? 'on' : ''}">${a[1]}</button>`).join('')}</div><div class="act"><button data-lieu="1">Un lieu de plus<small>quelque part sur la montagne</small></button>${G.tout || P.etendue(G) >= 1 ? '' : '<button data-tout="1">Toute la montagne<small>la découvrir tout de suite</small></button>'}</div>`;
     else { const d = G.hist[G.hist.length - 1], ent = P.entretien(G), sal = P.salaires(G), net = b => b.rec - b.ent - (b.sal || 0), l = G.hist.slice(-10).map(net), m = Math.max(1, ...l.map(Math.abs));
       h = tete(`<span class="pic" style="background:#1B8E50;font-weight:800;font-size:1.3rem">€</span>`, 'Budget', `${eur(G.argent)} en caisse`) + `<div class="comptes"><span>Clients, cette semaine</span><b>+${eur(G.bil.rec)}</b><span>Constructions et améliorations</span><b>${G.bil.dep > 0 ? '−' : G.bil.dep < 0 ? '+' : ''}${eur(Math.abs(G.bil.dep))}</b><span>Entretien à payer lundi</span><b>−${eur(ent)}</b>${sal ? `<span>Salaires à payer lundi (${P.salaireClient(G).toFixed(1).replace('.', ',')} € par client)</span><b>−${eur(sal)}</b>` : ''}${d ? `<span class="tot">Semaine ${d.s} : gagné, entretien${d.sal ? ' et salaires payés' : ' payé'}</span><b class="tot">${net(d) < 0 ? '−' : '+'}${eur(Math.abs(net(d)))}</b>` : ''}</div>${l.length > 1 ? `<div class="barres">${l.map(v => `<i class="${v < 0 ? 'neg' : ''}" style="height:${Math.max(4, Math.abs(v) / m * 100)}%"></i>`).join('')}</div>` : ''}`; }
     h = typo(h); if(suite && h === ficheHtml && !e.hidden) return; ficheHtml = h; e.innerHTML = h; e.hidden = false; if(dessin) toile(e.querySelector('canvas'), (x, w, hh) => D.profil(x, w, hh, dessin, G._M, V.T));
@@ -245,7 +245,7 @@
       return tete(pic, `${nom} · ${fmt(n.z)} m`, `Un client qui arrive ici dépense ${eur(P.prixDe(G, n))}.`) + `<div class="tailles">${T.map((t, i) => `<span class="${i === k ? 'on' : i < k ? 'fait' : ''}">${t.n}<small>${t.cap} places</small></span>`).join('')}</div>` + jauge(n.att.length, c, 'en attente') + attente + `<div class="act">${a ? achat('accueil', `Passer à « ${a.n} »`, `+${plus} places, +${a.plus - T[k].plus} € par client`, a.prix) : max('Village')}</div>`; }
     return tete(pic, `${nom} · ${fmt(n.z)} m`, n.lieu === null ? 'Les skieurs y attendent leur remontée.' : `Un client qui arrive ici paie ${eur(P.prixDe(G, n))}.`) + jauge(n.att.length, c, 'en attente') + attente + `<div class="act">${a ? achat('accueil', n.lieu === null ? 'Agrandir la gare' : 'Agrandir l\'accueil', `${c} → ${c + plus} places`, a.prix) : max('Accueil')}</div>`;
   }
-  $('fiche').onclick = e => { const b = e.target.closest('button'); if(!b || !sel) return; audio(); if(b.dataset.sup) effacer(sel); else if(b.dataset.ferme) fiche(null); else if(b.dataset.relier) conseiller(P.conseil(G, +b.dataset.relier)); else if(b.dataset.aff){ G.aff = +b.dataset.aff; sons.carte(); fiche(sel); sauver(); } else if(b.dataset.lieu){ if(P.nouveauLieu(G)) sons.lieu(); else { sons.non(); info('Il n\'y a plus de place', null, 2); } }
+  $('fiche').onclick = e => { const b = e.target.closest('button'); if(!b || !sel) return; audio(); if(b.dataset.sup) effacer(sel); else if(b.dataset.ferme) fiche(null); else if(b.dataset.relier) conseiller(P.conseil(G, +b.dataset.relier)); else if(b.dataset.aff){ G.aff = +b.dataset.aff; sons.carte(); fiche(sel); sauver(); } else if(b.dataset.tout){ G.tout = true; sons.semaine(); fiche(null); cadrer(); sauver(); } else if(b.dataset.lieu){ if(P.nouveauLieu(G) || P.nouveauLieu(G)) sons.lieu(); else { sons.non(); info('Il n\'y a plus de place', null, 2); } }
     else if(b.dataset.achat){ const k = b.dataset.achat, ok = k === 'accueil' ? P.agrandir(G, sel.n) : k === 'largeur' ? P.elargir(G, sel.p) : P.ameliorer(G, sel.q, k); if(ok){ sons.achat(); info(k === 'places' ? 'Plus de places' : k === 'vitesse' ? 'Plus rapide' : k === 'largeur' ? 'Piste élargie' : G.noeuds[sel.n].lieu === 0 ? `Le village devient « ${P.nomDe(G, G.noeuds[sel.n])} »` : 'Accueil agrandi', '#1B8E50', 1.8); fiche(sel); suiteConseil(); sauver(); } else sons.non(); } };
   $('bCaisse').onclick = () => { if(!G || G.fin) return; fiche(sel && sel.caisse ? null : { caisse:1 }); };
 
@@ -258,6 +258,7 @@
     if(c.k === 'rien') return { h:'Tout roule !', t:P.gratuit(G) ? 'Tout le monde a un chemin. Tu peux ajouter un lieu dans les réglages.' : 'Tout le monde a un chemin. Garde de l\'argent pour le prochain lieu.' };
     if(p.t === 'lien'){ h = p.nb ? `${plur(p.nb, 'skieur')} sans chemin` : `Un chemin vers ${['le village', 'un point de vue', 'un restaurant', 'le snowpark', 'l\'igloo', 'le refuge', 'la luge'][p.f]}`; t = p.nb ? `Au départ ${du(N(p.n))}, pour aller ${['au village', 'au point de vue', 'au restaurant', 'au snowpark', 'à l\'igloo', 'au refuge', 'à la luge'][p.f]}. ` : `Il manque pour les clients ${du(N(p.n))}${p.niveau >= 0 && c.k === 'piste' && c.niveau < 3 ? ` (surtout les ${PLURIEL[c.niveau]})` : ''}. `; }
     else if(p.t === 'resto'){ h = `Ouvre le ${P.nomDe(G, N(p.n)).toLowerCase().replace('table', 'restaurant')}`; t = `Il est à ${fmt(N(p.n).z)} m et rapporte ${eur(P.prixDe(G, N(p.n)))} par client. `; }
+    else if(p.t === 'acces'){ h = `Personne ne peut aller ${jusque(N(p.n)).replace('jusqu\'', '')}`; t = 'Relié, il attirera une partie des clients, et les files seront plus courtes ailleurs. '; }
     else if(p.t === 'file') h = `Ça bouchonne : ${plur(p.nb, 'skieur')} attend${p.nb > 1 ? 'ent' : ''}`;
     else if(p.t === 'place') h = `${leNom(N(p.n)).replace(/^./, x => x.toUpperCase())} est presque plein`.replace(/^(La .*) plein$/, '$1 pleine');
     else h = 'Rien ne presse : tu peux prévoir';
@@ -334,13 +335,13 @@
   function habiller(){ document.documentElement.dataset.theme = theme; V.T = D.THEMES[theme]; image = prepare = null; $('bTheme').textContent = theme === 'jour' ? '☀️' : '🌙'; }
 
   /* ---------- Le menu ---------- */
-  function vignette(c, toile){ const M = C.monde(c, true, false, dessus && mode !== 'defi'), w = 240, h = 160, x = toile.getContext('2d'); toile.width = w * 2; toile.height = h * 2; x.setTransform(2, 0, 0, 2, 0, 0); D.fond(x, M, { x:M.W / 2, y:M.H / 2, z:Math.max(w / M.W, h / M.H) }, w, h, V.T, 3, false); }
+  function vignette(c, toile){ const M = C.monde(c, true, false, dessus && mode !== 'defi', true), w = 240, h = 160, x = toile.getContext('2d'); toile.width = w * 2; toile.height = h * 2; x.setTransform(2, 0, 0, 2, 0, 0); D.fond(x, M, { x:M.W / 2, y:M.H / 2, z:Math.max(w / M.W, h / M.H) }, w, h, V.T, 3, false); }
   // la partie en cours ; une partie d'avant la version 252 n'a plus la même montagne : on l'oublie
   function sauvee(){ const S = lire('pistes-partie', null); if(S && S.v >= 2 && S.noeuds && !(S.mode === 'defi' && S.v < 4)) return S; if(S) try{ localStorage.removeItem('pistes-partie'); }catch(e){} return null; }
   function menu(){
     sauver(); G = null; for(const id of ['eAide', 'ePause', 'eFin', 'fiche', 'coach', 'info', 'profil', 'bCadre', 'hud', 'outils', 'eBonus', 'conseil', 'bConseil']) $(id).hidden = true; avis = null; $('eMenu').hidden = false; document.documentElement.style.removeProperty('--kb-bas'); document.documentElement.classList.remove('enjeu'); $('bSon').textContent = son ? '🔊' : '🔇';
     const r = records(), S = sauvee(); let rep = '';
-    if(S){ const c = S.mode === 'defi' ? { n:'Défi du ' + S.jour.split('-').reverse().slice(0, 2).join('/') } : [...P.CARTES, ...P.ANCIENNES].find(q => q.id === S.carte) || {}; rep = `<button class="reprise" id="bReprise"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Reprendre : ${c.n}<small>Semaine ${S.semaine} · ${plur(S.score, 'client')}${S.mode === 'zen' ? ' · détente' : S.mode === 'sable' ? ' · bac à sable' : ''}${S.dessus ? ' · vue de dessus' : ''}</small></span></button>`; }
+    if(S){ const c = S.mode === 'defi' ? { n:'Défi du ' + S.jour.split('-').reverse().slice(0, 2).join('/') } : [...P.CARTES, ...P.ANCIENNES].find(q => q.id === S.carte) || {}; rep = `<button class="reprise" id="bReprise"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Reprendre : ${c.n}<small>Semaine ${S.semaine} · ${plur(S.score, 'client')}${S.mode === 'zen' ? ' · détente' : S.mode === 'sable' ? ' · bac à sable' : ''}${S.dessus ? ' · vue de dessus' : ''}${S.grand ? '' : ' · ancienne montagne, plus petite'}</small></span></button>`; }
     $('zReprise').innerHTML = rep; if(rep) $('bReprise').onclick = () => { audio(); try{ commencer(P.restaurer(S)); }catch(e){ console.error(e); try{ localStorage.removeItem('pistes-partie'); }catch(x){} menu(); } };
     $('lModes').innerHTML = [['normal', 'Carrière', 'Gère ton budget. Trop de monde trop longtemps : la station ferme.'], ['sable', 'Bac à sable', 'Tout est gratuit, on ne peut pas perdre. Pas de record.'], ['defi', 'Défi du jour', 'La même montagne pour tout le monde, aujourd\'hui seulement.']].map(m => `<button data-m="${m[0]}" class="${mode === m[0] ? 'on' : ''}">${m[1]}<small>${m[2]}</small></button>`).join('');
     lister();

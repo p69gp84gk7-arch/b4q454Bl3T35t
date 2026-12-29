@@ -25,7 +25,7 @@
     teleski:{ n:'Téléski', max:300, v:44, esp:92, places:[1, 2], fixe:80, auKm:50, d:'court et pas cher ; ne survole ni lac ni rocher' },
     telesiege:{ n:'Télésiège', max:470, v:40, esp:180, places:[3, 4, 6], survole:true, fixe:150, auKm:65, d:'3 places ; passe partout' },
     telecabine:{ n:'Télécabine', max:720, v:55, esp:330, places:[6, 8, 10], survole:true, descend:true, fixe:300, auKm:85, d:'6 places, long ; on peut aussi redescendre avec' },
-    telepherique:{ n:'Téléphérique', max:1500, v:66, places:[18, 28, 40], arret:4, cabines:true, survole:true, descend:true, fixe:560, auKm:100, d:'2 grandes cabines, aussi loin qu\'on veut, monte et descend' },
+    telepherique:{ n:'Téléphérique', max:3000, v:66, places:[18, 28, 40], arret:4, cabines:true, survole:true, descend:true, fixe:560, auKm:100, d:'2 grandes cabines, aussi loin qu\'on veut, monte et descend' },
   };
   const VITESSES = [1, 1.25, 1.5];                                     // les trois niveaux de vitesse d'une remontée
   const NOMS_P = ['Les Marmottes', 'La Combe', 'Les Cèpes', 'Le Chamois', 'La Familiale', 'Le Couloir', 'Les Mélèzes', 'L\'Écureuil', 'La Directe', 'Les Myrtilles', 'Le Mur', 'La Balade', 'Les Clarines', 'La Forêt', 'Le Goulet', 'Les Edelweiss', 'La Croix', 'Le Hibou', 'Les Bouquetins', 'La Bergerie', 'Le Lièvre', 'Les Arolles', 'La Source', 'L\'Aigle', 'Les Lutins', 'La Cascade', 'Le Renard', 'Les Gentianes', 'La Crête', 'Le Vallon', 'Les Isards', 'Le Tétras', 'La Lune', 'Les Fées', 'Le Loup', 'Les Sources', 'Le Belvédère', 'La Mouflonne', 'Les Granges', 'Le Rocher', 'La Traverse', 'Les Framboises', 'Le Plateau', 'La Moraine', 'Les Genévriers', 'L\'Hermine', 'Le Sérac', 'Les Pastourelles', 'La Bosse', 'Le Pic', 'La Vallée', 'Les Oursons'];
@@ -45,11 +45,11 @@
 
   /* ---------- Nouvelle partie ---------- */
   function carteDe(G){ return G.mode === 'defi' ? carteDefi(G.jour) : CARTES.find(c => c.id === G.carte) || ANCIENNES.find(c => c.id === G.carte) || CARTES[0]; }
-  function preparer(G){ G._M = monde(carteDe(G), G.paysage, G.petit, G.dessus); G._nav = null; G._ev = []; G._tNav = 0; return G; }
+  function preparer(G){ G._M = monde(carteDe(G), G.paysage, G.petit, G.dessus, G.grand); G._nav = null; G._ev = []; G._tNav = 0; return G; }
   // le bac à sable (et l'ancien mode détente) : rien ne déborde ; dans le bac à sable, l'argent ne compte pas
   const sansFin = G => G.mode === 'sable' || G.mode === 'zen', gratuit = G => G.mode === 'sable', TRESOR = 1e9;
   function nouvelle(carte, o = {}){
-    const G = { v:4, carte, mode:o.mode || 'normal', jour:o.jour || '', paysage:!!o.paysage, dessus:!!o.dessus, graine:o.graine ?? (Math.random() * 1e9 | 0), t:0, score:0, semaine:1, fin:null, argent:0, bil:{ rec:0, dep:0, n:0 }, hist:[],
+    const G = { v:5, grand:true, carte, mode:o.mode || 'normal', jour:o.jour || '', paysage:!!o.paysage, dessus:!!o.dessus, graine:o.graine ?? (Math.random() * 1e9 | 0), t:0, score:0, semaine:1, fin:null, argent:0, bil:{ rec:0, dep:0, n:0 }, hist:[],
       noeuds:{}, pistes:[], rem:[], glisse:[], idn:1, tLieu:36, tSk:2, bon:{}, choix:null, aff:1, st:{ gagne:0, montes:0, posees:0, tracees:0, max:0 } };
     if(G.mode === 'defi') G.graine = [...G.jour].reduce((s, c) => s * 33 + c.charCodeAt(0) | 0, 5);
     preparer(G); G.argent = gratuit(G) ? TRESOR : dix(DEPART * (carteDe(G).bourse || 1));
@@ -58,24 +58,27 @@
   }
   // ce qu'on enregistre
   const enregistrable = G => JSON.stringify(G, (k, v) => k[0] === '_' || k === 'cum' ? undefined : typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
-  const restaurer = txt => { const G = JSON.parse(typeof txt === 'string' ? txt : JSON.stringify(txt)); for(const p of G.pistes) p.cum = cumul(p.pts); if(G.v === 2){ G.v = 3; G.petit = true; } if(G.v === 3){ G.v = 4; G.bon = {}; G.choix = null; G.aff = 1; } return preparer(G); };
+  const restaurer = txt => { const G = JSON.parse(typeof txt === 'string' ? txt : JSON.stringify(txt)); for(const p of G.pistes) p.cum = cumul(p.pts); if(G.v === 2){ G.v = 3; G.petit = true; } if(G.v === 3){ G.v = 4; G.bon = {}; G.choix = null; G.aff = 1; } if(G.v === 4) G.v = 5; return preparer(G); };
   // la zone où les lieux apparaissent (et que la vue montre) : le bas de la montagne d'abord, puis elle grandit sans à-coups,
-  // comme la vue recule dans Mini Metro ; toute la montagne après neuf semaines
-  const etendue = G => clamp(G.t / (9 * SEMAINE), 0, 1);
-  function zone(G){ const M = G._M, k0 = M.paysage ? .55 : .47, k = G.petit ? clamp(.7 + G.t / SEMAINE * .06, 0, 1) : k0 + (1 - k0) * etendue(G), w = M.W * k, h = M.bas * k, m = 14; if(M.dessus){ const cy = M.H * (.72 - .22 * etendue(G)), y0 = clamp(cy - h / 2, 0, M.H - h); return { x0:(M.W - w) / 2 + m, y0:y0 + m, x1:(M.W + w) / 2 - m, y1:y0 + h - m }; } return { x0:(M.W - w) / 2 + m, y0:Math.max(M.bas - h + m, M.sommet - 12), x1:(M.W + w) / 2 - m, y1:M.bas - m }; }
+  // comme la vue recule dans Mini Metro ; toute la montagne après vingt semaines (neuf dans les montagnes plus petites d'avant la version 267).
+  // Dans le bac à sable, on peut tout découvrir d'un coup (G.tout)
+  const DECOUVERTE = 20, etendue = G => G.tout ? 1 : clamp(G.t / ((G._M.vaste > 1 ? DECOUVERTE : 9) * SEMAINE), 0, 1);
+  function zone(G){ const M = G._M, k0 = (M.paysage ? .55 : .47) / (M.vaste || 1), k = G.petit ? clamp(.7 + G.t / SEMAINE * .06, 0, 1) : k0 + (1 - k0) * etendue(G), w = M.W * k, h = M.bas * k, m = 14; if(M.dessus){ const cy = M.H * (.72 - .22 * etendue(G)), y0 = clamp(cy - h / 2, 0, M.H - h); return { x0:(M.W - w) / 2 + m, y0:y0 + m, x1:(M.W + w) / 2 - m, y1:y0 + h - m }; } return { x0:(M.W - w) / 2 + m, y0:Math.max(M.bas - h + m, M.sommet - 12), x1:(M.W + w) / 2 - m, y1:M.bas - m }; }
 
   /* ---------- Les lieux ---------- */
   function noeud(G, x, y, lieu = null){ const id = G.idn++, n = { id, x, y, z:G._M.alt(x, y), lieu, att:[], deb:0, dep:0 }; G.noeuds[id] = n; return n; }
   const lieux = G => Object.values(G.noeuds).filter(n => n.lieu !== null), ouverts = G => lieux(G).filter(n => !n.ferme);
   // la hauteur d'un point dans la montagne, de 0 (le bas) à 1 (la crête au-dessus de lui)
-  const hauteur = (G, n) => { const M = G._M; if(M.dessus) return M.rang(n.z); const h = M.crete(n.x) + 33; return clamp((M.bas - n.y) / Math.max(60, M.bas - h), 0, 1); }, sorteResto = (G, n) => RESTOS.find(k => hauteur(G, n) < k.max);
+  const hauteur = (G, n) => { const M = G._M; if(M.dessus) return M.rang(n.z); const h = M.crete(n.x) + 33; return clamp((M.bas - n.y) / Math.max(60, M.bas - h), 0, 1); },
+    // pour les restaurants : dans une grande montagne, on commence tout en bas ; les tables panoramiques arrivent dès la moitié
+    standing = (G, n) => G._M.vaste > 1 ? hauteur(G, n) ** .62 : hauteur(G, n), sorteResto = (G, n) => RESTOS.find(k => standing(G, n) < k.max);
   const nomDe = (G, n) => n.lieu === null ? 'Gare' : n.lieu === 0 ? VILLAGE[n.na || 0].n : n.lieu === 2 && !G.petit ? sorteResto(G, n).n : FORMES[n.lieu].n;
   // ce que paie un client qui arrive là, avec les bonus
   function prixDe(G, n){ const B = G.bon || {}; return (n.lieu === 2 ? sorteResto(G, n).prix + (B.terrasse || 0) * 4 : FORMES[n.lieu].prix + (n.lieu === 0 ? VILLAGE[n.na || 0].plus : 0)) + (B.vip === G.semaine ? 3 : 0); }
   // vue de dessus : la place d'une altitude parmi celles de la zone visible, de 0 (la plus basse) à 1
   function rangZone(G, Z, z){ const M = G._M, c = Math.round(Z.x0 / 12) + '/' + Math.round(Z.y0 / 12); if(!M.rz || M.rz.c !== c){ const T = []; for(let j = 0; j < 22; j++) for(let i = 0; i < 22; i++) T.push(M.alt(Z.x0 + (Z.x1 - Z.x0) * (i + .5) / 22, Z.y0 + (Z.y1 - Z.y0) * (j + .5) / 22)); M.rz = { c, T:T.sort((a, b) => a - b) }; } let a = 0, b = M.rz.T.length; while(a < b){ const m = (a + b) >> 1; if(M.rz.T[m] < z) a = m + 1; else b = m; } return a / M.rz.T.length; }
   function placer(G, f, pres, dMin, dMax){
-    const M = G._M, Z = zone(G), ecart = G.petit ? 92 : 92 + 45 * etendue(G); let mieux = null;     // plus la vue recule, plus les lieux s'espacent
+    const M = G._M, Z = zone(G), ecart = Math.max(62, (G.petit ? 92 : M.vaste > 1 ? 104 + 70 * etendue(G) : 92 + 45 * etendue(G)) - 9 * (G.serre || 0)); let mieux = null;     // plus la vue recule, plus les lieux s'espacent
     for(let k = 0; k < 500; k++){
       const x = Z.x0 + (Z.x1 - Z.x0) * hasard(G), y = Z.y0 + (Z.y1 - Z.y0) * hasard(G), haut = Math.max(Z.y0, M.crete(x) + 33), q = M.dessus ? rangZone(G, Z, M.alt(x, y)) : (Z.y1 - y) / Math.max(60, Z.y1 - haut), r = RANGS[f], jeu = k > 250 ? (k - 250) / 250 * .4 : 0;
       if(q < r[0] - jeu || q > r[1] + jeu || M.interdit(x, y, 26)) continue;
@@ -96,10 +99,11 @@
   }
   // les suivants : d'abord les formes courantes, puis des lieux plus rares
   function nouveauLieu(G){
-    const L = lieux(G), nb = f => L.filter(n => n.lieu === f).length; if(L.length >= (G.petit ? 30 : 36)) return null;
+    const L = lieux(G), nb = f => L.filter(n => n.lieu === f).length; if(L.length >= (G.petit ? 45 : G._M.vaste > 1 ? 120 : 60)) return null;
     const S = G.semaine, poids = [1.7, 1.7, 2.5, S >= 2 ? (nb(3) ? 1 : 4) : 0, S >= 4 ? (nb(4) ? .4 : 4) : 0, S >= 6 ? (nb(5) ? .4 : 4) : 0, S >= 8 ? (nb(6) ? .4 : 4) : 0].map((p, f) => p / (1 + nb(f) * .35));
     let q = hasard(G) * poids.reduce((a, b) => a + b, 0), f = 0; while(f < 6 && (q -= poids[f]) > 0) f++;
     const n = placer(G, f); if(n){ n.neuf = G.t; if(f === 2 && !G.petit) n.ferme = true; G._nav = null; evt(G, { k:'lieu', n:n.id }); }
+    else G.serre = Math.min(6, (G.serre || 0) + 1);                      // plus de place : la prochaine fois, les lieux se serrent un peu
     return n;
   }
 
@@ -205,8 +209,8 @@
   }
 
   /* ---------- Poser une remontée ---------- */
-  // plus la station a de remontées, plus la suivante (et chaque amélioration) coûte cher : × 1 au début, × 2 avec 5 remontées, × 4 avec 10
-  const hausse = G => { const n = G.rem.filter(q => !q.fan).length; return 1 + .08 * n + .013 * n * n; }, base = (type, L) => REM[type].fixe + kmDe(L) * REM[type].auKm, offerte = (G, type) => G.bon && G.bon.rem > 0 && (type === 'teleski' || type === 'telesiege'), prixRem = (G, type, L) => offerte(G, type) ? 0 : dix(base(type, L) * hausse(G));
+  // plus la station a de remontées, plus la suivante (et chaque amélioration) coûte cher : × 1 au début, × 1,6 avec 5 remontées, × 2,7 avec 10, × 6 avec 20 (un peu plus dans une petite montagne)
+  const hausse = G => { const n = G.rem.filter(q => !q.fan).length; return 1 + .08 * n + (G._M.vaste > 1 ? .009 : .013) * n * n; }, base = (type, L) => REM[type].fixe + kmDe(L) * REM[type].auKm, offerte = (G, type) => G.bon && G.bon.rem > 0 && (type === 'teleski' || type === 'telesiege'), prixRem = (G, type, L) => offerte(G, type) ? 0 : dix(base(type, L) * hausse(G));
   // une remontée s'améliore de deux façons : plus de places (np), plus vite (nv) ; le prix suit celui de la construction
   const placesDe = q => REM[q.type].places[q.np || 0], vitDe = (q, G) => REM[q.type].v * VITESSES[q.nv || 0] * (G && G.bon ? 1 + .15 * (G.bon.meca || 0) : 1);
   function amelioration(G, q, quoi){ const T = REM[q.type], n = (quoi === 'places' ? q.np : q.nv) || 0, l = quoi === 'places' ? T.places : VITESSES; if(n + 1 >= l.length) return null; return { prix:dix(base(q.type, q.L) * hausse(G) * (quoi === 'places' ? [.4, .6] : [.3, .45])[n]), de:l[n], a:l[n + 1] }; }
@@ -290,7 +294,7 @@
   // tout ce qu'on peut atteindre depuis des nœuds (avant), ou d'où on peut les atteindre (arrière), avec des pistes de couleur c au plus
   function portee(E, ids, c = 3, arriere = false){ const V = new Set(ids), l = [...ids]; while(l.length){ const n = l.pop(); for(const e of E) if(e.c <= c && (arriere ? e.b : e.a) === n){ const m = arriere ? e.a : e.b; if(!V.has(m)){ V.add(m); l.push(m); } } } return V; }
   // un restaurant ouvre quand on peut y aller depuis un village, et en revenir ; on touche une prime, plus grosse en altitude
-  const primeDe = (G, n) => 60 + Math.round(hauteur(G, n) * 10) * 10;
+  const primeDe = (G, n) => 60 + Math.round(standing(G, n) * 10) * 10;
   function ouvrirRestos(G, E){ const F = lieux(G).filter(n => n.ferme); if(!F.length) return; const V = lieux(G).filter(n => n.lieu === 0).map(n => n.id), a = portee(E, V), b = portee(E, V, 3, true);
     for(const n of F) if(a.has(n.id) && b.has(n.id)){ const p = primeDe(G, n); n.ferme = false; n.neuf = G.t - 30; if(!gratuit(G)){ G.argent += p; G.bil.rec += p; } evt(G, { k:'ouvre', n:n.id, p }); } }
   function suivant(G, s, n, nav = G._nav){ const S = nav && nav[s.n * 10 + s.f]; return S ? S[n] || null : null; }
@@ -301,7 +305,8 @@
   function niveauAuHasard(G){ const S = G.semaine, p = S < 2 ? [0, .72, .2, .08] : S < 4 ? [.08, .52, .27, .13] : [.17, .38, .28, .17]; let q = hasard(G), n = 1; for(let i = 0; i < 4; i++) if((q -= p[i]) < 0){ n = i; break; } if(G.bon.mon && hasard(G) < .3 * G.bon.mon) n = Math.min(3, n + 1); return n; }
   const weekend = G => { const j = Math.floor(G.t / JOUR) % 7; return j >= 5; }, midi = G => { const h = (G.t % JOUR) / JOUR; return h > .32 && h < .58; };
   // combien de skieurs arrivent par seconde dans toute la station : peu au début, puis de plus en plus avec les lieux ouverts et les semaines
-  function rythme(G){ const n = ouverts(G).length, S = G.t / SEMAINE, C = carteDur(G); return (.11 + .043 * n) * (.8 + .11 * S + .011 * S * S) * (S > 13 ? 1.1 ** (S - 13) : 1) * C * (weekend(G) ? 1 + Math.min(.3, .1 * S) : 1) * (G.bon.calme === G.semaine ? .6 : 1) * (G.aff || 1); }
+  // (une grande montagne a beaucoup plus de lieux : chacun compte un peu moins au-delà de 16, et l'affluence s'emballe plus tard, pour avoir le temps de la découvrir)
+  function rythme(G){ const n = ouverts(G).length, S = G.t / SEMAINE, C = carteDur(G), g = G._M.vaste > 1; return (g ? .11 + .043 * Math.min(n, 16) + .025 * Math.max(0, n - 16) : .11 + .043 * n) * (g ? .8 + .1 * S + .0075 * S * S : .8 + .11 * S + .011 * S * S) * 1.1 ** Math.max(0, S - (g ? 16 : 13)) * C * (weekend(G) ? 1 + Math.min(.3, .1 * S) : 1) * (G.bon.calme === G.semaine ? .6 : 1) * (G.aff || 1); }
   const carteDur = G => G._dur || (G._dur = carteDe(G).dur || 1);
   function nouveauSkieur(G){
     const L = ouverts(G), formes = [...new Set(L.map(n => n.lieu))]; if(formes.length < 2) return;
@@ -344,8 +349,8 @@
       // le lundi : on paie l'entretien, on fait les comptes de la semaine, et on choisit un bonus
       const e = entretien(G), w = salaires(G), b = { s:G.semaine, rec:G.bil.rec, dep:G.bil.dep, ent:e, sal:w, n:G.bil.n || 0 }; if(!gratuit(G)) G.argent -= e + w; b.reste = G.argent; G.hist.push(b); if(G.hist.length > 12) G.hist.shift(); G.bil = { rec:0, dep:0, n:0 }; G.semaine = S; if(G.bon.ent > 0) G.bon.ent--;
       if(!sansFin(G)) G.choix = tirerBonus(G); evt(G, { k:'semaine', bilan:b }); }
-    // un nouveau lieu ; tant qu'il y en a déjà deux ouverts que rien ne dessert, on patiente
-    if((G.tLieu -= dt) <= 0){ if(G.semaine < 9 && isoles(G) >= 2) G.tLieu = 9; else { nouveauLieu(G); const n = lieux(G).length; G.tLieu = (n < 5 ? 38 : n < 9 ? 44 : 48) * (.8 + .4 * hasard(G)) / carteDur(G); } }
+    // un nouveau lieu ; s'il y en a déjà deux d'où personne ne peut partir, on patiente un peu (72 secondes au plus, et seulement au début)
+    if((G.tLieu -= dt) <= 0){ if(G.semaine < 9 && (G.att2 || 0) < 8 && isoles(G) >= 2){ G.att2 = (G.att2 || 0) + 1; G.tLieu = 9; } else { G.att2 = 0; const ok = nouveauLieu(G); G.tLieu = ok ? cadence(G) * (.8 + .4 * hasard(G)) / carteDur(G) : 4; } }
     if((G.tSk -= dt) <= 0){ nouveauSkieur(G); G.tSk += (.6 + .8 * hasard(G)) / rythme(G); }
     if(!G._nav || G.t > G._tNav) naviguer(G);
     const PP = new Map(); for(const p of G.pistes){ p._n = 0; PP.set(p.id, p); } for(const g of G.glisse){ const p = PP.get(g.p); if(p) p._n++; }
@@ -374,8 +379,10 @@
       else if(n.deb) n.deb = Math.max(0, n.deb - dt / DEBORDE * .7); }
     G.st.max = Math.max(G.st.max, att);
   }
-  // les lieux ouverts d'où, ou vers où, rien ne va
-  function isoles(G){ const E = G._arcs || []; return ouverts(G).filter(n => !E.some(e => e.a === n.id) || !E.some(e => e.b === n.id)).length; }
+  // le temps entre deux nouveaux lieux (s) : de plus en plus court quand la montagne s'ouvre
+  function cadence(G){ const n = lieux(G).length; return n < 5 ? 38 : n < 9 ? 45 : Math.max(24, 50 - 1.4 * Math.max(0, G.semaine - 6)); }
+  // les lieux ouverts d'où personne ne peut partir
+  function isoles(G){ const E = G._arcs || []; return ouverts(G).filter(n => !E.some(e => e.a === n.id)).length; }
 
   /* ---------- Le bonus du lundi : trois cartes, une par famille (de la place, de l'argent, du confort) ---------- */
   const BONUS = {
@@ -444,6 +451,8 @@
     const O = ouverts(G), F = [...new Set(O.map(n => n.lieu))];
     for(const n of O) for(const f of F) if(f !== n.lieu){ const m = [0, 1, 2, 3].filter(l => !(G._dist[l * 10 + f] && G._dist[l * 10 + f][n.id] !== undefined)); if(m.length) C.push({ q:'lien', n, f, bl:[0, 1, 2, 3].map(l => m.includes(l) ? P0[l] : 0), nb:0, poids:m.reduce((a, l) => a + P0[l], 0) * (n.lieu === 0 ? 4.2 : 2.4) }); }
     for(const n of lieux(G)) if(n.ferme) C.push({ q:'resto', n, nb:0, poids:2.2 });
+    // un lieu ouvert où personne ne peut aller : le relier répartit les clients (seulement si on en a les moyens)
+    for(const n of O) if(!E.some(e => e.b === n.id)) C.push({ q:'acces', n, nb:0, poids:1.6, doux:true });
     // la caisse est pleine : on prévoit. Les remontées bien remplies, les pistes chargées et les lieux qui se remplissent
     if(G.argent > 700 && !gratuit(G)){
       for(const q of G.rem) if(!q.fan){ const k = q.v.reduce((s, v) => s + v.pax.length, 0) / (placesDe(q) * (REM[q.type].cabines ? 2 : Math.max(1, q.v.length * (REM[q.type].descend ? 1 : .5)))); if(k > .45) C.push({ q:'rem', id:q.id, n:G.noeuds[q.a], nb:0, poids:k * 2, prevoir:true }); }
@@ -455,10 +464,11 @@
     for(const c of C){ if(++vus > 9) break; let o = null;
       if(c.q === 'lien'){ const but = O.filter(n => n.lieu === c.f).map(n => n.id), l0 = c.bl.findIndex(v => v > 0); for(let l = l0; l < 4 && !o; l++){ if(!c.bl[l] && l > l0) continue; o = lien(G, portee(E, [c.n.id], l), portee(E, but, l, true), l); } if(o) o.pour = { t:'lien', n:c.n.id, f:c.f, nb:c.nb, niveau:o.niveau }; }
       else if(c.q === 'resto'){ const V = O.filter(n => n.lieu === 0).map(n => n.id), a = portee(E, V, 1), b = portee(E, V, 1, true); o = a.has(c.n.id) ? lien(G, portee(E, [c.n.id], 1), b, 1) || lien(G, portee(E, [c.n.id]), portee(E, V, 3, true), 2) : lien(G, a, portee(E, [c.n.id], 1, true), 1) || lien(G, portee(E, V), portee(E, [c.n.id], 3, true), 2); if(o) o.pour = { t:'resto', n:c.n.id }; }
+      else if(c.q === 'acces'){ o = lien(G, portee(E, O.filter(n => n.lieu === 0 && n !== c.n).map(n => n.id), 2), portee(E, [c.n.id], 2, true), 1); if(o) o.pour = { t:'acces', n:c.n.id, f:c.n.lieu }; }
       else if(c.q === 'rem'){ const q = G.rem.find(z => z.id === c.id), A = ['places', 'vitesse'].map(k => ({ k, a:amelioration(G, q, k) })).filter(z => z.a).sort((x, y) => x.a.prix - y.a.prix)[0]; if(A) o = { k:'ameliorer', q:q.id, quoi:A.k, prix:A.a.prix, pour:{ t:'file', n:c.n.id, nb:c.nb } }; else { const a = G.noeuds[q.a], b = G.noeuds[q.b], t = { teleski:'telesiege', telesiege:'telecabine', telecabine:'telepherique' }[q.type] || 'telesiege', B = analyserRem(G, t, [a.x, a.y], [b.x, b.y], 6, true); if(B.ok) o = { k:'remontee', type:t, a:a.id, b:b.id, A:B, prix:B.prix, pour:{ t:'file', n:c.n.id, nb:c.nb } }; } }
       else if(c.q === 'large'){ const p = G.pistes.find(z => z.id === c.id), A = p && elargissement(G, p); if(A) o = { k:'elargir', p:p.id, prix:A.prix, pour:{ t:'file', n:c.n.id, nb:c.nb } }; }
       else { const A = agrandissement(c.n); if(A) o = { k:'agrandir', n:c.n.id, prix:A.prix, pour:{ t:'place', n:c.n.id, nb:c.nb } }; }
-      if(!o || (c.prevoir && o.prix > G.argent * .6)) continue; o.poids = c.poids; if(c.prevoir) o.pour.t = 'prevoir'; if(o.prix <= G.argent) return o; if(!cher) cher = o;
+      if(!o || ((c.prevoir || c.doux) && o.prix > G.argent * .6)) continue; o.poids = c.poids; if(c.prevoir) o.pour.t = 'prevoir'; if(o.prix <= G.argent) return o; if(!cher) cher = o;
     }
     if(cher) return { ...cher, manque:cher.prix - G.argent };
     return { k:'rien' };
