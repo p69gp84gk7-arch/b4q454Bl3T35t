@@ -297,7 +297,9 @@ function taille(){ DPR = Math.min(2, window.devicePixelRatio || 1); W = cv.clien
 addEventListener('resize', taille); if(window.visualViewport) visualViewport.addEventListener('resize', taille); taille();
 // où est la table sur l'écran : en hauteur, la grande bande est verticale ; à droite, la barre de force
 function calculerVue(){
-  const T = G.T, haut = ($('hud').offsetHeight || 60) + 8 + ($('hud').offsetTop || 0), droite = 62, portrait = Hh > W, bas = LOUPE.vue && !portrait ? 26 : ($('commandes').offsetHeight || 110) + 10, gauche = LOUPE.vue && !portrait ? $('loupe').offsetWidth + 22 : 10;      // couché, la loupe se range à gauche : la table se pousse
+  // la loupe : à gauche sur un téléphone couché, en bas partout ailleurs (c'est la feuille de style qui décide) ; on regarde où elle est vraiment, et la table se pousse
+  const cote = LOUPE.vue && $('commandes').offsetWidth < W * .7;
+  const T = G.T, haut = ($('hud').offsetHeight || 60) + 8 + ($('hud').offsetTop || 0), droite = 62, portrait = Hh > W, bas = cote ? 26 : ($('commandes').offsetHeight || 110) + 10, gauche = cote ? $('loupe').getBoundingClientRect().right + 12 : 10;
   const Lp = T.L + 2 * BOIS, lp = T.l + 2 * BOIS, aw = W - gauche - droite, ah = Hh - haut - bas;
   const S = Math.max(.02, portrait ? Math.min(aw / lp, ah / Lp) : Math.min(aw / Lp, ah / lp));
   const lw = (portrait ? lp : Lp) * S, lh = (portrait ? Lp : lp) * S, x0 = gauche + (aw - lw) / 2, y0 = haut + (ah - lh) / 2;
@@ -382,7 +384,7 @@ function dessinerBarre(){
 }
 
 /* ---------- L'effet : la petite boule en bas, et sa loupe ---------- */
-// Toucher la petite boule ouvre la loupe, dans la bande du bas (ou à gauche, téléphone couché) : la table se pousse, rien n'est caché.
+// Toucher la petite boule ouvre la loupe, dans la bande du bas (ou à gauche, sur un téléphone couché) : la table se pousse, rien n'est caché.
 // Dans la loupe : un toucher place le point rouge ; en glissant, le point bouge deux fois moins vite que le doigt, pour être précis.
 const cvE = $('cvEffet'), cvL = $('cvLoupe');
 const nomEffet = e => Math.abs(e.a) < .04 && Math.abs(e.b) < .04 ? 'Centre' : [e.b > .04 ? 'Coulé' : e.b < -.04 ? 'Rétro' : '', e.a > .04 ? 'à droite' : e.a < -.04 ? 'à gauche' : ''].filter(Boolean).join(' · ').replace(/^à/, 'À');
